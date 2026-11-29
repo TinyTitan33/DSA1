@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What does "sorted" mean? — DSA I</title>
+  <style>
+    /* Orchard palette — light mode locked */
+    :root {
+      color-scheme: light;
+      --bg: #F6F3E8;
+      --surface: #FFFFFF;
+      --ink: #2E3B1F;
+      --muted: #6B7558;
+      --muted-on-bg: #5B644A;
+      --primary: #C4452D;
+      --primary-on-bg: #B53D26;
+      --tie: #D9A21B;
+      --stable: #3E7C59;
+      --badge-bg: #E9E4D2;
+
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --radius: 10px;
+      --shadow-card: 0 2px 6px rgba(46, 59, 31, 0.10), 0 1px 2px rgba(46, 59, 31, 0.06);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.45;
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button, [role="button"] {
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.25;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    [tabindex]:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    /* Main container */
+    .widget-shell {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Top Header & Step Bar */
+    .widget-header {
+      background: var(--surface);
+      border: 1.5px solid var(--muted);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .widget-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .step-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .step-pill {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--muted);
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .step-pill .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--badge-bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.8125rem;
+      font-weight: 700;
+    }
+
+    .step-pill[aria-current="step"] {
+      border-color: var(--ink);
+      background: var(--badge-bg);
+      box-shadow: inset 0 -3px 0 var(--primary);
+    }
+
+    .step-pill[aria-current="step"] .step-num {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .step-pill.is-done .step-num {
+      background: var(--stable);
+      color: #FFFFFF;
+    }
+
+    .step-pill .step-label {
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 559px) {
+      .step-pill {
+        flex: 1 1 44px;
+        padding: 6px;
+      }
+      .step-pill .step-label {
+        display: none;
+      }
+    }
+
+    /* Instruction line */
+    .instruction-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 10px;
+      padding-top: 4px;
+      border-top: 1px solid var(--badge-bg);
+    }
+
+    .step-heading {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .instruction-text {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    /* Controls */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subtab-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons & Chips */
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1.5px solid var(--ink);
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 100ms ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      border-color: var(--muted);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FFFFFF;
+      font-weight: 700;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      border-color: var(--muted);
+      color: var(--ink);
+    }
+
+    .btn-selected {
+      background: var(--badge-bg);
+      border-color: var(--ink);
+      border-width: 2px;
+      box-shadow: inset 0 -3px 0 var(--primary);
+    }
+
+    .btn-stable-on {
+      background: var(--stable);
+      border-color: var(--stable);
+      color: #FFFFFF;
+    }
+
+    .btn-unstable-on {
+      background: var(--tie);
+      border: 2px solid var(--ink);
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .btn-sm {
+      min-height: 44px;
+      padding: 6px 10px;
+      font-size: 0.875rem;
+    }
+
+    .btn-reset-inline {
+      margin-left: auto;
+    }
+
+    /* Visual Stage */
+    .visual-stage {
+      background: var(--surface);
+      border: 1.5px solid var(--muted);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow-card);
+      position: relative;
+    }
+
+    /* Index Cards Grid (Steps 1-3) */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .cards-grid.is-two-col-mobile {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (min-width: 600px) {
+      .cards-grid,
+      .cards-grid.is-two-col-mobile {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+
+    .index-card {
+      background: var(--surface);
+      border: 1.5px solid var(--muted);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .index-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 10px;
+      right: 10px;
+      height: 3px;
+      border-radius: 0 0 3px 3px;
+      background: var(--badge-bg);
+    }
+
+    .index-card.is-moving {
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(196, 69, 45, 0.18);
+    }
+
+    /* Dashed yellow border ONLY used on Step 2 tie cards before reveal */
+    .index-card.is-tie {
+      border: 2.5px dashed var(--tie);
+      box-shadow: 0 0 0 2px var(--tie), var(--shadow-card);
+    }
+
+    .index-card.is-clickable-card {
+      cursor: pointer;
+      min-height: 44px;
+      text-align: left;
+    }
+
+    .index-card.is-stable-ok {
+      border: 2.5px solid var(--stable);
+    }
+
+    .index-card.is-unstable-bad {
+      border: 2.5px solid var(--tie);
+      box-shadow: 0 0 0 1px var(--ink), var(--shadow-card);
+    }
+
+    .card-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .orig-badge {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--badge-bg);
+      color: var(--ink);
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--muted);
+    }
+
+    .orig-badge.badge-ok {
+      background: var(--stable);
+      color: #FFFFFF;
+      border-color: var(--stable);
+    }
+
+    .orig-badge.badge-warn {
+      background: var(--tie);
+      color: var(--ink);
+      border: 1.5px solid var(--ink);
+    }
+
+    .card-tag {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tag-tie {
+      background: var(--tie);
+      color: var(--ink);
+      border: 1.5px solid var(--ink);
+    }
+
+    .tag-ok {
+      background: var(--stable);
+      color: #FFFFFF;
+    }
+
+    .card-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    @media (max-width: 599px) {
+      .index-card {
+        padding: 8px 10px;
+        gap: 4px;
+      }
+      .card-fields {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 10px;
+      }
+      .cards-grid.is-two-col-mobile .index-card {
+        padding: 7px 8px;
+        gap: 3px;
+      }
+      .cards-grid.is-two-col-mobile .card-fields {
+        flex-direction: column;
+        gap: 1px;
+      }
+      .cards-grid.is-two-col-mobile .field-lbl {
+        display: none;
+      }
+      .cards-grid.is-two-col-mobile .card-field {
+        font-size: 0.85rem;
+        flex-wrap: wrap;
+      }
+      .cards-grid.is-two-col-mobile .field-val.mono {
+        font-size: 0.8rem;
+      }
+      .cards-grid.is-two-col-mobile .card-tag {
+        font-size: 0.68rem;
+        padding: 1px 6px;
+        max-width: 100%;
+      }
+    }
+
+    .card-field {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      font-size: 0.95rem;
+    }
+
+    .field-lbl {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .field-val {
+      font-weight: 600;
+      color: var(--ink);
+      padding-bottom: 1px;
+    }
+
+    .field-val.mono {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+    }
+
+    .card-field.key-primary .field-val {
+      border-bottom: 3px solid var(--primary);
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .card-field.key-primary .field-lbl {
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .card-field.key-secondary .field-val {
+      border-bottom: 2px solid var(--muted);
+      font-weight: 700;
+    }
+
+    .key-order-pill {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: var(--primary);
+      color: #FFFFFF;
+      padding: 0 4px;
+      border-radius: 3px;
+    }
+
+    .key-order-pill.is-2nd {
+      background: var(--badge-bg);
+      color: var(--ink);
+      border: 1px solid var(--muted);
+    }
+
+    /* Step 3 Radix Note */
+    .note-banner {
+      background: var(--badge-bg);
+      color: var(--ink);
+      border-left: 4px solid var(--ink);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    /* Step 4 Two-Zone Reference View */
+    .ref-hint {
+      margin: 0 0 8px 0;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .ref-stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto 1fr minmax(210px, 320px);
+      gap: 12px;
+      align-items: stretch;
+      min-height: 290px;
+    }
+
+    .ref-arrays-col {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      z-index: 2;
+    }
+
+    .ref-array-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ref-col-title {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--ink);
+      padding-bottom: 2px;
+    }
+
+    .ref-slot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ref-slot {
+      min-width: 82px;
+      min-height: 44px;
+      padding: 4px 8px;
+      border: 1.5px solid var(--ink);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .ref-slot.is-active {
+      border-color: var(--primary);
+      background: var(--badge-bg);
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+
+    .ref-slot.is-idx-slot {
+      border-color: var(--stable);
+    }
+
+    .ref-slot.is-idx-slot.is-active {
+      box-shadow: 0 0 0 2px var(--stable);
+    }
+
+    .ref-slot.is-unchanged {
+      border-color: var(--muted);
+    }
+
+    .slot-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--primary);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .ref-slot.is-idx-slot .slot-dot {
+      background: var(--stable);
+    }
+
+    .ref-slot.is-unchanged .slot-dot {
+      background: var(--muted);
+    }
+
+    .ref-svg-channel {
+      min-width: 48px;
+      pointer-events: none;
+    }
+
+    .ref-heap-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 2;
+    }
+
+    .heap-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .heap-lock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--badge-bg);
+      color: var(--ink);
+      border: 1px solid var(--muted);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .heap-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .heap-card {
+      min-height: 44px;
+      padding: 6px 10px;
+      border: 1.5px solid var(--muted);
+      border-radius: 8px;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      position: relative;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .heap-card.is-pointed {
+      border-color: var(--primary);
+      background: var(--surface);
+      box-shadow: 0 0 0 2px var(--primary);
+    }
+
+    .heap-card.is-pointed-idx {
+      border-color: var(--stable);
+      background: var(--surface);
+      box-shadow: 0 0 0 2px var(--stable);
+    }
+
+    .heap-card .hc-name {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .heap-card .hc-given {
+      border-bottom: 2px solid var(--primary);
+      font-weight: 700;
+    }
+
+    .ref-svg-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+      overflow: visible;
+    }
+
+    @media (max-width: 599px) {
+      .ref-stage {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 54px auto;
+        gap: 6px;
+        min-height: 0;
+      }
+      .ref-arrays-col {
+        flex-direction: column;
+        width: 100%;
+      }
+      .ref-array-group {
+        width: 100%;
+      }
+      .ref-slot-list {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .ref-slot {
+        min-width: 0;
+        padding: 4px 2px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        font-size: 0.72rem;
+      }
+      .heap-cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .heap-card {
+        padding: 6px;
+        font-size: 0.78rem;
+        gap: 5px;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .ref-slot-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    /* Step 5 Comparison View */
+    .compare-stage {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .round-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .round-meta {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .round-pill {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: var(--badge-bg);
+      color: var(--ink);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--muted);
+    }
+
+    .key-pill {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .pair-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 520px) {
+      .pair-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+
+    .pair-card-btn {
+      min-height: 88px;
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 2px solid var(--ink);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: transform 100ms ease, border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+    }
+
+    .pair-card-btn:hover:not(:disabled) {
+      background: var(--bg);
+    }
+
+    .pair-card-btn.is-winner {
+      border-color: var(--stable);
+      border-width: 3px;
+      background: var(--surface);
+      box-shadow: 0 0 0 2px var(--stable);
+    }
+
+    /* Step 5 losing card: reduced opacity only, solid border (no dashed) */
+    .pair-card-btn.is-loser {
+      opacity: 0.55;
+      border: 2px solid var(--muted);
+    }
+
+    .pair-var-badge {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .java-result-box {
+      background: var(--bg);
+      border: 1.5px solid var(--muted);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .java-line {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink);
+      overflow-x: auto;
+    }
+
+    .java-explain {
+      font-size: 0.875rem;
+      color: var(--ink);
+    }
+
+    .done-panel {
+      background: var(--bg);
+      border: 2px solid var(--stable);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .done-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--stable);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .done-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.92rem;
+    }
+
+    /* Code Details Drawer */
+    .code-drawer {
+      background: var(--surface);
+      border: 1.5px solid var(--muted);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .code-drawer summary {
+      min-height: 44px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--badge-bg);
+      color: var(--ink);
+      list-style: none;
+    }
+
+    .code-drawer summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .code-summary-hint {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .code-panel {
+      margin: 0;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      background: var(--surface);
+      color: var(--ink);
+      overflow-x: auto;
+      border-top: 1px solid var(--muted);
+    }
+
+    .code-line {
+      display: block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: pre;
+    }
+
+    .code-line.is-highlighted {
+      background: var(--tie);
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    /* Caption & Navigation */
+    .caption-box {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1.5px solid var(--muted);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      box-shadow: var(--shadow-card);
+    }
+
+    .nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .nav-row .btn {
+      min-width: 104px;
+    }
+
+    /* Layout ordering: portrait/desktop vs phone landscape */
+    .landscape-drawer-toggle {
+      display: none;
+    }
+
+    .landscape-layout {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .landscape-left,
+    .widget-footer,
+    .workspace-body {
+      display: contents;
+    }
+
+    /* Portrait/desktop exact order: action row -> visual stage -> caption -> Radix note -> Back/Next -> code drawer */
+    .controls-panel { order: 1; }
+    .visual-stage { order: 2; }
+    .caption-box { order: 3; }
+    #step3-note { order: 4; }
+    .nav-row { order: 5; }
+    .code-drawer { order: 6; }
+
+    @media (max-height: 460px) and (orientation: landscape) {
+      .widget-shell {
+        padding: 4px 8px;
+        gap: 6px;
+      }
+      .widget-header {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 8px;
+        gap: 8px;
+      }
+      .title-row {
+        flex-wrap: nowrap;
+        gap: 6px;
+        min-width: 0;
+      }
+      .widget-title {
+        font-size: 0.92rem;
+        white-space: nowrap;
+      }
+      .step-bar {
+        gap: 8px;
+        flex-wrap: nowrap;
+      }
+      .step-pill {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 4px 6px;
+      }
+      .step-pill .step-label {
+        display: none;
+      }
+      .instruction-box {
+        display: none;
+      }
+
+      /* Side-by-side main layout: left = instruction, action row, caption, Back/Code/Next; right = visual stage */
+      .landscape-layout {
+        display: grid;
+        grid-template-columns: minmax(266px, 43%) minmax(0, 1fr);
+        gap: 8px;
+        align-items: start;
+      }
+      .landscape-left {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .widget-footer {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .workspace-body {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+      .controls-panel,
+      .visual-stage,
+      .caption-box,
+      #step3-note,
+      .nav-row,
+      .code-drawer {
+        order: 0;
+      }
+      .landscape-instruction {
+        display: block;
+        font-size: 0.8rem;
+        font-weight: 600;
+        line-height: 1.2;
+        margin: 0;
+      }
+      .controls-panel {
+        gap: 8px;
+      }
+      .action-bar,
+      .subtab-row {
+        gap: 8px;
+      }
+      .action-bar .btn,
+      .subtab-row .btn {
+        padding: 4px 7px;
+        font-size: 0.74rem;
+      }
+      .btn-reset-inline {
+        margin-left: 0;
+      }
+      .visual-stage {
+        padding: 4px 6px;
+      }
+      .cards-grid,
+      .cards-grid.is-two-col-mobile {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .index-card {
+        padding: 5px 7px;
+        gap: 2px;
+      }
+      .card-top-row {
+        gap: 3px;
+      }
+      .orig-badge {
+        font-size: 0.7rem;
+        padding: 1px 5px;
+      }
+      .card-tag {
+        font-size: 0.65rem;
+        padding: 1px 5px;
+      }
+      .card-fields {
+        gap: 1px;
+      }
+      .card-field {
+        font-size: 0.76rem;
+      }
+      .field-val.mono {
+        font-size: 0.74rem;
+      }
+      .field-lbl {
+        display: none;
+      }
+      /* Step 4 compact stacked layout in landscape so all slots & heap fit in 375px */
+      .ref-hint {
+        margin: 0 0 2px 0;
+        font-size: 0.7rem;
+        line-height: 1.1;
+      }
+      .ref-stage {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 20px auto;
+        gap: 2px;
+        min-height: 0;
+      }
+      .ref-arrays-col {
+        flex-direction: column;
+        width: 100%;
+        gap: 2px;
+      }
+      .ref-array-group {
+        width: 100%;
+        gap: 1px;
+      }
+      .ref-col-title {
+        font-size: 0.68rem;
+        line-height: 1.1;
+        padding-bottom: 0;
+      }
+      .ref-slot-list {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .ref-slot {
+        min-width: 0;
+        min-height: 44px;
+        padding: 2px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        font-size: 0.68rem;
+      }
+      .heap-header {
+        font-size: 0.7rem;
+        line-height: 1.1;
+      }
+      .heap-cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .heap-card {
+        min-height: 44px;
+        padding: 2px 5px;
+        font-size: 0.7rem;
+        gap: 4px;
+      }
+      .caption-box {
+        font-size: 0.74rem;
+        line-height: 1.18;
+        padding: 4px 6px;
+        min-height: 26px;
+      }
+      .nav-row {
+        gap: 8px;
+      }
+      .nav-row .btn {
+        min-width: 44px;
+        flex: 1 1 auto;
+        padding: 6px 8px;
+        font-size: 0.82rem;
+      }
+      .nav-row .landscape-drawer-toggle {
+        flex: 0 0 auto;
+        display: inline-flex;
+      }
+      .code-drawer.is-collapsed-landscape {
+        display: none;
+      }
+      .note-banner {
+        font-size: 0.72rem;
+        padding: 3px 6px;
+      }
+      .compare-stage {
+        gap: 4px;
+      }
+      .pair-card-btn {
+        min-height: 52px;
+        padding: 5px 8px;
+        gap: 2px;
+      }
+      .pair-card-btn .card-top-row {
+        flex-wrap: nowrap;
+        gap: 4px;
+      }
+      .pair-var-badge {
+        font-size: 0.68rem;
+        padding: 1px 5px;
+        white-space: nowrap;
+      }
+      .pair-card-btn .card-fields {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 1px 8px;
+      }
+      .java-result-box {
+        padding: 4px 8px;
+        gap: 2px;
+      }
+      .java-line,
+      .java-explain {
+        font-size: 0.72rem;
+        line-height: 1.2;
+      }
+      .compare-stage.is-done-stage .pair-grid,
+      .compare-stage.is-done-stage .java-result-box {
+        display: none;
+      }
+      .done-panel {
+        padding: 8px 10px;
+        gap: 4px;
+      }
+      .done-list {
+        font-size: 0.76rem;
+        gap: 2px;
+      }
+    }
+
+    @media not all and (max-height: 460px) and (orientation: landscape) {
+      .landscape-instruction {
+        display: none;
+      }
+    }
+
+    /* Reduced Motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+      .fade-update {
+        opacity: 0.85;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="widget-shell" id="widget-app">
+    <header class="widget-header">
+      <div class="title-row">
+        <h1 class="widget-title">What does "sorted" mean?</h1>
+      </div>
+
+      <nav class="step-bar" aria-label="Lesson steps" id="step-bar"></nav>
+
+      <div class="instruction-box">
+        <h2 class="step-heading" id="step-heading">Sort by what?</h2>
+        <p class="instruction-text" id="step-instruction">Pick a sorting key and watch the cards line up.</p>
+      </div>
+    </header>
+
+    <div class="landscape-layout">
+      <div class="landscape-left">
+        <p class="landscape-instruction" id="landscape-instruction"></p>
+
+        <section class="controls-panel" aria-label="Step controls" id="controls-panel">
+          <div class="subtab-row" id="step-subtabs" hidden></div>
+          <div class="action-bar" id="step-actions"></div>
+        </section>
+
+        <footer class="widget-footer">
+          <div class="caption-box" id="caption-box" aria-live="polite" role="status">
+            Pick a key chip above to sort the 6 contact cards.
+          </div>
+          <div class="nav-row">
+            <button type="button" class="btn btn-secondary" id="btn-back">Back</button>
+            <button type="button" class="btn btn-secondary btn-sm landscape-drawer-toggle" id="btn-code-toggle" aria-expanded="false">Code</button>
+            <button type="button" class="btn btn-secondary" id="btn-next">Next</button>
+          </div>
+        </footer>
+      </div>
+
+      <div class="workspace-body">
+        <section class="visual-stage" id="visual-stage" aria-label="Visual workspace"></section>
+        <div class="note-banner" id="step3-note" hidden></div>
+
+        <details class="code-drawer is-collapsed-landscape" id="code-drawer">
+          <summary>
+            <span>Java 21 code</span>
+            <span class="code-summary-hint">Tap to toggle</span>
+          </summary>
+          <pre class="code-panel" id="code-panel"></pre>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // =========================================================================
+      // 1. Exact Dataset, Constants & Step Metadata
+      // =========================================================================
+      const RADIX_PAGE = 8;
+      const FRAME_MS = 750;
+
+      const ORIGINAL_CONTACTS = Object.freeze([
+        Object.freeze({ orig: 1, family: "Virtanen", given: "Mikko", phone: "040 1234" }),
+        Object.freeze({ orig: 2, family: "Korhonen", given: "Eero",  phone: "050 2345" }),
+        Object.freeze({ orig: 3, family: "Laine",    given: "Aino",  phone: "044 3456" }),
+        Object.freeze({ orig: 4, family: "Virtanen", given: "Aino",  phone: "045 4567" }),
+        Object.freeze({ orig: 5, family: "Korhonen", given: "Aino",  phone: "040 5678" }),
+        Object.freeze({ orig: 6, family: "Nieminen", given: "Eero",  phone: "050 6789" })
+      ]);
+
+      const STEPS = [
+        {
+          id: 1,
+          short: "Key",
+          heading: "Sort by what?",
+          instruction: "Pick a sorting key and watch the cards line up."
+        },
+        {
+          id: 2,
+          short: "Stability",
+          heading: "Ties: who goes first?",
+          instruction: "Two cards are both Korhonen. Predict which one comes first."
+        },
+        {
+          id: 3,
+          short: "Two keys",
+          heading: "Two keys, two ways",
+          instruction: "Goal: family name order, then given name inside each family."
+        },
+        {
+          id: 4,
+          short: "References",
+          heading: "We actually sort references",
+          instruction: "Sort by given name. Watch what moves."
+        },
+        {
+          id: 5,
+          short: "Compare",
+          heading: "How does the sort compare two elements?",
+          instruction: "Which card comes first by the chosen key? Tap it."
+        }
+      ];
+
+      const KEY_LABELS = {
+        family: "family name",
+        given: "given name",
+        phone: "phone",
+        compareTo: "default order (family, then given)"
+      };
+
+      const CODE_SNIPPETS = {
+        step1: [
+          "Arrays.sort(a, Comparator.comparing(Contact::family));",
+          "Arrays.sort(a, Comparator.comparing(Contact::given));",
+          "Arrays.sort(a, Comparator.comparing(Contact::phone));"
+        ],
+        step2: [
+          "Arrays.sort(a, Comparator.comparing(Contact::family));",
+          "// Arrays.sort on objects is stable: ties keep their original order.",
+          "// An unstable sort makes no promise about the order of ties."
+        ],
+        twoKeySort: [
+          "Comparator<Contact> byName = Comparator",
+          "    .comparing(Contact::family)",
+          "    .thenComparing(Contact::given);",
+          "Arrays.sort(a, byName); // Timsort in Java 21 (stable)"
+        ],
+        twoPassSort: [
+          "// Pass 1: least important key first (must be stable)",
+          "Arrays.sort(a, Comparator.comparing(Contact::given));",
+          "// Pass 2: most important key last (keeps Pass 1 ties)",
+          "Arrays.sort(a, Comparator.comparing(Contact::family));"
+        ],
+        twoPassUnstable: [
+          "// Both passes must be stable, or pass 2 can scramble pass 1",
+          "Arrays.sort(a, Comparator.comparing(Contact::given));",
+          "Arrays.sort(a, Comparator.comparing(Contact::family));"
+        ],
+        refSort: [
+          "Contact[] A = loadContacts(); // array of object references",
+          "Arrays.sort(A, Comparator.comparing(Contact::given));",
+          "// Or keep A untouched and sort an index array instead:",
+          "Integer[] idx = {0, 1, 2, 3, 4, 5};",
+          "Arrays.sort(idx, Comparator.comparing(i -> A[i].given()));"
+        ],
+        compareStep: [
+          "record Contact(String family, String given, String phone)",
+          "        implements Comparable<Contact> {",
+          "    public int compareTo(Contact other) {",
+          "        int f = this.family.compareTo(other.family);",
+          "        return f != 0 ? f : this.given.compareTo(other.given);",
+          "    }",
+          "}",
+          "// Custom key: Comparator.comparing(Contact::given)"
+        ]
+      };
+
+      // =========================================================================
+      // 2. Real JS Comparison & Insertion Sort Engine
+      // =========================================================================
+      function javaCmpStr(a, b) {
+        if (a === b) return 0;
+        return a < b ? -1 : 1;
+      }
+
+      function makeComparator(key) {
+        if (key === "family") {
+          return (a, b) => javaCmpStr(a.family, b.family);
+        }
+        if (key === "given") {
+          return (a, b) => javaCmpStr(a.given, b.given);
+        }
+        if (key === "phone") {
+          return (a, b) => javaCmpStr(a.phone, b.phone);
+        }
+        return (a, b) => {
+          const f = javaCmpStr(a.family, b.family);
+          return f !== 0 ? f : javaCmpStr(a.given, b.given);
+        };
+      }
+
+      /**
+       * Runs a real Insertion Sort over a shallow copy of `items` and records
+       * genuine step-by-step trace frames (one frame per outer-loop insertion).
+       * When `isStable` is true, shifts only when cmp(cur, prev) < 0.
+       * When `isStable` is false, shifts when cmp(cur, prev) <= 0, which
+       * deterministically reverses equal-key groups.
+       */
+      function runInsertionSort(items, cmpFn, isStable, keyLabel) {
+        const arr = items.slice();
+        let comparisons = 0;
+        let moves = 0;
+        const frames = [
+          {
+            order: arr.slice(),
+            comparisons: 0,
+            moves: 0,
+            movingOrig: null,
+            comparedOrigs: [],
+            codeLine: 2,
+            description: "Starting order before sorting."
+          }
+        ];
+
+        for (let i = 1; i < arr.length; i++) {
+          const cur = arr[i];
+          let j = i;
+          const compared = [];
+          while (j > 0) {
+            const left = arr[j - 1];
+            comparisons += 1;
+            compared.push(left.orig);
+            const c = cmpFn(cur, left);
+            const shouldShift = isStable ? c < 0 : c <= 0;
+            if (!shouldShift) {
+              break;
+            }
+            arr[j] = left;
+            moves += 1;
+            j -= 1;
+          }
+          if (j !== i) {
+            arr[j] = cur;
+            moves += 1;
+          }
+
+          const movedText = j !== i
+            ? `Inserted #${cur.orig} (${cur.family}, ${cur.given}) at slot ${j}.`
+            : `Kept #${cur.orig} (${cur.family}, ${cur.given}) at slot ${j}.`;
+
+          frames.push({
+            order: arr.slice(),
+            comparisons,
+            moves,
+            movingOrig: cur.orig,
+            comparedOrigs: compared,
+            codeLine: isStable ? 4 : 3,
+            description: `${movedText} (${keyLabel || "key"})`
+          });
+        }
+
+        return {
+          result: arr,
+          frames,
+          comparisons,
+          moves
+        };
+      }
+
+      function sortContacts(items, cmpFn, isStable) {
+        return runInsertionSort(items, cmpFn, isStable, "").result;
+      }
+
+      /**
+       * Runs a real Insertion Sort on an index array [0..5] referencing `heapItems`.
+       */
+      function runIndexSort(heapItems, cmpFn) {
+        const idx = heapItems.map((_, i) => i);
+        let comparisons = 0;
+        let moves = 0;
+        const frames = [
+          {
+            idxOrder: idx.slice(),
+            comparisons: 0,
+            moves: 0,
+            movingSlot: null,
+            codeLine: 3,
+            description: "Index array starts as [0, 1, 2, 3, 4, 5]."
+          }
+        ];
+
+        for (let i = 1; i < idx.length; i++) {
+          const curIdx = idx[i];
+          let j = i;
+          while (j > 0) {
+            comparisons += 1;
+            if (cmpFn(heapItems[curIdx], heapItems[idx[j - 1]]) < 0) {
+              idx[j] = idx[j - 1];
+              moves += 1;
+              j -= 1;
+            } else {
+              break;
+            }
+          }
+          if (j !== i) {
+            idx[j] = curIdx;
+            moves += 1;
+          }
+          frames.push({
+            idxOrder: idx.slice(),
+            comparisons,
+            moves,
+            movingSlot: j,
+            codeLine: 4,
+            description: `Placed index ${curIdx} (#${heapItems[curIdx].orig} ${heapItems[curIdx].given}) into idx[${j}].`
+          });
+        }
+
+        return { result: idx, frames, comparisons, moves };
+      }
+
+      // =========================================================================
+      // 3. Self-Test Suite (runs automatically on load)
+      // =========================================================================
+      function selfTest() {
+        const ids = (arr) => arr.map((c) => c.orig);
+        const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+        // 1. Stable sort by family on original order
+        const step2Stable = sortContacts(ORIGINAL_CONTACTS, makeComparator("family"), true);
+        const expectedStep2 = [2, 5, 3, 6, 1, 4];
+        console.assert(
+          eq(ids(step2Stable), expectedStep2),
+          "selfTest 1 failed: stable family sort expected [2,5,3,6,1,4], got " + JSON.stringify(ids(step2Stable))
+        );
+
+        // 2. Given-then-family (both stable) equals two-key compare result
+        const pass1Stable = sortContacts(ORIGINAL_CONTACTS, makeComparator("given"), true);
+        const pass2Stable = sortContacts(pass1Stable, makeComparator("family"), true);
+        const twoKey = sortContacts(ORIGINAL_CONTACTS, makeComparator("compareTo"), true);
+        const expectedTwoKey = [5, 2, 3, 6, 4, 1];
+        console.assert(
+          eq(ids(pass2Stable), expectedTwoKey) && eq(ids(pass2Stable), ids(twoKey)),
+          "selfTest 2 failed: given-then-family stable should equal two-key compare [5,2,3,6,4,1]"
+        );
+
+        // 3. Given-then-family with Not stable (ties reversed)
+        const pass1Unstable = sortContacts(ORIGINAL_CONTACTS, makeComparator("given"), false);
+        const pass2Unstable = sortContacts(pass1Unstable, makeComparator("family"), false);
+        const uIds = ids(pass2Unstable);
+        const korhonenEeroFirst = uIds[0] === 2;
+        const virtanenMikkoBeforeAino = uIds.indexOf(1) < uIds.indexOf(4);
+        console.assert(
+          korhonenEeroFirst && virtanenMikkoBeforeAino,
+          "selfTest 3 failed: unstable given-then-family expected #2 first and #1 before #4, got " + JSON.stringify(uIds)
+        );
+
+        // 4. Sorted index by given leaves ORIGINAL_CONTACTS untouched
+        const idxRes = runIndexSort(ORIGINAL_CONTACTS, makeComparator("given"));
+        const expectedIdx = [2, 3, 4, 1, 5, 0];
+        console.assert(
+          eq(idxRes.result, expectedIdx) && eq(ids(ORIGINAL_CONTACTS), [1, 2, 3, 4, 5, 6]),
+          "selfTest 4 failed: sorted index expected [2,3,4,1,5,0]"
+        );
+
+        // 5. Tie check in "given" mode on both two-pass results
+        const givenCheckStable = computeTieStatus(pass2Stable, "given");
+        const givenCheckUnstable = computeTieStatus(pass2Unstable, "given");
+        const stableAllOk = givenCheckStable.size > 0 &&
+          Array.from(givenCheckStable.values()).every((v) => v.ok);
+        const unstableHasBad = Array.from(givenCheckUnstable.values()).some((v) => !v.ok);
+        console.assert(
+          stableAllOk && unstableHasBad,
+          "selfTest 5 failed: given tie check expected all OK for stable and at least one not OK for unstable"
+        );
+
+        return eq(ids(step2Stable), expectedStep2) &&
+          eq(ids(pass2Stable), expectedTwoKey) &&
+          eq(ids(pass2Stable), ids(twoKey)) &&
+          korhonenEeroFirst &&
+          virtanenMikkoBeforeAino &&
+          eq(idxRes.result, expectedIdx) &&
+          stableAllOk &&
+          unstableHasBad;
+      }
+
+      window.selfTest = selfTest;
+
+      // =========================================================================
+      // 4. Widget State
+      // =========================================================================
+      function createInitialStepStates() {
+        return {
+          1: {
+            cards: ORIGINAL_CONTACTS.slice(),
+            activeKey: null,
+            triedKeys: new Set(),
+            caption: "Pick a key chip above to sort the 6 contact cards.",
+            codeKey: "step1",
+            codeLine: -1,
+            completed: false
+          },
+          2: {
+            cards: ORIGINAL_CONTACTS.slice(),
+            predictedOrig: null,
+            revealed: false,
+            isStable: true,
+            toggledUnstable: false,
+            caption: "Korhonen appears at #2 (Eero) and #5 (Aino). Tap the card you think comes first.",
+            codeKey: "step2",
+            codeLine: 0,
+            completed: false
+          },
+          3: {
+            part: "A",
+            cards: ORIGINAL_CONTACTS.slice(),
+            partADone: false,
+            activeKeys: ["family", "given"],
+            isStable: true,
+            passCount: 0,
+            passHistory: [],
+            sawCorrectTwoPass: false,
+            sawUnstableFail: false,
+            caption: "Goal: family name order, then given name inside each family.",
+            codeKey: "twoKeySort",
+            codeLine: -1,
+            completed: false
+          },
+          4: {
+            aRefs: [0, 1, 2, 3, 4, 5],
+            idxRefs: [0, 1, 2, 3, 4, 5],
+            showIdx: false,
+            sortedAOnce: false,
+            madeIdxOnce: false,
+            selectedSlot: null,
+            caption: "A[0..5] points straight to contacts #1..#6 in the heap.",
+            codeKey: "refSort",
+            codeLine: 0,
+            completed: false
+          },
+          5: {
+            key: "family",
+            round: 1,
+            totalRounds: 5,
+            pair: [ORIGINAL_CONTACTS[0], ORIGINAL_CONTACTS[1]],
+            chosenOrig: null,
+            wrongOrig: null,
+            solved: false,
+            done: false,
+            lastPairKey: "",
+            caption: "Tap the card that comes first alphabetically by family name.",
+            codeKey: "compareStep",
+            codeLine: 2,
+            completed: false
+          }
+        };
+      }
+
+      const appState = {
+        currentStep: 1,
+        stepStates: createInitialStepStates(),
+        anim: {
+          frames: [],
+          frameIndex: 0,
+          timerId: null,
+          mode: "cards",
+          onDone: null,
+          movingOrig: null
+        },
+        prevCardRects: new Map(),
+        currentArrowCoords: null
+      };
+
+      // =========================================================================
+      // 5. DOM References
+      // =========================================================================
+      const dom = {
+        stepBar: document.getElementById("step-bar"),
+        stepHeading: document.getElementById("step-heading"),
+        stepInstruction: document.getElementById("step-instruction"),
+        landscapeInstruction: document.getElementById("landscape-instruction"),
+        stepSubtabs: document.getElementById("step-subtabs"),
+        stepActions: document.getElementById("step-actions"),
+        step3Note: document.getElementById("step3-note"),
+        visualStage: document.getElementById("visual-stage"),
+        captionBox: document.getElementById("caption-box"),
+        btnBack: document.getElementById("btn-back"),
+        btnNext: document.getElementById("btn-next"),
+        btnCodeToggle: document.getElementById("btn-code-toggle"),
+        codeDrawer: document.getElementById("code-drawer"),
+        codePanel: document.getElementById("code-panel")
+      };
+
+      const prefersReducedMotion = () =>
+        window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      // =========================================================================
+      // 6. Animation & FLIP Helpers
+      // =========================================================================
+      function stopAnimation() {
+        if (appState.anim.timerId !== null) {
+          clearTimeout(appState.anim.timerId);
+          appState.anim.timerId = null;
+        }
+      }
+
+      function captureCardRects() {
+        const rects = new Map();
+        dom.visualStage.querySelectorAll("[data-orig]").forEach((el) => {
+          const orig = Number(el.getAttribute("data-orig"));
+          rects.set(orig, el.getBoundingClientRect());
+        });
+        appState.prevCardRects = rects;
+      }
+
+      function playFlipAnimation() {
+        const prev = appState.prevCardRects;
+        if (!prev || prev.size === 0) return;
+
+        const cards = dom.visualStage.querySelectorAll("[data-orig]");
+        if (prefersReducedMotion()) {
+          cards.forEach((el) => {
+            el.classList.add("fade-update");
+            requestAnimationFrame(() => el.classList.remove("fade-update"));
+          });
+          appState.prevCardRects = new Map();
+          return;
+        }
+
+        const duration = Math.min(520, Math.round(FRAME_MS * 0.72));
+        cards.forEach((el) => {
+          const orig = Number(el.getAttribute("data-orig"));
+          const oldRect = prev.get(orig);
+          if (!oldRect) return;
+          const newRect = el.getBoundingClientRect();
+          const dx = oldRect.left - newRect.left;
+          const dy = oldRect.top - newRect.top;
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+          el.style.transition = "none";
+          el.style.transform = `translate(${dx}px, ${dy}px)`;
+          el.getBoundingClientRect();
+          el.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+          el.style.transform = "translate(0, 0)";
+          const cleanup = () => {
+            el.style.transition = "";
+            el.style.transform = "";
+            el.removeEventListener("transitionend", cleanup);
+          };
+          el.addEventListener("transitionend", cleanup);
+        });
+        appState.prevCardRects = new Map();
+      }
+
+      function applyFrame(frameIdx) {
+        const anim = appState.anim;
+        if (!anim.frames.length) return;
+        const clamped = Math.max(0, Math.min(frameIdx, anim.frames.length - 1));
+        anim.frameIndex = clamped;
+        const frame = anim.frames[clamped];
+        const isFinal = clamped === anim.frames.length - 1;
+        anim.movingOrig = isFinal ? null : (frame.movingOrig ?? null);
+
+        const s = appState.stepStates[appState.currentStep];
+        if (anim.mode === "cards") {
+          captureCardRects();
+          s.cards = frame.order.slice();
+        } else if (anim.mode === "refsA") {
+          s.aRefs = frame.idxOrder.slice();
+        } else if (anim.mode === "refsIdx") {
+          s.idxRefs = frame.idxOrder.slice();
+        }
+
+        renderVisualStage();
+
+        if (isFinal && anim.onDone) {
+          const cb = anim.onDone;
+          anim.onDone = null;
+          cb(frame);
+        }
+      }
+
+      function startTraceAnimation(frames, mode, onDone) {
+        stopAnimation();
+        appState.anim.frames = frames;
+        appState.anim.mode = mode;
+        appState.anim.onDone = onDone;
+
+        if (prefersReducedMotion() || frames.length <= 1) {
+          applyFrame(frames.length - 1);
+          return;
+        }
+
+        applyFrame(0);
+        scheduleNextFrame();
+      }
+
+      function scheduleNextFrame() {
+        appState.anim.timerId = setTimeout(() => {
+          appState.anim.timerId = null;
+          if (appState.anim.frameIndex < appState.anim.frames.length - 1) {
+            applyFrame(appState.anim.frameIndex + 1);
+            if (appState.anim.frameIndex < appState.anim.frames.length - 1) {
+              scheduleNextFrame();
+            }
+          }
+        }, FRAME_MS);
+      }
+
+      // =========================================================================
+      // 7. Step Actions & Logic
+      // =========================================================================
+      function runStep1Sort(key) {
+        const s = appState.stepStates[1];
+        s.activeKey = key;
+        s.triedKeys.add(key);
+        s.codeKey = "step1";
+        s.codeLine = key === "family" ? 0 : (key === "given" ? 1 : 2);
+        const cmp = makeComparator(key);
+        const trace = runInsertionSort(ORIGINAL_CONTACTS, cmp, true, KEY_LABELS[key]);
+        s.caption = `Sorting by ${KEY_LABELS[key]}...`;
+        renderControls();
+        renderCaption();
+        renderCodePanel();
+        startTraceAnimation(trace.frames, "cards", () => {
+          s.caption = `Sorted by ${KEY_LABELS[key]}. The key is only part of each card.`;
+          if (s.triedKeys.size >= 2) {
+            s.completed = true;
+          }
+          renderAll();
+        });
+      }
+
+      function runStep2Prediction(choiceOrig) {
+        const s = appState.stepStates[2];
+        if (s.revealed) return;
+        s.predictedOrig = choiceOrig;
+        s.isStable = true;
+        s.codeKey = "step2";
+        s.codeLine = 0;
+        const trace = runInsertionSort(ORIGINAL_CONTACTS, makeComparator("family"), true, "family name");
+        s.caption = "Sorting by family name (stable)...";
+        renderControls();
+        renderVisualStage();
+        renderCaption();
+        renderCodePanel();
+
+        startTraceAnimation(trace.frames, "cards", () => {
+          s.revealed = true;
+          s.codeLine = 1;
+          if (choiceOrig === 2) {
+            s.caption = "Right! Eero comes first: he was before Aino originally (#2 before #5). A stable sort keeps equal keys in their old order.";
+          } else if (choiceOrig === 5) {
+            s.caption = "Not quite — family names tied! Eero comes first: he was before Aino originally (#2 before #5). A stable sort keeps equal keys in their old order.";
+          } else {
+            s.caption = "Eero comes first: he was before Aino originally (#2 before #5). A stable sort keeps equal keys in their old order.";
+          }
+          renderAll();
+        });
+      }
+
+      function toggleStep2Stability(stable) {
+        const s = appState.stepStates[2];
+        if (!s.revealed) return;
+        s.isStable = stable;
+        if (!stable) {
+          s.toggledUnstable = true;
+          s.completed = true;
+        }
+        s.codeKey = "step2";
+        s.codeLine = stable ? 1 : 2;
+        const trace = runInsertionSort(ORIGINAL_CONTACTS, makeComparator("family"), stable, "family name");
+        s.caption = stable ? "Re-sorting stably by family name..." : "Re-sorting with an unstable sort...";
+        renderControls();
+        renderCaption();
+        renderCodePanel();
+
+        startTraceAnimation(trace.frames, "cards", () => {
+          if (stable) {
+            s.caption = "Stable: equal-key badges stay in original order (#2 before #5, #1 before #4).";
+          } else {
+            s.caption = "Not stable: this time the ties flipped (#5 before #2, #4 before #1). An unstable sort makes no promise about the order of ties.";
+          }
+          renderAll();
+        });
+      }
+
+      function switchStep3Part(part) {
+        stopAnimation();
+        const s = appState.stepStates[3];
+        s.part = part;
+        captureCardRects();
+        s.cards = ORIGINAL_CONTACTS.slice();
+        s.passCount = 0;
+        s.passHistory = [];
+        appState.anim.frames = [];
+        if (part === "A") {
+          s.activeKeys = ["family", "given"];
+          s.codeKey = "twoKeySort";
+          s.codeLine = -1;
+          s.caption = "Goal: family name order, then given name inside each family.";
+        } else {
+          s.isStable = true;
+          s.activeKeys = [];
+          s.codeKey = "twoPassSort";
+          s.codeLine = -1;
+          s.caption = "Cards reset to original order. Pick which key to sort first.";
+        }
+        renderAll();
+        playFlipAnimation();
+      }
+
+      function runStep3PartA() {
+        const s = appState.stepStates[3];
+        s.activeKeys = ["family", "given"];
+        s.codeKey = "twoKeySort";
+        s.codeLine = 3;
+        const trace = runInsertionSort(ORIGINAL_CONTACTS, makeComparator("compareTo"), true, "family, then given");
+        s.caption = "Comparing family name first, and given name on ties...";
+        renderControls();
+        renderCaption();
+        renderCodePanel();
+
+        startTraceAnimation(trace.frames, "cards", () => {
+          s.partADone = true;
+          s.caption = "One pass with two keys: compare family name first, and given name when family names tie.";
+          renderAll();
+        });
+      }
+
+      function runStep3PartBPass(key) {
+        const s = appState.stepStates[3];
+        s.codeKey = s.isStable ? "twoPassSort" : "twoPassUnstable";
+        let baseCards = s.cards;
+        if (s.passCount >= 2 || s.passCount === 0) {
+          baseCards = ORIGINAL_CONTACTS.slice();
+          s.cards = baseCards;
+          s.passCount = 0;
+          s.passHistory = [];
+        }
+        s.activeKeys = [key];
+        s.codeLine = s.isStable
+          ? (key === "given" ? 1 : 3)
+          : (key === "given" ? 1 : 2);
+        const trace = runInsertionSort(baseCards, makeComparator(key), s.isStable, KEY_LABELS[key]);
+        const nextPassNum = s.passCount + 1;
+        s.caption = `Pass ${nextPassNum}: sorting by ${KEY_LABELS[key]} (${s.isStable ? "stable" : "not stable"})...`;
+        renderControls();
+        renderCaption();
+        renderCodePanel();
+
+        startTraceAnimation(trace.frames, "cards", () => {
+          s.passCount = nextPassNum;
+          s.passHistory.push(key);
+          if (s.passCount === 1) {
+            const other = key === "given" ? "family name" : "given name";
+            s.caption = `Pass 1 done (sorted by ${KEY_LABELS[key]}). Now run Pass 2 by ${other}.`;
+          } else {
+            const [p1, p2] = s.passHistory;
+            if (p1 === "given" && p2 === "family" && s.isStable) {
+              s.sawCorrectTwoPass = true;
+              s.caption = "Least important key first, most important key last. This only works because each pass is stable.";
+            } else if (p1 === "family" && p2 === "given") {
+              s.caption = "Grouped by given name! The last pass wins, so it must be the most important key. Try Given name first.";
+            } else if (p1 === "given" && p2 === "family" && !s.isStable) {
+              s.sawUnstableFail = true;
+              s.completed = true;
+              s.codeLine = 0;
+              s.caption = "Without stability, pass 2 can scramble the order from pass 1.";
+            } else {
+              s.caption = "Pass 2 complete.";
+            }
+          }
+          renderAll();
+        });
+      }
+
+      function toggleStep3Stability(stable) {
+        stopAnimation();
+        const s = appState.stepStates[3];
+        s.isStable = stable;
+        captureCardRects();
+        s.cards = ORIGINAL_CONTACTS.slice();
+        s.passCount = 0;
+        s.passHistory = [];
+        s.activeKeys = [];
+        appState.anim.frames = [];
+        s.codeKey = stable ? "twoPassSort" : "twoPassUnstable";
+        s.codeLine = stable ? -1 : 0;
+        s.caption = stable
+          ? "Stable is ON. Run Given name first, then Family name."
+          : "Not stable is ON. Run Given name first, then Family name to see ties break.";
+        renderAll();
+        playFlipAnimation();
+      }
+
+      function runStep4SortA() {
+        const s = appState.stepStates[4];
+        s.showIdx = false;
+        s.aRefs = [0, 1, 2, 3, 4, 5];
+        s.codeKey = "refSort";
+        s.codeLine = 1;
+        const trace = runIndexSort(ORIGINAL_CONTACTS, makeComparator("given"));
+        s.caption = "Sorting references in A by given name...";
+        renderControls();
+        renderCaption();
+        renderCodePanel();
+
+        startTraceAnimation(trace.frames, "refsA", () => {
+          s.sortedAOnce = true;
+          s.caption = "The objects never move. Only the references in the array are rearranged.";
+          renderAll();
+        });
+      }
+
+      function runStep4MakeIdx() {
+        const s = appState.stepStates[4];
+        s.aRefs = [0, 1, 2, 3, 4, 5];
+        s.idxRefs = [0, 1, 2, 3, 4, 5];
+        s.showIdx = true;
+        s.codeKey = "refSort";
+        s.codeLine = 4;
+        const trace = runIndexSort(ORIGINAL_CONTACTS, makeComparator("given"));
+        s.caption = "Building sorted index idx while keeping A in original order...";
+        renderControls();
+        renderVisualStage();
+        renderCaption();
+        renderCodePanel();
+
+        startTraceAnimation(trace.frames, "refsIdx", () => {
+          s.madeIdxOnce = true;
+          s.completed = true;
+          s.caption = "A sorted index: the original order is kept, and the index gives the sorted order.";
+          renderAll();
+        });
+      }
+
+      function pickNextStep5Pair(key, prevPairKey) {
+        const cmp = makeComparator(key);
+        const candidates = [];
+        for (let i = 0; i < ORIGINAL_CONTACTS.length; i++) {
+          for (let j = i + 1; j < ORIGINAL_CONTACTS.length; j++) {
+            const a = ORIGINAL_CONTACTS[i];
+            const b = ORIGINAL_CONTACTS[j];
+            if (cmp(a, b) !== 0) {
+              candidates.push([a, b]);
+            }
+          }
+        }
+        const filtered = candidates.filter(([a, b]) => `${a.orig}-${b.orig}` !== prevPairKey && `${b.orig}-${a.orig}` !== prevPairKey);
+        const pool = filtered.length ? filtered : candidates;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        return Math.random() < 0.5 ? [chosen[0], chosen[1]] : [chosen[1], chosen[0]];
+      }
+
+      function setStep5Key(key) {
+        const s = appState.stepStates[5];
+        s.key = key;
+        s.codeLine = key === "compareTo" ? 2 : 7;
+        if (!s.solved && !s.done) {
+          const cmp = makeComparator(key);
+          if (cmp(s.pair[0], s.pair[1]) === 0) {
+            s.pair = pickNextStep5Pair(key, s.lastPairKey);
+          }
+          s.wrongOrig = null;
+          s.caption = `Key set to ${KEY_LABELS[key]}. Tap the card that comes first.`;
+          renderAll();
+        } else {
+          renderCodePanel();
+          renderControls();
+        }
+      }
+
+      function handleStep5Choice(orig) {
+        const s = appState.stepStates[5];
+        if (s.solved || s.done) return;
+        const [a, b] = s.pair;
+        const cmp = makeComparator(s.key);
+        const c = cmp(a, b);
+        const winner = c < 0 ? a : b;
+        const loser = c < 0 ? b : a;
+
+        if (orig === winner.orig || orig === "show") {
+          s.chosenOrig = winner.orig;
+          s.wrongOrig = null;
+          s.solved = true;
+          const isLastRound = s.round >= s.totalRounds;
+          if (isLastRound) {
+            s.done = true;
+            s.completed = true;
+            s.caption = "A comparison-based sort only ever asks one question: does a come before b?";
+          } else {
+            s.caption = `Correct: ${winner.family} ${winner.given} comes first by ${KEY_LABELS[s.key]}.`;
+          }
+          renderAll();
+        } else {
+          s.wrongOrig = orig;
+          const valW = keyDisplayValue(winner, s.key);
+          const valL = keyDisplayValue(loser, s.key);
+          s.caption = `Not yet: "${valW}" comes before "${valL}" for ${KEY_LABELS[s.key]}. Try the other card or tap Show me.`;
+          renderAll();
+        }
+      }
+
+      function advanceStep5Round() {
+        const s = appState.stepStates[5];
+        if (s.round >= s.totalRounds) {
+          s.done = true;
+          s.completed = true;
+          s.caption = "A comparison-based sort only ever asks one question: does a come before b?";
+          renderAll();
+          return;
+        }
+        s.round += 1;
+        s.lastPairKey = `${s.pair[0].orig}-${s.pair[1].orig}`;
+        s.pair = pickNextStep5Pair(s.key, s.lastPairKey);
+        s.chosenOrig = null;
+        s.wrongOrig = null;
+        s.solved = false;
+        if (s.round === 3) {
+          s.caption = "Now try another key: the question stays the same.";
+        } else {
+          s.caption = `Round ${s.round} of ${s.totalRounds}: tap the card that comes first by ${KEY_LABELS[s.key]}.`;
+        }
+        renderAll();
+      }
+
+      function restartStep5Rounds() {
+        const s = appState.stepStates[5];
+        s.round = 1;
+        s.key = "family";
+        s.codeLine = 7;
+        s.done = false;
+        s.solved = false;
+        s.chosenOrig = null;
+        s.wrongOrig = null;
+        s.pair = pickNextStep5Pair("family", s.lastPairKey);
+        s.caption = "Round 1 of 5: tap the card that comes first alphabetically by family name.";
+        renderAll();
+      }
+
+      function keyDisplayValue(card, key) {
+        if (key === "family") return card.family;
+        if (key === "given") return card.given;
+        if (key === "phone") return card.phone;
+        return `${card.family}, ${card.given}`;
+      }
+
+      function resetCurrentStep() {
+        stopAnimation();
+        const fresh = createInitialStepStates();
+        appState.stepStates[appState.currentStep] = fresh[appState.currentStep];
+        appState.anim.frames = [];
+        appState.anim.frameIndex = 0;
+        appState.anim.movingOrig = null;
+        appState.currentArrowCoords = null;
+        if (appState.currentStep === 5) {
+          appState.stepStates[5].pair = pickNextStep5Pair("family", "");
+        }
+        renderAll();
+      }
+
+      function goToStep(stepNum) {
+        if (stepNum < 1 || stepNum > 5 || stepNum === appState.currentStep) return;
+        stopAnimation();
+        appState.anim.frames = [];
+        appState.anim.frameIndex = 0;
+        appState.anim.movingOrig = null;
+        appState.prevCardRects = new Map();
+        appState.currentArrowCoords = null;
+        appState.currentStep = stepNum;
+        renderAll();
+      }
+
+      // =========================================================================
+      // 8. Rendering
+      // =========================================================================
+      function getPrimaryTarget() {
+        const step = appState.currentStep;
+        const s = appState.stepStates[step];
+        if (step === 1) {
+          if (s.triedKeys.size >= 2) return "next";
+          if (!s.triedKeys.has("family")) return "key-family";
+          if (!s.triedKeys.has("given")) return "key-given";
+          return "key-phone";
+        }
+        if (step === 2) {
+          if (!s.revealed) return "predict";
+          if (!s.toggledUnstable) return "toggle-unstable";
+          return "next";
+        }
+        if (step === 3) {
+          if (s.part === "A") {
+            return s.partADone ? "go-part-b" : "run-part-a";
+          }
+          if (s.completed || s.sawUnstableFail) return "next";
+          if (s.sawCorrectTwoPass && s.isStable) return "toggle-unstable-3";
+          if (s.passCount === 1) {
+            return s.passHistory[0] === "given" ? "pass-family" : "pass-given";
+          }
+          return "pass-given";
+        }
+        if (step === 4) {
+          if (!s.sortedAOnce) return "sort-a";
+          if (!s.madeIdxOnce) return "make-idx";
+          return "next";
+        }
+        if (step === 5) {
+          if (s.done) return "done";
+          if (s.solved) return "next-pair";
+          return "pick-pair";
+        }
+        return "next";
+      }
+
+      function getDynamicInstruction() {
+        const step = appState.currentStep;
+        const s = appState.stepStates[step];
+        if (step === 3 && s.part === "B") {
+          return "Do it in two sorts. Which key should go first?";
+        }
+        return STEPS[step - 1].instruction;
+      }
+
+      function renderHeader() {
+        const stepMeta = STEPS[appState.currentStep - 1];
+        dom.stepHeading.textContent = stepMeta.heading;
+        const instr = getDynamicInstruction();
+        dom.stepInstruction.textContent = instr;
+        dom.landscapeInstruction.textContent = instr;
+
+        dom.stepBar.innerHTML = "";
+        STEPS.forEach((meta) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "step-pill";
+          if (appState.stepStates[meta.id].completed && meta.id !== appState.currentStep) {
+            btn.classList.add("is-done");
+          }
+          if (meta.id === appState.currentStep) {
+            btn.setAttribute("aria-current", "step");
+          }
+          btn.setAttribute("aria-label", `Step ${meta.id}: ${meta.short}`);
+          btn.innerHTML = `<span class="step-num">${meta.id}</span><span class="step-label">${meta.short}</span>`;
+          btn.addEventListener("click", () => goToStep(meta.id));
+          dom.stepBar.appendChild(btn);
+        });
+      }
+
+      function makeBtn(label, cls, onClick, attrs = {}) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `btn ${cls}`;
+        btn.textContent = label;
+        Object.entries(attrs).forEach(([k, v]) => {
+          if (v !== null && v !== undefined) btn.setAttribute(k, String(v));
+        });
+        btn.addEventListener("click", onClick);
+        return btn;
+      }
+
+      function appendResetStepBtn() {
+        dom.stepActions.appendChild(
+          makeBtn("Reset this step", "btn-secondary btn-sm btn-reset-inline", resetCurrentStep)
+        );
+      }
+
+      function renderControls() {
+        const step = appState.currentStep;
+        const s = appState.stepStates[step];
+        const primary = getPrimaryTarget();
+        dom.stepSubtabs.innerHTML = "";
+        dom.stepSubtabs.hidden = step !== 3;
+        dom.stepActions.innerHTML = "";
+        dom.step3Note.hidden = step !== 3;
+
+        if (step === 1) {
+          ["family", "given", "phone"].forEach((k) => {
+            const labelMap = { family: "Family name", given: "Given name", phone: "Phone" };
+            let cls = "btn-secondary";
+            if (primary === `key-${k}`) cls = "btn-primary";
+            else if (s.activeKey === k) cls = "btn-selected";
+            const b = makeBtn(labelMap[k], cls, () => runStep1Sort(k), {
+              "aria-pressed": s.activeKey === k
+            });
+            dom.stepActions.appendChild(b);
+          });
+          appendResetStepBtn();
+        } else if (step === 2) {
+          if (!s.revealed) {
+            dom.stepActions.appendChild(
+              makeBtn("Show me", "btn-secondary", () => runStep2Prediction("show"))
+            );
+          } else {
+            const stableCls = s.isStable ? "btn-stable-on" : "btn-secondary";
+            const unstableCls = primary === "toggle-unstable"
+              ? "btn-primary"
+              : (!s.isStable ? "btn-unstable-on" : "btn-secondary");
+            dom.stepActions.appendChild(
+              makeBtn("Stable", stableCls, () => toggleStep2Stability(true), {
+                "aria-pressed": s.isStable
+              })
+            );
+            dom.stepActions.appendChild(
+              makeBtn("Not stable", unstableCls, () => toggleStep2Stability(false), {
+                "aria-pressed": !s.isStable
+              })
+            );
+          }
+          appendResetStepBtn();
+        } else if (step === 3) {
+          dom.stepSubtabs.appendChild(
+            makeBtn("Part A: Compare two keys", s.part === "A" ? "btn-selected" : "btn-secondary", () => switchStep3Part("A"))
+          );
+          const partBCls = primary === "go-part-b"
+            ? "btn-primary"
+            : (s.part === "B" ? "btn-selected" : "btn-secondary");
+          dom.stepSubtabs.appendChild(
+            makeBtn("Part B: Two passes", partBCls, () => switchStep3Part("B"))
+          );
+
+          if (s.part === "A") {
+            const aCls = primary === "run-part-a" ? "btn-primary" : "btn-secondary";
+            dom.stepActions.appendChild(
+              makeBtn("Sort by family, then given", aCls, runStep3PartA)
+            );
+          } else {
+            const gLabel = s.passCount === 1 && s.passHistory[0] === "family"
+              ? "Pass 2: Given name"
+              : "Given name first";
+            const fLabel = s.passCount === 1 && s.passHistory[0] === "given"
+              ? "Pass 2: Family name"
+              : "Family name first";
+
+            const gCls = primary === "pass-given" ? "btn-primary" : "btn-secondary";
+            const fCls = primary === "pass-family" ? "btn-primary" : "btn-secondary";
+
+            dom.stepActions.appendChild(makeBtn(gLabel, gCls, () => runStep3PartBPass("given")));
+            dom.stepActions.appendChild(makeBtn(fLabel, fCls, () => runStep3PartBPass("family")));
+
+            // Progressive reveal: show Stable / Not stable toggle only after correct two-pass run
+            if (s.sawCorrectTwoPass) {
+              const stableCls = s.isStable ? "btn-stable-on" : "btn-secondary";
+              const unstableCls = primary === "toggle-unstable-3"
+                ? "btn-primary"
+                : (!s.isStable ? "btn-unstable-on" : "btn-secondary");
+              dom.stepActions.appendChild(
+                makeBtn("Stable", stableCls, () => toggleStep3Stability(true), {
+                  "aria-pressed": s.isStable
+                })
+              );
+              dom.stepActions.appendChild(
+                makeBtn("Not stable", unstableCls, () => toggleStep3Stability(false), {
+                  "aria-pressed": !s.isStable
+                })
+              );
+            }
+          }
+          appendResetStepBtn();
+        } else if (step === 4) {
+          const aCls = primary === "sort-a" ? "btn-primary" : "btn-secondary";
+          const iCls = primary === "make-idx" ? "btn-primary" : "btn-secondary";
+          dom.stepActions.appendChild(makeBtn("Sort A by given name", aCls, runStep4SortA));
+          dom.stepActions.appendChild(makeBtn("Make a sorted index instead", iCls, runStep4MakeIdx));
+          appendResetStepBtn();
+        } else if (step === 5) {
+          // Rounds 1-2 use family name only with no key buttons; show key buttons from round 3
+          if (s.round >= 3) {
+            const keys = [
+              ["family", "Family name"],
+              ["given", "Given name"],
+              ["phone", "Phone"],
+              ["compareTo", "Default (compareTo)"]
+            ];
+            keys.forEach(([k, lbl]) => {
+              dom.stepActions.appendChild(
+                makeBtn(lbl, s.key === k ? "btn-selected btn-sm" : "btn-secondary btn-sm", () => setStep5Key(k), {
+                  "aria-pressed": s.key === k
+                })
+              );
+            });
+          }
+        }
+      }
+
+      function computeTieStatus(cards, mode) {
+        const familyCounts = {};
+        cards.forEach((c) => { familyCounts[c.family] = (familyCounts[c.family] || 0) + 1; });
+
+        const seenByFamily = new Map();
+        cards.forEach((c) => {
+          if (familyCounts[c.family] > 1) {
+            if (!seenByFamily.has(c.family)) seenByFamily.set(c.family, []);
+            seenByFamily.get(c.family).push(c);
+          }
+        });
+
+        const byOrig = new Map();
+        seenByFamily.forEach((group) => {
+          const ok = mode === "given"
+            ? group.every((item, idx) => idx === 0 || javaCmpStr(group[idx - 1].given, item.given) <= 0)
+            : group.every((item, idx) => idx === 0 || group[idx - 1].orig < item.orig);
+          group.forEach((item) => {
+            byOrig.set(item.orig, { ok });
+          });
+        });
+        return byOrig;
+      }
+
+      function renderCardsView(cards, opts) {
+        const grid = document.createElement("div");
+        grid.className = opts.twoColMobile ? "cards-grid is-two-col-mobile" : "cards-grid";
+
+        const tieMode = opts.tieCheckMode || "original";
+        const tieStatusByOrig = opts.checkTieOrder ? computeTieStatus(cards, tieMode) : new Map();
+
+        cards.forEach((card) => {
+          const isTieHighlight = opts.highlightKorhonenTie && card.family === "Korhonen";
+          const tieInfo = tieStatusByOrig.get(card.orig);
+          const isClickable = Boolean(opts.onCardClick && isTieHighlight);
+
+          const el = document.createElement(isClickable ? "button" : "article");
+          if (isClickable) el.type = "button";
+          el.className = "index-card";
+          el.setAttribute("data-orig", String(card.orig));
+
+          if (appState.anim.movingOrig === card.orig) el.classList.add("is-moving");
+          if (isTieHighlight) el.classList.add("is-tie");
+          if (isClickable) el.classList.add("is-clickable-card");
+          if (tieInfo && opts.showStabilityStatus) {
+            el.classList.add(tieInfo.ok ? "is-stable-ok" : "is-unstable-bad");
+          }
+
+          if (isClickable) {
+            el.setAttribute("aria-label", `Predict card #${card.orig}: ${card.family} ${card.given}`);
+            el.addEventListener("click", () => opts.onCardClick(card.orig));
+          }
+
+          const topRow = document.createElement("div");
+          topRow.className = "card-top-row";
+
+          const badge = document.createElement("span");
+          badge.className = "orig-badge";
+          if (tieInfo && opts.showStabilityStatus) {
+            badge.classList.add(tieInfo.ok ? "badge-ok" : "badge-warn");
+          }
+          badge.textContent = `#${card.orig}`;
+          topRow.appendChild(badge);
+
+          if (isTieHighlight) {
+            const tag = document.createElement("span");
+            tag.className = "card-tag tag-tie";
+            tag.textContent = "TIE";
+            topRow.appendChild(tag);
+          } else if (tieInfo && opts.showStabilityStatus) {
+            const tag = document.createElement("span");
+            tag.className = tieInfo.ok ? "card-tag tag-ok" : "card-tag tag-tie";
+            if (tieMode === "given") {
+              tag.textContent = tieInfo.ok ? "\u2713 Given in order" : "\u2717 Given out of order";
+            } else {
+              tag.textContent = tieInfo.ok ? "\u2713 In order" : "\u2717 Out of order";
+            }
+            topRow.appendChild(tag);
+          }
+
+          el.appendChild(topRow);
+
+          const fields = document.createElement("div");
+          fields.className = "card-fields";
+
+          const fieldDefs = [
+            ["family", "Family", card.family, false],
+            ["given", "Given", card.given, false],
+            ["phone", "Phone", card.phone, true]
+          ];
+
+          fieldDefs.forEach(([key, lbl, val, isMono]) => {
+            const row = document.createElement("div");
+            row.className = "card-field";
+            const isPrimary = opts.primaryKey === key;
+            const isSecondary = opts.secondaryKey === key;
+            if (isPrimary) row.classList.add("key-primary");
+            if (isSecondary) row.classList.add("key-secondary");
+
+            const lSpan = document.createElement("span");
+            lSpan.className = "field-lbl";
+            lSpan.textContent = lbl;
+            row.appendChild(lSpan);
+
+            const vSpan = document.createElement("span");
+            vSpan.className = isMono ? "field-val mono" : "field-val";
+            vSpan.textContent = val;
+            row.appendChild(vSpan);
+
+            if (isPrimary && !isSecondary && opts.showOrderPills) {
+              const p = document.createElement("span");
+              p.className = "key-order-pill";
+              p.textContent = "1st";
+              row.appendChild(p);
+            } else if (isSecondary && opts.showOrderPills) {
+              const p = document.createElement("span");
+              p.className = "key-order-pill is-2nd";
+              p.textContent = "2nd";
+              row.appendChild(p);
+            }
+
+            fields.appendChild(row);
+          });
+
+          el.appendChild(fields);
+          grid.appendChild(el);
+        });
+
+        return grid;
+      }
+
+      function renderStep4View() {
+        const s = appState.stepStates[4];
+        const wrapper = document.createElement("div");
+
+        const hint = document.createElement("p");
+        hint.className = "ref-hint";
+        hint.textContent = "Tap a slot to follow its arrow.";
+        wrapper.appendChild(hint);
+
+        const stage = document.createElement("div");
+        stage.className = "ref-stage";
+        stage.id = "ref-stage";
+
+        const arraysCol = document.createElement("div");
+        arraysCol.className = "ref-arrays-col";
+
+        const buildArrayGroup = (title, refs, isIdx, isUnchangedA) => {
+          const grp = document.createElement("div");
+          grp.className = "ref-array-group";
+          const h = document.createElement("div");
+          h.className = "ref-col-title";
+          h.textContent = title;
+          grp.appendChild(h);
+
+          const list = document.createElement("div");
+          list.className = "ref-slot-list";
+          refs.forEach((heapIdx, slot) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            let slotCls = "ref-slot";
+            if (isIdx) slotCls += " is-idx-slot";
+            else if (isUnchangedA) slotCls += " is-unchanged";
+            btn.className = slotCls;
+            btn.setAttribute("data-ref-arr", isIdx ? "idx" : "A");
+            btn.setAttribute("data-ref-slot", String(slot));
+            if (s.selectedSlot && s.selectedSlot.arr === (isIdx ? "idx" : "A") && s.selectedSlot.slot === slot) {
+              btn.classList.add("is-active");
+            }
+            const targetContact = ORIGINAL_CONTACTS[heapIdx];
+            btn.setAttribute("aria-label", `${isIdx ? "idx" : "A"}[${slot}] points to #${targetContact.orig} ${targetContact.family} ${targetContact.given}`);
+            btn.innerHTML = `<span>[${slot}]&rarr;#${targetContact.orig}</span><span class="slot-dot" aria-hidden="true"></span>`;
+            btn.addEventListener("click", () => {
+              if (s.selectedSlot && s.selectedSlot.arr === (isIdx ? "idx" : "A") && s.selectedSlot.slot === slot) {
+                s.selectedSlot = null;
+              } else {
+                s.selectedSlot = { arr: isIdx ? "idx" : "A", slot };
+              }
+              renderVisualStage();
+            });
+            list.appendChild(btn);
+          });
+          grp.appendChild(list);
+          return grp;
+        };
+
+        arraysCol.appendChild(
+          buildArrayGroup(s.showIdx ? "Contact[] A (unchanged)" : "Contact[] A", s.aRefs, false, s.showIdx)
+        );
+        if (s.showIdx) {
+          arraysCol.appendChild(buildArrayGroup("Integer[] idx", s.idxRefs, true, false));
+        }
+        stage.appendChild(arraysCol);
+
+        const channel = document.createElement("div");
+        channel.className = "ref-svg-channel";
+        stage.appendChild(channel);
+
+        const heapCol = document.createElement("div");
+        heapCol.className = "ref-heap-col";
+        heapCol.innerHTML = `
+          <div class="heap-header">
+            <span>Heap (Contact objects)</span>
+            <span class="heap-lock-badge">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1zm2 0h2V5a1 1 0 1 0-2 0v2z"/></svg>
+              <span>Objects never move</span>
+            </span>
+          </div>
+        `;
+        const heapList = document.createElement("div");
+        heapList.className = "heap-cards";
+
+        let pointedHeapIdx = null;
+        let pointedByIdx = false;
+        if (s.selectedSlot) {
+          if (s.selectedSlot.arr === "A") {
+            pointedHeapIdx = s.aRefs[s.selectedSlot.slot];
+          } else if (s.showIdx) {
+            pointedHeapIdx = s.idxRefs[s.selectedSlot.slot];
+            pointedByIdx = true;
+          }
+        }
+
+        ORIGINAL_CONTACTS.forEach((c, hIdx) => {
+          const hc = document.createElement("div");
+          hc.className = "heap-card";
+          hc.setAttribute("data-heap-idx", String(hIdx));
+          if (pointedHeapIdx === hIdx) {
+            hc.classList.add(pointedByIdx ? "is-pointed-idx" : "is-pointed");
+          }
+          hc.innerHTML = `
+            <span class="orig-badge">#${c.orig}</span>
+            <span class="hc-name">${c.family}, <span class="hc-given">${c.given}</span></span>
+          `;
+          heapList.appendChild(hc);
+        });
+        heapCol.appendChild(heapList);
+        stage.appendChild(heapCol);
+
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "ref-svg-overlay");
+        svg.setAttribute("aria-hidden", "true");
+        svg.innerHTML = `
+          <defs>
+            <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#C4452D"/>
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#3E7C59"/>
+            </marker>
+          </defs>
+        `;
+        stage.appendChild(svg);
+
+        wrapper.appendChild(stage);
+        return wrapper;
+      }
+
+      function isStep4Stacked() {
+        return window.innerWidth < 600 || (window.innerHeight <= 460 && window.innerWidth > window.innerHeight);
+      }
+
+      function computeArrowCoords(stage) {
+        const s = appState.stepStates[4];
+        const stageRect = stage.getBoundingClientRect();
+        const isStacked = isStep4Stacked();
+        const coords = [];
+
+        const addArrowForSlot = (arrName, slot, heapIdx, color, isHighlighted, dimmed) => {
+          const slotEl = stage.querySelector(`[data-ref-arr="${arrName}"][data-ref-slot="${slot}"]`);
+          const heapEl = stage.querySelector(`[data-heap-idx="${heapIdx}"]`);
+          if (!slotEl || !heapEl) return;
+          const sr = slotEl.getBoundingClientRect();
+          const hr = heapEl.getBoundingClientRect();
+          const x1 = isStacked ? sr.left + sr.width / 2 - stageRect.left : sr.right - stageRect.left;
+          const y1 = isStacked ? sr.bottom - stageRect.top : sr.top + sr.height / 2 - stageRect.top;
+          const x2 = isStacked ? hr.left + hr.width / 2 - stageRect.left : hr.left - stageRect.left - 3;
+          const y2 = isStacked ? hr.top - stageRect.top - 3 : hr.top + hr.height / 2 - stageRect.top;
+          coords.push({ arrName, slot, x1, y1, x2, y2, color, isHighlighted, dimmed });
+        };
+
+        const addArrowsFor = (arrName, refs, color) => {
+          refs.forEach((heapIdx, slot) => {
+            const isHighlighted = s.selectedSlot && s.selectedSlot.arr === arrName && s.selectedSlot.slot === slot;
+            const dimmed = s.selectedSlot && s.selectedSlot.arr === arrName && !isHighlighted;
+            addArrowForSlot(arrName, slot, heapIdx, color, isHighlighted, dimmed);
+          });
+        };
+
+        // When idx is shown, draw green idx arrows plus (if selected) the single selected A arrow
+        if (s.showIdx) {
+          addArrowsFor("idx", s.idxRefs, "green");
+          if (s.selectedSlot && s.selectedSlot.arr === "A") {
+            const slot = s.selectedSlot.slot;
+            addArrowForSlot("A", slot, s.aRefs[slot], "red", true, false);
+          }
+        } else {
+          addArrowsFor("A", s.aRefs, "red");
+        }
+        return coords;
+      }
+
+      function drawArrowSvg(stage, coordsList) {
+        const svg = stage.querySelector(".ref-svg-overlay");
+        if (!svg) return;
+        const defs = svg.querySelector("defs");
+        svg.innerHTML = "";
+        if (defs) svg.appendChild(defs);
+
+        const isStacked = isStep4Stacked();
+        coordsList.forEach((a) => {
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          let d;
+          if (isStacked) {
+            const midY = (a.y1 + a.y2) / 2;
+            d = `M ${a.x1.toFixed(1)} ${a.y1.toFixed(1)} C ${a.x1.toFixed(1)} ${midY.toFixed(1)}, ${a.x2.toFixed(1)} ${midY.toFixed(1)}, ${a.x2.toFixed(1)} ${a.y2.toFixed(1)}`;
+          } else {
+            const dx = Math.max(24, (a.x2 - a.x1) * 0.45);
+            d = `M ${a.x1.toFixed(1)} ${a.y1.toFixed(1)} C ${(a.x1 + dx).toFixed(1)} ${a.y1.toFixed(1)}, ${(a.x2 - dx).toFixed(1)} ${a.y2.toFixed(1)}, ${a.x2.toFixed(1)} ${a.y2.toFixed(1)}`;
+          }
+          const stroke = a.color === "green" ? "#3E7C59" : "#C4452D";
+          path.setAttribute("d", d);
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", stroke);
+          path.setAttribute("stroke-width", a.isHighlighted ? "3.2" : "2.2");
+          path.setAttribute("opacity", a.dimmed ? "0.28" : "0.95");
+          path.setAttribute("marker-end", `url(#arrow-${a.color})`);
+          svg.appendChild(path);
+        });
+      }
+
+      function updateStep4Arrows() {
+        const stage = document.getElementById("ref-stage");
+        if (!stage) return;
+        const targetCoords = computeArrowCoords(stage);
+        const prev = appState.currentArrowCoords;
+
+        if (!prev || prev.length !== targetCoords.length || (prev[0] && targetCoords[0] && prev[0].arrName !== targetCoords[0].arrName) || prefersReducedMotion()) {
+          drawArrowSvg(stage, targetCoords);
+          appState.currentArrowCoords = targetCoords;
+          return;
+        }
+
+        const startTime = performance.now();
+        const duration = Math.min(360, Math.round(FRAME_MS * 0.55));
+
+        function tick(now) {
+          if (!document.body.contains(stage)) return;
+          const t = Math.min(1, (now - startTime) / duration);
+          const ease = 1 - Math.pow(1 - t, 3);
+          const interp = targetCoords.map((tgt, i) => {
+            const p = prev[i] || tgt;
+            return {
+              ...tgt,
+              x1: p.x1 + (tgt.x1 - p.x1) * ease,
+              y1: p.y1 + (tgt.y1 - p.y1) * ease,
+              x2: p.x2 + (tgt.x2 - p.x2) * ease,
+              y2: p.y2 + (tgt.y2 - p.y2) * ease
+            };
+          });
+          drawArrowSvg(stage, interp);
+          if (t < 1) {
+            requestAnimationFrame(tick);
+          } else {
+            appState.currentArrowCoords = targetCoords;
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function renderStep5View() {
+        const s = appState.stepStates[5];
+        const wrap = document.createElement("div");
+        wrap.className = s.done ? "compare-stage is-done-stage" : "compare-stage";
+
+        const top = document.createElement("div");
+        top.className = "round-header";
+        const meta = document.createElement("div");
+        meta.className = "round-meta";
+        meta.innerHTML = `
+          <span class="round-pill">Round ${s.round} of ${s.totalRounds}</span>
+          <span class="key-pill">Key: ${KEY_LABELS[s.key]}</span>
+        `;
+        top.appendChild(meta);
+        top.appendChild(makeBtn("Reset this step", "btn-secondary btn-sm", resetCurrentStep));
+        wrap.appendChild(top);
+
+        const [a, b] = s.pair;
+        const cmp = makeComparator(s.key);
+        const c = cmp(a, b);
+        const winnerOrig = c < 0 ? a.orig : b.orig;
+
+        const pairGrid = document.createElement("div");
+        pairGrid.className = "pair-grid";
+
+        [[a, "a"], [b, "b"]].forEach(([card, varName]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pair-card-btn";
+          if (s.solved) {
+            btn.classList.add(card.orig === winnerOrig ? "is-winner" : "is-loser");
+            btn.disabled = true;
+          }
+          btn.setAttribute("aria-label", `Card ${varName}, #${card.orig}: ${card.family} ${card.given}, phone ${card.phone}`);
+          btn.addEventListener("click", () => handleStep5Choice(card.orig));
+
+          const highlightKey = s.key === "compareTo" ? "family" : s.key;
+          const secondaryKey = s.key === "compareTo" ? "given" : null;
+
+          btn.innerHTML = `
+            <div class="card-top-row">
+              <span class="pair-var-badge">Card ${varName}</span>
+              <span class="orig-badge">#${card.orig}</span>
+              ${s.solved && card.orig === winnerOrig ? '<span class="card-tag tag-ok">\u2713 Comes first</span>' : ''}
+            </div>
+            <div class="card-fields">
+              <div class="card-field ${highlightKey === "family" ? "key-primary" : ""}">
+                <span class="field-lbl">Family</span>
+                <span class="field-val">${card.family}</span>
+              </div>
+              <div class="card-field ${highlightKey === "given" ? "key-primary" : (secondaryKey === "given" ? "key-secondary" : "")}">
+                <span class="field-lbl">Given</span>
+                <span class="field-val">${card.given}</span>
+              </div>
+              <div class="card-field ${highlightKey === "phone" ? "key-primary" : ""}">
+                <span class="field-lbl">Phone</span>
+                <span class="field-val mono">${card.phone}</span>
+              </div>
+            </div>
+          `;
+          pairGrid.appendChild(btn);
+        });
+        wrap.appendChild(pairGrid);
+
+        if (s.wrongOrig !== null && !s.solved) {
+          const row = document.createElement("div");
+          row.className = "action-bar";
+          row.appendChild(makeBtn("Show me", "btn-secondary btn-sm", () => handleStep5Choice("show")));
+          wrap.appendChild(row);
+        }
+
+        if (s.solved) {
+          const javaStr = s.key === "compareTo"
+            ? (c < 0 ? "a.compareTo(b) < 0  \u2192  a comes first" : "a.compareTo(b) > 0  \u2192  b comes first")
+            : (c < 0 ? "cmp.compare(a, b) < 0  \u2192  a comes first" : "cmp.compare(a, b) > 0  \u2192  b comes first");
+
+          const jBox = document.createElement("div");
+          jBox.className = "java-result-box";
+          jBox.innerHTML = `
+            <div class="java-line">${javaStr}</div>
+            <div class="java-explain"><code>compareTo</code> is the element's own order; a <code>Comparator</code> lets you choose the key.</div>
+          `;
+          wrap.appendChild(jBox);
+
+          if (!s.done) {
+            const nextRow = document.createElement("div");
+            nextRow.className = "action-bar";
+            nextRow.appendChild(makeBtn("Next pair \u2192", "btn-primary", advanceStep5Round));
+            wrap.appendChild(nextRow);
+          }
+        }
+
+        if (s.done) {
+          const done = document.createElement("div");
+          done.className = "done-panel";
+          done.innerHTML = `
+            <h3 class="done-title">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.2 12.2L2.4 8.4l1.4-1.4 2.4 2.4 6-6 1.4 1.4-7.4 7.4z"/></svg>
+              <span>Done: What "sorted" means</span>
+            </h3>
+            <ul class="done-list">
+              <li><strong>Key:</strong> Sorting orders elements by a chosen key, which can be only part of each element.</li>
+              <li><strong>Stable:</strong> A stable sort preserves original order on ties, enabling multi-pass sorting (least important key first).</li>
+              <li><strong>References:</strong> In Java, objects stay put in the heap while only array references (or an index) move.</li>
+            </ul>
+          `;
+          const replayRow = document.createElement("div");
+          replayRow.className = "action-bar";
+          replayRow.appendChild(makeBtn("Play 5 more rounds", "btn-primary", restartStep5Rounds));
+          done.appendChild(replayRow);
+          wrap.appendChild(done);
+        }
+
+        return wrap;
+      }
+
+      function renderVisualStage() {
+        const step = appState.currentStep;
+        const s = appState.stepStates[step];
+        dom.visualStage.innerHTML = "";
+
+        if (step === 1) {
+          dom.visualStage.appendChild(renderCardsView(s.cards, {
+            primaryKey: s.activeKey,
+            twoColMobile: true
+          }));
+          playFlipAnimation();
+        } else if (step === 2) {
+          dom.visualStage.appendChild(renderCardsView(s.cards, {
+            primaryKey: "family",
+            twoColMobile: true,
+            highlightKorhonenTie: !s.revealed,
+            onCardClick: !s.revealed ? runStep2Prediction : null,
+            checkTieOrder: s.revealed,
+            tieCheckMode: "original",
+            showStabilityStatus: s.revealed
+          }));
+          playFlipAnimation();
+        } else if (step === 3) {
+          const primaryKey = s.part === "A" ? "family" : (s.activeKeys[0] || null);
+          const secondaryKey = s.part === "A" ? "given" : null;
+          dom.visualStage.appendChild(renderCardsView(s.cards, {
+            primaryKey,
+            secondaryKey,
+            twoColMobile: true,
+            showOrderPills: s.part === "A",
+            checkTieOrder: s.part === "B" && s.passCount === 2 && s.passHistory[0] === "given" && s.passHistory[1] === "family",
+            tieCheckMode: "given",
+            showStabilityStatus: s.part === "B" && s.passCount === 2 && s.passHistory[0] === "given" && s.passHistory[1] === "family"
+          }));
+          playFlipAnimation();
+        } else if (step === 4) {
+          dom.visualStage.appendChild(renderStep4View());
+          requestAnimationFrame(updateStep4Arrows);
+        } else if (step === 5) {
+          dom.visualStage.appendChild(renderStep5View());
+        }
+      }
+
+      function renderCaption() {
+        const s = appState.stepStates[appState.currentStep];
+        dom.captionBox.textContent = s.caption;
+      }
+
+      function renderNavButtons() {
+        const step = appState.currentStep;
+        const primary = getPrimaryTarget();
+
+        dom.btnBack.disabled = step === 1;
+        dom.btnNext.disabled = step === 5;
+        dom.btnNext.className = primary === "next" && step < 5 ? "btn btn-primary" : "btn btn-secondary";
+      }
+
+      function renderCodePanel() {
+        const s = appState.stepStates[appState.currentStep];
+        const lines = CODE_SNIPPETS[s.codeKey] || CODE_SNIPPETS.step1;
+        dom.codePanel.innerHTML = "";
+        lines.forEach((line, idx) => {
+          const span = document.createElement("span");
+          span.className = "code-line" + (idx === s.codeLine ? " is-highlighted" : "");
+          span.textContent = line;
+          dom.codePanel.appendChild(span);
+        });
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderControls();
+        renderVisualStage();
+        renderCaption();
+        renderNavButtons();
+        renderCodePanel();
+      }
+
+      // =========================================================================
+      // 9. Event Wiring & Init
+      // =========================================================================
+      dom.step3Note.textContent = `Remember this trick. Radix sort (page ${RADIX_PAGE}) is built on it.`;
+
+      dom.btnBack.addEventListener("click", () => goToStep(appState.currentStep - 1));
+      dom.btnNext.addEventListener("click", () => goToStep(appState.currentStep + 1));
+
+      dom.btnCodeToggle.addEventListener("click", () => {
+        const collapsed = dom.codeDrawer.classList.toggle("is-collapsed-landscape");
+        if (!collapsed) {
+          dom.codeDrawer.open = true;
+        }
+        dom.btnCodeToggle.setAttribute("aria-expanded", String(!collapsed));
+      });
+
+      dom.stepBar.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          const next = Math.min(5, appState.currentStep + 1);
+          goToStep(next);
+          const pills = dom.stepBar.querySelectorAll(".step-pill");
+          if (pills[next - 1]) pills[next - 1].focus();
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          const prev = Math.max(1, appState.currentStep - 1);
+          goToStep(prev);
+          const pills = dom.stepBar.querySelectorAll(".step-pill");
+          if (pills[prev - 1]) pills[prev - 1].focus();
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        if (appState.currentStep === 4) {
+          appState.currentArrowCoords = null;
+          updateStep4Arrows();
+        }
+      });
+
+      // Initialize Step 5 pair & run selfTest()
+      appState.stepStates[5].pair = pickNextStep5Pair("family", "");
+      const selfTestPassed = selfTest();
+      document.getElementById("widget-app").setAttribute("data-selftest", selfTestPassed ? "pass" : "fail");
+      if (!selfTestPassed) {
+        console.error("selfTest() reported a failure.");
+      }
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
