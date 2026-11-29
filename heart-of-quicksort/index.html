@@ -1,0 +1,3064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Partition: the heart of quicksort</title>
+  <style>
+    /* Palette: Terracotta tiles (locked light theme, no automatic dark mode) */
+    :root {
+      color-scheme: light;
+      --bg: #F7EFE6;
+      --surface: #FFF9F3;
+      --surface-warm: #EFE3D5;
+      --ink: #3A2A20;
+      --muted: #8A7565;
+      --muted-text: #6B584A; /* Darkened slightly from #8A7565 for WCAG AA 4.5:1 text contrast */
+      --border: #D6C4B2;
+      --pivot: #B5482A;
+      --pivot-bg: #FCECE7;
+      --left: #2F6F8F;
+      --left-bg: #EAF3F7;
+      --right: #C98B2B;
+      --right-text: #8A5A0D; /* Darkened ochre for WCAG AA 4.5:1 text contrast on light surfaces */
+      --right-bg: #FBF2E2;
+      --code-bg: #FFF9F3;
+      --code-hl: #FBE6D8;
+      --focus-ring: #2F6F8F;
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --tile-size: 54px;
+      --tile-gap: 8px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.4;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    button {
+      touch-action: manipulation;
+    }
+
+    .app {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 12px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Part progress bar */
+    .part-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+
+    .part-badge {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--pivot);
+      white-space: nowrap;
+    }
+
+    .part-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .part-tab {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .part-tab[aria-current="step"] {
+      background: var(--pivot);
+      border-color: var(--pivot);
+      color: var(--surface);
+    }
+
+    .part-tab:focus-visible,
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    /* Main responsive workspace: visual stage left, code panel right on wide screens */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(340px, 1.1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .stage-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .stage-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+    }
+
+    .stage-header {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1 1 240px;
+    }
+
+    .part-title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .part-title {
+      margin: 0;
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .goal-toggle-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--left);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .instruction {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* Part 1 Goal & before/after preview */
+    .goal-box {
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .goal-text {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .goal-sub {
+      margin: 0;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted-text);
+    }
+
+    .preview-rows {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+    }
+
+    .preview-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preview-lbl {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted-text);
+    }
+
+    .mini-row {
+      display: inline-flex;
+      gap: 3px;
+    }
+
+    .mini-tile {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: 1.5px solid var(--muted);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.76rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mini-tile.left {
+      border-color: var(--left);
+      background: var(--left-bg);
+    }
+
+    .mini-tile.pivot {
+      border-color: var(--pivot);
+      background: var(--pivot);
+      color: var(--surface);
+    }
+
+    .mini-tile.right {
+      border-color: var(--right);
+      background: var(--right-bg);
+    }
+
+    /* Pivot holding slot */
+    .pivot-zone {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 12px;
+    }
+
+    .pivot-holder {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+    }
+
+    .pivot-holder-label {
+      font-size: 0.84rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--pivot);
+    }
+
+    .pivot-slot {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 2px dashed var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.24rem;
+      font-weight: 800;
+      color: var(--muted-text);
+      background: transparent;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    .pivot-slot.filled {
+      border-style: solid;
+      border-color: var(--pivot);
+      background: var(--pivot);
+      color: var(--surface);
+      box-shadow: 0 3px 0 rgba(58, 42, 32, 0.16);
+    }
+
+    .pivot-meta {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted-text);
+    }
+
+    /* Part 4 hint & prediction options */
+    .predict-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .predict-hint {
+      margin: 0;
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ink);
+      text-align: center;
+    }
+
+    .inline-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .choice-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .choice-btn[aria-pressed="true"] {
+      border-color: var(--pivot);
+      background: var(--pivot-bg);
+      color: var(--pivot);
+    }
+
+    /* Part 5 compact controls + collapsible number editor */
+    .custom-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+    }
+
+    .custom-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .seg-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted-text);
+    }
+
+    .numbers-editor {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .custom-input-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 210px;
+    }
+
+    .custom-input-wrap label {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .text-input {
+      flex: 1 1 130px;
+      min-width: 120px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1.5px solid var(--muted);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .input-error {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--pivot);
+      margin: 0;
+    }
+
+    .part5-guess-prompt {
+      margin: 0;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    /* Array row of tiles (never wraps; horizontal scroll inside its strip if needed) */
+    .array-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
+    .array-scroll {
+      width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 28px 2px 6px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .tiles-row {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+      gap: var(--tile-gap);
+      width: max-content;
+      min-width: 100%;
+      margin: 0 auto;
+    }
+
+    .slot-col {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: var(--tile-size);
+      flex: 0 0 auto;
+    }
+
+    /* Gap '?' info button positioned cleanly above the slot with >=44x44 touch hit area */
+    .gap-info-btn {
+      position: absolute;
+      top: -26px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+    }
+
+    .gap-info-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 2px solid var(--muted-text);
+      color: var(--ink);
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 3px rgba(58, 42, 32, 0.14);
+    }
+
+    .gap-info-btn[aria-expanded="true"] .gap-info-dot {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--surface);
+    }
+
+    .tile-btn {
+      position: relative;
+      width: var(--tile-size);
+      height: max(44px, var(--tile-size));
+      min-height: 44px;
+      padding: 0;
+      border-radius: 9px;
+      border: 2.5px solid var(--muted);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: clamp(1.0rem, calc(var(--tile-size) * 0.42), 1.32rem);
+      font-weight: 800;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 0 rgba(58, 42, 32, 0.14);
+      cursor: default;
+      transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      user-select: none;
+    }
+
+    .tile-btn.interactive {
+      cursor: pointer;
+    }
+
+    .tile-btn.interactive:active {
+      transform: translateY(1px);
+    }
+
+    .tile-btn.is-gap {
+      border-style: dashed;
+      border-color: var(--muted);
+      background: transparent;
+      color: transparent;
+      box-shadow: none;
+    }
+
+    .tile-btn.is-arriving {
+      color: transparent !important;
+      border-style: dashed;
+      border-color: var(--muted);
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+
+    .tile-btn.is-arriving .tile-badge,
+    .tile-btn.is-arriving .tile-lock {
+      opacity: 0;
+    }
+
+    /* During-run invariant shading */
+    .tile-btn.is-checked-left {
+      border-color: #6B9BB3;
+      background: var(--left-bg);
+    }
+
+    .tile-btn.is-checked-right {
+      border-color: #D2A04E;
+      background: var(--right-bg);
+    }
+
+    .tile-btn.is-highlight {
+      border-color: var(--pivot);
+      box-shadow: 0 0 0 3px rgba(181, 72, 42, 0.28), 0 3px 0 rgba(58, 42, 32, 0.14);
+      transform: translateY(-2px);
+    }
+
+    .tile-btn.is-pivot-src {
+      border-color: var(--pivot);
+      background: var(--pivot-bg);
+    }
+
+    .tile-btn.is-pivot-final {
+      border-color: var(--pivot);
+      background: var(--pivot);
+      color: var(--surface);
+    }
+
+    .tile-btn.is-left {
+      border-color: var(--left);
+      background: var(--left-bg);
+      color: var(--ink);
+    }
+
+    .tile-btn.is-right {
+      border-color: var(--right);
+      background: var(--right-bg);
+      color: var(--ink);
+    }
+
+    .tile-btn.is-meet {
+      border-color: var(--pivot);
+      box-shadow: 0 0 0 3px rgba(181, 72, 42, 0.25);
+    }
+
+    /* Part 5 user guess outline (B8) */
+    .tile-btn.is-user-guess {
+      outline: 2.5px dashed var(--pivot);
+      outline-offset: 2px;
+    }
+
+    .tile-badge {
+      position: absolute;
+      top: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-size: 0.64rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .tiles-row.compact-tiles .tile-badge {
+      font-size: 0;
+      width: 12px;
+      height: 6px;
+      padding: 0;
+      top: -5px;
+    }
+
+    .tile-badge.pivot-tag {
+      background: var(--pivot);
+      color: var(--surface);
+    }
+
+    .tile-badge.left-tag {
+      background: var(--left);
+      color: var(--surface);
+    }
+
+    .tile-badge.guess-tag {
+      background: var(--pivot-bg);
+      border: 1.5px solid var(--pivot);
+      color: var(--pivot);
+      top: -13px;
+    }
+
+    .tile-lock {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 11px;
+      height: 11px;
+      pointer-events: none;
+    }
+
+    .slot-index {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted-text);
+      line-height: 1;
+    }
+
+    /* Markers i and j under each slot */
+    .markers-row {
+      min-height: 34px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .marker {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .marker-tri {
+      width: 0;
+      height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+    }
+
+    .marker-i .marker-tri {
+      border-bottom: 8px solid var(--left);
+    }
+
+    .marker-i .marker-pill {
+      background: var(--left);
+      color: var(--surface);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .marker-j .marker-tri {
+      border-bottom: 8px solid var(--right);
+    }
+
+    .marker-j .marker-pill {
+      background: var(--right);
+      color: var(--ink);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Stale memory note */
+    .memory-note {
+      background: var(--bg);
+      border: 1.5px solid var(--muted);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* B3: Two-swatch invariant legend */
+    .invariant-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px 14px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted-text);
+    }
+
+    .swatch-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch-box {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 2px solid transparent;
+      display: inline-block;
+    }
+
+    .swatch-box.left {
+      background: var(--left-bg);
+      border-color: #6B9BB3;
+    }
+
+    .swatch-box.right {
+      background: var(--right-bg);
+      border-color: #D2A04E;
+    }
+
+    .partition-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .legend-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      border: 1.5px solid transparent;
+    }
+
+    .legend-pill.left {
+      background: var(--left-bg);
+      border-color: var(--left);
+      color: var(--left);
+    }
+
+    .legend-pill.pivot {
+      background: var(--pivot-bg);
+      border-color: var(--pivot);
+      color: var(--pivot);
+    }
+
+    .legend-pill.right {
+      background: var(--right-bg);
+      border-color: var(--right);
+      color: var(--right-text);
+    }
+
+    /* Mobile collapsed current-line strip (Java line only, B5) */
+    .current-line-strip {
+      background: var(--code-hl);
+      border: 1.5px solid var(--border);
+      border-left: 4px solid var(--pivot);
+      border-radius: 9px;
+      padding: 5px 10px;
+      min-width: 0;
+    }
+
+    .current-line-code {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow-x: auto;
+    }
+
+    /* Counters (Part 5 only) & caption area */
+    .status-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+    }
+
+    .counters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted-text);
+    }
+
+    .counters strong {
+      color: var(--ink);
+    }
+
+    .pass-summary {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--left);
+    }
+
+    .caption-box {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border-left: 4px solid var(--pivot);
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+    }
+
+    .caption-box.calm-feedback {
+      border-left-color: var(--right);
+      background: var(--right-bg);
+    }
+
+    /* Code panel */
+    .code-panel {
+      background: var(--code-bg);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .code-toggle {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 14px;
+      border: none;
+      border-bottom: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .code-body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-random-note {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted-text);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .code-scroll {
+      overflow-x: auto;
+      padding: 6px 0;
+    }
+
+    .code-pre {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.48;
+      color: var(--ink);
+      min-width: max-content;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      padding: 1px 12px 1px 8px;
+      border-left: 4px solid transparent;
+      white-space: pre;
+    }
+
+    .code-line.active {
+      background: var(--code-hl);
+      border-left-color: var(--pivot);
+      font-weight: 700;
+    }
+
+    .ln {
+      display: inline-block;
+      width: 24px;
+      margin-right: 8px;
+      text-align: right;
+      color: var(--muted-text);
+      user-select: none;
+      font-weight: 500;
+    }
+
+    .code-plain {
+      padding: 8px 12px;
+      background: var(--bg);
+      border-top: 1.5px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--ink);
+    }
+
+    .code-plain strong {
+      color: var(--pivot);
+    }
+
+    /* Lean footer (B5) */
+    .controls-bar {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .anim-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-icon {
+      padding: 8px;
+      font-size: 1.05rem;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-warm);
+    }
+
+    .btn.primary {
+      background: var(--pivot);
+      border-color: var(--pivot);
+      color: var(--surface);
+    }
+
+    .btn.primary:hover:not(:disabled) {
+      background: #9E3D22;
+      border-color: #9E3D22;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Floating clone for FLIP tile animation */
+    .flying-tile {
+      position: fixed;
+      z-index: 999;
+      margin: 0;
+      pointer-events: none;
+    }
+
+    /* Responsive breakpoints */
+    @media (max-width: 920px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .app {
+        padding: 8px 8px 14px;
+        gap: 8px;
+      }
+      .part-bar {
+        padding: 6px 8px;
+        gap: 6px;
+      }
+      .stage-card {
+        padding: 10px 10px;
+      }
+      .part-tab {
+        padding: 6px 9px;
+        font-size: 0.78rem;
+      }
+      .btn {
+        padding: 8px 10px;
+        font-size: 0.82rem;
+      }
+      .btn-icon {
+        padding: 8px;
+      }
+    }
+
+    /* Compact phone landscape (<= 460px tall): array, caption & main controls visible without scroll; text >= 0.75rem */
+    @media (max-height: 460px) and (min-width: 480px) {
+      .app {
+        padding: 3px 8px 6px;
+        gap: 4px;
+      }
+      .part-bar {
+        padding: 3px 8px;
+        gap: 6px;
+        order: 0;
+      }
+      .part-tab {
+        min-height: 44px;
+        padding: 4px 8px;
+        font-size: 0.76rem;
+      }
+      .workspace {
+        display: contents;
+      }
+      .stage-card {
+        padding: 4px 10px;
+        gap: 4px;
+        order: 1;
+      }
+      .stage-top-row {
+        gap: 4px 10px;
+      }
+      .part-title {
+        font-size: 0.94rem;
+      }
+      .instruction {
+        font-size: 0.8rem;
+      }
+      /* A5: Hide goal box entirely in short landscape; goal sentence shown in caption */
+      .goal-box {
+        display: none !important;
+      }
+      .pivot-holder {
+        padding: 2px 8px;
+        gap: 6px;
+      }
+      .pivot-slot {
+        width: 34px;
+        height: 34px;
+        font-size: 1.02rem;
+      }
+      .array-stage {
+        gap: 3px;
+      }
+      .array-scroll {
+        padding: 24px 2px 0;
+      }
+      .gap-info-btn {
+        top: -24px;
+      }
+      .slot-col {
+        gap: 2px;
+      }
+      .markers-row {
+        min-height: 22px;
+      }
+      .invariant-legend {
+        font-size: 0.76rem;
+      }
+      .current-line-strip {
+        padding: 3px 8px;
+      }
+      .current-line-code {
+        font-size: 0.76rem;
+      }
+      .stage-bottom-row {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .status-bar {
+        padding: 3px 8px;
+      }
+      .caption-box {
+        min-height: 34px;
+        padding: 4px 10px;
+        font-size: 0.84rem;
+        line-height: 1.25;
+      }
+      .controls-bar {
+        padding: 4px 8px;
+        gap: 6px;
+        order: 2;
+      }
+      .code-panel {
+        order: 3;
+      }
+      .btn {
+        min-width: 44px;
+        padding: 6px 10px;
+        font-size: 0.78rem;
+      }
+      .btn-icon {
+        padding: 6px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" id="app">
+    <nav class="part-bar" aria-label="Lesson parts">
+      <span class="part-badge" id="part-badge">Part 1 of 5</span>
+      <div class="part-tabs" id="part-tabs"></div>
+    </nav>
+
+    <div class="workspace">
+      <section class="stage-card" aria-labelledby="part-title">
+        <div class="stage-top-row">
+          <div class="stage-header">
+            <div class="part-title-row">
+              <h1 class="part-title" id="part-title">Part 1: Watch it</h1>
+              <button type="button" class="goal-toggle-btn" id="btn-show-goal" hidden>Show goal</button>
+            </div>
+            <p class="instruction" id="part-instruction"></p>
+          </div>
+
+          <div class="pivot-zone">
+            <div class="pivot-holder">
+              <span class="pivot-holder-label">pivot</span>
+              <div class="pivot-slot" id="pivot-slot" aria-label="Held pivot value">&mdash;</div>
+            </div>
+            <span class="pivot-meta" id="pivot-meta" hidden></span>
+          </div>
+        </div>
+
+        <div class="goal-box" id="goal-box" hidden>
+          <p class="goal-text" id="goal-text">Goal: put the pivot (5) where it belongs: everything &#x2264; 5 on its left, everything &gt; 5 on its right.</p>
+          <div class="preview-rows" id="preview-rows" aria-label="Before and after preview">
+            <div class="preview-pair">
+              <span class="preview-lbl">Before:</span>
+              <div class="mini-row" id="preview-before"></div>
+            </div>
+            <div class="preview-pair">
+              <span class="preview-lbl">After:</span>
+              <div class="mini-row" id="preview-after"></div>
+            </div>
+          </div>
+          <p class="goal-sub">Quicksort does this, then repeats it on each side.</p>
+        </div>
+
+        <div class="custom-panel" id="custom-panel" hidden>
+          <div class="custom-toolbar">
+            <button type="button" class="btn" id="btn-change-numbers" aria-expanded="false" aria-controls="numbers-editor">Change numbers</button>
+            <div class="seg-group" role="group" aria-label="Pivot choice">
+              <span class="seg-label">Pivot:</span>
+              <button type="button" class="choice-btn pivot-mode-btn" data-pivot-mode="first" aria-pressed="true">First</button>
+              <button type="button" class="choice-btn pivot-mode-btn" data-pivot-mode="middle" aria-pressed="false">Middle</button>
+              <button type="button" class="choice-btn pivot-mode-btn" data-pivot-mode="random" aria-pressed="false">Random</button>
+            </div>
+            <button type="button" class="btn" id="btn-sorted-challenge">Try sorted 1&#x2013;7</button>
+          </div>
+
+          <div class="numbers-editor" id="numbers-editor" hidden>
+            <button type="button" class="btn" id="btn-shuffle">Shuffle</button>
+            <div class="custom-input-wrap">
+              <label for="numbers-input">Type numbers:</label>
+              <input type="text" id="numbers-input" class="text-input" value="5, 3, 8, 1, 9, 2, 7" inputmode="text" aria-describedby="input-error">
+              <button type="button" class="btn" id="btn-apply-numbers">Set</button>
+            </div>
+            <p class="input-error" id="input-error" role="status" hidden></p>
+          </div>
+
+          <p class="part5-guess-prompt" id="part5-guess-prompt"></p>
+        </div>
+
+        <div class="predict-wrap" id="predict-wrap" hidden>
+          <p class="predict-hint" id="predict-hint">Hint: look at the two conditions. j stops when A[j] &#x2264; pivot. i stops only when A[i] &gt; pivot. What happens to a 4?</p>
+          <div class="inline-controls" id="predict-choices">
+            <button type="button" class="choice-btn equal-choice-btn" data-choice="left">Left side</button>
+            <button type="button" class="choice-btn equal-choice-btn" data-choice="right">Right side</button>
+            <button type="button" class="choice-btn equal-choice-btn" data-choice="split">One on each side</button>
+          </div>
+        </div>
+
+        <div class="array-stage" id="array-stage">
+          <div class="array-scroll" id="array-scroll">
+            <div class="tiles-row" id="tiles-row" aria-label="Array elements"></div>
+          </div>
+          <div class="memory-note" id="memory-note" hidden>
+            <span id="memory-note-text">In memory the old value is still there, but it no longer counts.</span>
+            <button type="button" class="btn" id="btn-close-memory" style="min-height:44px;padding:4px 10px;">OK</button>
+          </div>
+          <div class="invariant-legend" id="invariant-legend" hidden>
+            <span class="swatch-item"><span class="swatch-box left" aria-hidden="true"></span><span id="inv-left-label">&#x2264; 5 checked</span></span>
+            <span class="swatch-item"><span class="swatch-box right" aria-hidden="true"></span><span id="inv-right-label">&gt; 5 checked</span></span>
+          </div>
+          <div class="partition-legend" id="partition-legend" hidden>
+            <span class="legend-pill left" id="legend-left">&#x2264; pivot</span>
+            <span class="legend-pill pivot" id="legend-pivot">pivot (final)</span>
+            <span class="legend-pill right" id="legend-right">&gt; pivot</span>
+          </div>
+        </div>
+
+        <div class="stage-bottom-row">
+          <div class="current-line-strip" id="current-line-strip" hidden>
+            <div class="current-line-code" id="current-line-code"></div>
+          </div>
+
+          <div class="status-bar" id="status-bar" hidden>
+            <div class="counters">
+              <span>compareTo calls: <strong id="count-calls">0</strong></span>
+              <span>copies (A[x] = A[y]): <strong id="count-moves">0</strong></span>
+            </div>
+            <span class="pass-summary" id="pass-summary" hidden></span>
+          </div>
+
+          <div class="caption-box" id="caption-box" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <aside class="code-panel" aria-label="Java partition code">
+        <button type="button" class="code-toggle" id="code-toggle" aria-expanded="true" aria-controls="code-body">
+          <span>Java code (Algorithm 6.2)</span>
+          <span id="code-toggle-label">Hide</span>
+        </button>
+        <div class="code-body" id="code-body">
+          <div class="code-random-note" id="code-random-note" hidden>randomIndex = the index chosen for the pivot (first, middle or random).</div>
+          <div class="code-scroll">
+            <pre class="code-pre" id="code-pre"></pre>
+          </div>
+          <div class="code-plain" id="code-plain" hidden><strong>Plain words:</strong> <span id="code-plain-text"></span></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="controls-bar" aria-label="Playback and part controls">
+      <div class="anim-group" id="anim-group">
+        <button type="button" class="btn btn-icon" id="btn-prev-move" aria-label="Previous move">&#x25C2;</button>
+        <button type="button" class="btn primary" id="btn-step">Next move &#x25B8;</button>
+        <button type="button" class="btn" id="btn-play">Play &#x25B6;</button>
+        <button type="button" class="btn" id="btn-show-me" hidden>Show me</button>
+        <button type="button" class="btn btn-icon" id="btn-reset" aria-label="Reset this part">&#x21BA;</button>
+        <button type="button" class="btn" id="btn-speed" aria-label="Animation speed, Normal. Tap to change.">Speed: Normal</button>
+      </div>
+
+      <button type="button" class="btn" id="btn-next" hidden>Next part &#x25B8;</button>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* --------------------------------------------------------------------
+       * Handout Java code (exact verbatim lines for the code panel)
+       * ------------------------------------------------------------------ */
+      const CODE_LINES = [
+        "public static <E extends Comparable<? super E>> int partition(E[] A, int i, int j) {",
+        "  E pivot = A[randomIndex];          // save the pivot element",
+        "  A[randomIndex] = A[i];             // empty space to start",
+        "  while (i < j) {                    // repeat until i and j collide",
+        "    // find from end an element smaller than pivot",
+        "    while ((i < j) && (pivot.compareTo(A[j]) < 0))",
+        "      j--;",
+        "    A[i] = A[j];",
+        "    // find from beginning an element larger than pivot",
+        "    while ((i < j) && (pivot.compareTo(A[i]) >= 0))",
+        "      i++;",
+        "    A[j] = A[i];",
+        "  }",
+        "  // assign pivot element to correct place and return its position",
+        "  A[i] = pivot;",
+        "  return i;",
+        "}"
+      ];
+
+      /* B4: Plain words shown only where it translates code the caption doesn't (lines 3, 6, 10, and meet override) */
+      const PLAIN_WORDS = {
+        3: "Copy the first element into the pivot's slot, so the gap starts at index i.",
+        6: "pivot.compareTo(A[j]) < 0 means pivot < A[j]: A[j] is big, keep walking.",
+        10: "pivot.compareTo(A[i]) >= 0 means A[i] \u2264 pivot: A[i] is small, keep walking."
+      };
+
+      const SPEED_ORDER = ["slow", "normal", "fast"];
+      const SPEED_LABELS = {
+        slow: "Slow",
+        normal: "Normal",
+        fast: "Fast"
+      };
+      const SPEEDS = {
+        slow: 1200,
+        normal: 800,
+        fast: 380
+      };
+
+      const PART_DEFS = [
+        { id: 1, shortName: "Watch it", title: "Part 1: Watch it", instruction: "Press Next move to run partition one action at a time." },
+        { id: 2, shortName: "You are j & i", title: "Part 2: You are j and i", instruction: "Tap the element that jumps into the gap next." },
+        { id: 3, shortName: "Middle pivot", title: "Part 3: Pivot from the middle", instruction: "The pivot is in the middle. Watch what happens first." },
+        { id: 4, shortName: "Equal values", title: "Part 4: Equal to the pivot", instruction: "Three 4s! Predict: where will the other two 4s end up?" },
+        { id: 5, shortName: "Your turn", title: "Part 5: Your turn", instruction: "Pick or type numbers, choose a pivot, and run partition." }
+      ];
+
+      /* --------------------------------------------------------------------
+       * Real Algorithm 6.2 implementation generating exact state frames
+       * ------------------------------------------------------------------ */
+      function generatePartitionTrace(inputArr, randomIndex) {
+        const initial = inputArr.slice();
+        const mem = inputArr.slice(); // actual Java array memory (keeps stale values)
+        const n = mem.length;
+        let i = 0;
+        let j = n - 1;
+        let compareToCount = 0;
+        let movesCount = 0;
+        let stepsI = 0;
+        let stepsJ = 0;
+        const moves = [];
+        const frames = [];
+
+        function cloneState(overrides) {
+          return Object.assign({
+            mem: mem.slice(),
+            gap: -1,
+            pivotValue: null,
+            pivotLifted: false,
+            pivotFinalIndex: -1,
+            i: i,
+            j: j,
+            showI: false,
+            showJ: false,
+            line: 1,
+            compareToCount: compareToCount,
+            movesCount: movesCount,
+            highlightIndices: [],
+            moveAnim: null, // { value, from, to }
+            done: false,
+            caption: "",
+            plainOverride: "",
+            kind: "frame",
+            checkedVal: null
+          }, overrides || {});
+        }
+
+        // Frame 0: initial state before line 2
+        frames.push(cloneState({
+          line: 1,
+          pivotLifted: false,
+          showI: true,
+          showJ: true,
+          highlightIndices: [randomIndex],
+          caption: "Ready: pivot " + mem[randomIndex] + " is at index " + randomIndex + ". First we lift it out so there is a gap to work with."
+        }));
+
+        // Line 2: E pivot = A[randomIndex];
+        const pivot = mem[randomIndex];
+        let gap = randomIndex;
+        frames.push(cloneState({
+          line: 2,
+          gap: gap,
+          pivotValue: pivot,
+          pivotLifted: true,
+          showI: true,
+          showJ: true,
+          highlightIndices: [randomIndex],
+          kind: "lift_pivot",
+          caption: "Lift the pivot (" + pivot + ") out into the pivot box. Slot " + randomIndex + " is now an empty gap."
+        }));
+
+        // Line 3: A[randomIndex] = A[i];
+        if (randomIndex !== i) {
+          const movedVal = mem[i];
+          mem[randomIndex] = movedVal;
+          movesCount++;
+          moves.push({ value: movedVal, from: i, to: randomIndex });
+          gap = i;
+          frames.push(cloneState({
+            line: 3,
+            gap: gap,
+            pivotValue: pivot,
+            pivotLifted: true,
+            showI: true,
+            showJ: true,
+            moveAnim: { value: movedVal, from: i, to: randomIndex },
+            highlightIndices: [randomIndex],
+            kind: "setup_move",
+            caption: "Copy the first element (" + movedVal + ") into the pivot's slot (" + randomIndex + "). Now the gap is at index 0."
+          }));
+        } else {
+          // A9: show line 3 even when randomIndex === i (self-copy, no move)
+          frames.push(cloneState({
+            line: 3,
+            gap: gap,
+            pivotValue: pivot,
+            pivotLifted: true,
+            showI: true,
+            showJ: true,
+            highlightIndices: [i],
+            kind: "setup_self_copy",
+            caption: "randomIndex is 0, so line 3 copies A[0] onto itself. Nothing changes."
+          }));
+        }
+
+        let announcedJJob = false;
+
+        // Outer while (i < j)
+        while (i < j) {
+          if (!announcedJJob) {
+            announcedJJob = true;
+            frames.push(cloneState({
+              line: 5,
+              gap: gap,
+              pivotValue: pivot,
+              pivotLifted: true,
+              showI: true,
+              showJ: true,
+              highlightIndices: [j],
+              kind: "job_j",
+              caption: "j's job: hunt from the right for a SMALL value (\u2264 pivot) to send left."
+            }));
+          }
+
+          // Inner while for j
+          while (i < j) {
+            compareToCount++;
+            const valJ = mem[j];
+            const cond = pivot < valJ; // pivot.compareTo(A[j]) < 0
+            if (cond) {
+              const oldJ = j;
+              j--;
+              stepsJ++;
+              frames.push(cloneState({
+                line: 7,
+                gap: gap,
+                pivotValue: pivot,
+                pivotLifted: true,
+                showI: true,
+                showJ: true,
+                highlightIndices: [oldJ],
+                kind: "compare_j_step",
+                checkedVal: valJ,
+                caption: valJ + " is big (> " + pivot + "). It can stay on the right, so j walks left."
+              }));
+            } else {
+              frames.push(cloneState({
+                line: 6,
+                gap: gap,
+                pivotValue: pivot,
+                pivotLifted: true,
+                showI: true,
+                showJ: true,
+                highlightIndices: [j],
+                kind: "compare_j_stop",
+                checkedVal: valJ,
+                caption: valJ + " is small (\u2264 " + pivot + "). It belongs on the left, so j stops."
+              }));
+              break;
+            }
+          }
+
+          // Line 8: A[i] = A[j];
+          if (i !== j) {
+            const movedVal = mem[j];
+            mem[i] = movedVal;
+            movesCount++;
+            moves.push({ value: movedVal, from: j, to: i });
+            gap = j;
+            const handoverRight = (i < j) ? " Now the gap is at index " + j + ", on the right, so i hunts for a BIG value to fill it." : "";
+            frames.push(cloneState({
+              line: 8,
+              gap: gap,
+              pivotValue: pivot,
+              pivotLifted: true,
+              showI: true,
+              showJ: true,
+              moveAnim: { value: movedVal, from: j, to: i },
+              highlightIndices: [i],
+              kind: "move",
+              caption: movedVal + " jumps left into the gap at index " + i + "." + handoverRight
+            }));
+          } else {
+            break;
+          }
+
+          // Inner while for i (A4: no duplicate job_i frame)
+          while (i < j) {
+            compareToCount++;
+            const valI = mem[i];
+            const cond = pivot >= valI; // pivot.compareTo(A[i]) >= 0
+            if (cond) {
+              const oldI = i;
+              i++;
+              stepsI++;
+              frames.push(cloneState({
+                line: 11,
+                gap: gap,
+                pivotValue: pivot,
+                pivotLifted: true,
+                showI: true,
+                showJ: true,
+                highlightIndices: [oldI],
+                kind: "compare_i_step",
+                checkedVal: valI,
+                caption: valI + " is small (\u2264 " + pivot + "). It can stay on the left, so i walks right."
+              }));
+            } else {
+              frames.push(cloneState({
+                line: 10,
+                gap: gap,
+                pivotValue: pivot,
+                pivotLifted: true,
+                showI: true,
+                showJ: true,
+                highlightIndices: [i],
+                kind: "compare_i_stop",
+                checkedVal: valI,
+                caption: valI + " is big (> " + pivot + "). It belongs on the right, so i stops."
+              }));
+              break;
+            }
+          }
+
+          // Line 12: A[j] = A[i];
+          if (i !== j) {
+            const movedVal = mem[i];
+            mem[j] = movedVal;
+            movesCount++;
+            moves.push({ value: movedVal, from: i, to: j });
+            gap = i;
+            const handoverLeft = (i < j) ? " Now the gap is at index " + i + ", on the left, so j hunts for a SMALL value to fill it." : "";
+            frames.push(cloneState({
+              line: 12,
+              gap: gap,
+              pivotValue: pivot,
+              pivotLifted: true,
+              showI: true,
+              showJ: true,
+              moveAnim: { value: movedVal, from: i, to: j },
+              highlightIndices: [j],
+              kind: "move",
+              caption: movedVal + " jumps right into the gap at index " + j + "." + handoverLeft
+            }));
+          }
+        }
+
+        // i and j meet at the gap (B7 short meet caption + A2 plainOverride)
+        frames.push(cloneState({
+          line: 4,
+          gap: gap,
+          pivotValue: pivot,
+          pivotLifted: true,
+          showI: true,
+          showJ: true,
+          highlightIndices: [i],
+          kind: "meet",
+          plainOverride: "i < j is now false: i and j met, so the loop ends.",
+          caption: "i and j meet at the gap (index " + i + "). Left of it: all checked small. Right of it: all checked big. So the pivot belongs here."
+        }));
+
+        // Line 15: A[i] = pivot;
+        mem[i] = pivot;
+        frames.push(cloneState({
+          line: 15,
+          gap: -1,
+          pivotValue: pivot,
+          pivotLifted: false,
+          pivotFinalIndex: i,
+          showI: true,
+          showJ: true,
+          done: false,
+          kind: "place_pivot",
+          caption: "Drop the pivot (" + pivot + ") into the gap at index " + i + "."
+        }));
+
+        // Line 16: return i;
+        frames.push(cloneState({
+          line: 16,
+          gap: -1,
+          pivotValue: pivot,
+          pivotLifted: false,
+          pivotFinalIndex: i,
+          showI: false,
+          showJ: false,
+          done: true,
+          kind: "return_pivot",
+          caption: "Returned " + i + ": the pivot is in its final place. Neither side is sorted yet, and that's fine."
+        }));
+
+        return {
+          initial: initial,
+          randomIndex: randomIndex,
+          pivot: pivot,
+          result: mem.slice(),
+          returnedIndex: i,
+          moves: moves,
+          compareToCount: compareToCount,
+          stepsI: stepsI,
+          stepsJ: stepsJ,
+          frames: frames
+        };
+      }
+
+      /* --------------------------------------------------------------------
+       * Verified selfTest() required by brief (runs on load)
+       * ------------------------------------------------------------------ */
+      function selfTest() {
+        function eqArr(a, b) {
+          return a.length === b.length && a.every(function (v, idx) { return v === b[idx]; });
+        }
+        function eqMoves(actual, expected) {
+          if (actual.length !== expected.length) return false;
+          for (let k = 0; k < actual.length; k++) {
+            const m = actual[k];
+            const e = expected[k];
+            if (m.value !== e[0] || m.from !== e[1] || m.to !== e[2]) return false;
+          }
+          return true;
+        }
+
+        const a = generatePartitionTrace([5, 3, 8, 1, 9, 2, 7], 0);
+        console.assert(eqArr(a.result, [2, 3, 1, 5, 9, 8, 7]), "Trace A result mismatch", a.result);
+        console.assert(a.returnedIndex === 3, "Trace A return index mismatch", a.returnedIndex);
+        console.assert(eqMoves(a.moves, [[2, 5, 0], [8, 2, 5], [1, 3, 2]]), "Trace A moves mismatch", a.moves);
+        console.assert(a.compareToCount === 9, "Trace A compareTo mismatch", a.compareToCount);
+        console.assert(a.stepsI + a.stepsJ === 6, "Trace A steps != n-1");
+
+        const b = generatePartitionTrace([4, 7, 2, 6, 1, 5, 3], 0);
+        console.assert(eqArr(b.result, [3, 1, 2, 4, 6, 5, 7]), "Trace B result mismatch", b.result);
+        console.assert(b.returnedIndex === 3, "Trace B return index mismatch", b.returnedIndex);
+        console.assert(eqMoves(b.moves, [[3, 6, 0], [7, 1, 6], [1, 4, 1], [6, 3, 4]]), "Trace B moves mismatch", b.moves);
+        console.assert(b.compareToCount === 10, "Trace B compareTo mismatch", b.compareToCount);
+        console.assert(b.stepsI + b.stepsJ === 6, "Trace B steps != n-1");
+
+        const c = generatePartitionTrace([6, 2, 9, 4, 1, 7, 3, 8], 3);
+        console.assert(eqArr(c.result, [3, 2, 1, 4, 6, 7, 9, 8]), "Trace C result mismatch", c.result);
+        console.assert(c.returnedIndex === 3, "Trace C return index mismatch", c.returnedIndex);
+        console.assert(eqMoves(c.moves, [[6, 0, 3], [3, 6, 0], [9, 2, 6], [1, 4, 2], [6, 3, 4]]), "Trace C moves mismatch", c.moves);
+        console.assert(c.compareToCount === 11, "Trace C compareTo mismatch", c.compareToCount);
+        console.assert(c.stepsI + c.stepsJ === 7, "Trace C steps != n-1");
+
+        const d = generatePartitionTrace([4, 6, 4, 2, 7, 4, 1], 0);
+        console.assert(eqArr(d.result, [1, 4, 4, 2, 4, 7, 6]), "Trace D result mismatch", d.result);
+        console.assert(d.returnedIndex === 4, "Trace D return index mismatch", d.returnedIndex);
+        console.assert(eqMoves(d.moves, [[1, 6, 0], [6, 1, 6], [4, 5, 1], [7, 4, 5]]), "Trace D moves mismatch", d.moves);
+        console.assert(d.compareToCount === 10, "Trace D compareTo mismatch", d.compareToCount);
+        console.assert(d.stepsI + d.stepsJ === 6, "Trace D steps != n-1");
+
+        return { a: a, b: b, c: c, d: d };
+      }
+
+      window.selfTest = selfTest;
+      selfTest();
+
+      /* --------------------------------------------------------------------
+       * DOM references & UI state
+       * ------------------------------------------------------------------ */
+      const elPartBadge = document.getElementById("part-badge");
+      const elPartTabs = document.getElementById("part-tabs");
+      const elPartTitle = document.getElementById("part-title");
+      const elPartInstr = document.getElementById("part-instruction");
+      const btnShowGoal = document.getElementById("btn-show-goal");
+      const elGoalBox = document.getElementById("goal-box");
+      const elPreviewBefore = document.getElementById("preview-before");
+      const elPreviewAfter = document.getElementById("preview-after");
+      const elCustomPanel = document.getElementById("custom-panel");
+      const btnChangeNumbers = document.getElementById("btn-change-numbers");
+      const elNumbersEditor = document.getElementById("numbers-editor");
+      const elNumbersInput = document.getElementById("numbers-input");
+      const elInputError = document.getElementById("input-error");
+      const elPart5GuessPrompt = document.getElementById("part5-guess-prompt");
+      const elPivotSlot = document.getElementById("pivot-slot");
+      const elPivotMeta = document.getElementById("pivot-meta");
+      const elPredictWrap = document.getElementById("predict-wrap");
+      const elTilesRow = document.getElementById("tiles-row");
+      const elArrayScroll = document.getElementById("array-scroll");
+      const elMemoryNote = document.getElementById("memory-note");
+      const elMemoryNoteText = document.getElementById("memory-note-text");
+      const elInvariantLegend = document.getElementById("invariant-legend");
+      const elInvLeftLabel = document.getElementById("inv-left-label");
+      const elInvRightLabel = document.getElementById("inv-right-label");
+      const elPartitionLegend = document.getElementById("partition-legend");
+      const elLegendLeft = document.getElementById("legend-left");
+      const elLegendPivot = document.getElementById("legend-pivot");
+      const elLegendRight = document.getElementById("legend-right");
+      const elCurrentLineStrip = document.getElementById("current-line-strip");
+      const elCurrentLineCode = document.getElementById("current-line-code");
+      const elStatusBar = document.getElementById("status-bar");
+      const elCountCalls = document.getElementById("count-calls");
+      const elCountMoves = document.getElementById("count-moves");
+      const elPassSummary = document.getElementById("pass-summary");
+      const elCaptionBox = document.getElementById("caption-box");
+      const elCodeRandomNote = document.getElementById("code-random-note");
+      const elCodePre = document.getElementById("code-pre");
+      const elCodeToggle = document.getElementById("code-toggle");
+      const elCodeToggleLabel = document.getElementById("code-toggle-label");
+      const elCodeBody = document.getElementById("code-body");
+      const elCodePlain = document.getElementById("code-plain");
+      const elCodePlainText = document.getElementById("code-plain-text");
+
+      const btnNext = document.getElementById("btn-next");
+      const btnPrevMove = document.getElementById("btn-prev-move");
+      const btnStep = document.getElementById("btn-step");
+      const btnPlay = document.getElementById("btn-play");
+      const btnShowMe = document.getElementById("btn-show-me");
+      const btnReset = document.getElementById("btn-reset");
+      const btnSpeed = document.getElementById("btn-speed");
+      const btnShuffle = document.getElementById("btn-shuffle");
+      const btnApplyNumbers = document.getElementById("btn-apply-numbers");
+      const btnSortedChallenge = document.getElementById("btn-sorted-challenge");
+      const btnCloseMemory = document.getElementById("btn-close-memory");
+
+      const state = {
+        currentPart: 1,
+        speed: "normal",
+        trace: null,
+        frameIdx: 0,
+        playing: false,
+        playTimer: null,
+        activeAnims: [],
+        memoryNoteOpen: false,
+        part1GoalForceOpen: false,
+        // Part 2 prediction state
+        part2StageFrames: [], // frame indices for the 4 moves + final place_pivot
+        part2Stage: 0, // 0..3 = moves, 4 = predict pivot landing slot, 5 = done
+        part2Feedback: "",
+        part2IsCalmFeedback: false,
+        part2Animating: false,
+        part2WalkTimer: null,
+        part2PivotWrongCount: 0,
+        part2PivotUsedShowMe: false,
+        // Part 3 auto-pause once after setup move
+        part3PausedAtSetup: false,
+        // Part 4 prediction & key-frame pause state
+        part4Choice: null,
+        part4PausedKeys: {},
+        part4AutoPausedHere: false,
+        // Part 5 custom state
+        customNumbers: [5, 3, 8, 1, 9, 2, 7],
+        customPivotMode: "first",
+        customRandomIndex: 0,
+        part5Prediction: null,
+        part5IsSortedChallenge: false,
+        part5EditorOpen: false,
+        part5Locked: false // set once the run starts; cleared only by loadPart (Reset/Shuffle/Set/pivot/challenge)
+      };
+
+      const prefersReducedMotion = function () {
+        return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      };
+
+      const isShortLandscape = function () {
+        return window.innerHeight <= 460 && window.innerWidth >= 480;
+      };
+
+      /* Render static Part 1 before/after preview */
+      function buildGoalPreview() {
+        const beforeVals = [5, 3, 8, 1, 9, 2, 7];
+        const afterVals = [2, 3, 1, 5, 9, 8, 7];
+        elPreviewBefore.textContent = "";
+        beforeVals.forEach(function (v) {
+          const span = document.createElement("span");
+          span.className = "mini-tile";
+          span.textContent = String(v);
+          elPreviewBefore.appendChild(span);
+        });
+        elPreviewAfter.textContent = "";
+        afterVals.forEach(function (v, idx) {
+          const span = document.createElement("span");
+          span.className = "mini-tile " + (idx < 3 ? "left" : (idx === 3 ? "pivot" : "right"));
+          span.textContent = String(v);
+          elPreviewAfter.appendChild(span);
+        });
+      }
+
+      /* Render static code lines once */
+      function buildCodePanel() {
+        elCodePre.textContent = "";
+        CODE_LINES.forEach(function (text, idx) {
+          const lineDiv = document.createElement("div");
+          lineDiv.className = "code-line";
+          lineDiv.dataset.line = String(idx + 1);
+          const numSpan = document.createElement("span");
+          numSpan.className = "ln";
+          numSpan.textContent = String(idx + 1);
+          const codeSpan = document.createElement("span");
+          codeSpan.textContent = text;
+          lineDiv.appendChild(numSpan);
+          lineDiv.appendChild(codeSpan);
+          elCodePre.appendChild(lineDiv);
+        });
+      }
+
+      /* Build plain-button part navigation (no role="tab"/"tablist") */
+      function buildPartTabs() {
+        elPartTabs.textContent = "";
+        PART_DEFS.forEach(function (def) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "part-tab";
+          btn.textContent = def.id + ". " + def.shortName;
+          btn.dataset.partId = String(def.id);
+          if (def.id === state.currentPart) {
+            btn.setAttribute("aria-current", "step");
+          }
+          btn.addEventListener("click", function () {
+            goToPart(def.id);
+          });
+          elPartTabs.appendChild(btn);
+        });
+      }
+
+      /* Responsive default for code panel (collapsed on phones & short landscape viewports) */
+      function setInitialCodeCollapse() {
+        const compact = window.innerWidth < 920 || window.innerHeight < 500;
+        setCodeOpen(!compact);
+      }
+
+      function setCodeOpen(open) {
+        elCodeBody.hidden = !open;
+        elCodeToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        elCodeToggleLabel.textContent = open ? "Hide" : "Show";
+        updateCurrentLineStrip();
+      }
+
+      elCodeToggle.addEventListener("click", function () {
+        const isOpen = elCodeToggle.getAttribute("aria-expanded") === "true";
+        setCodeOpen(!isOpen);
+      });
+
+      function updateCurrentLineStrip() {
+        if (!state.trace) return;
+        const codeCollapsed = elCodeToggle.getAttribute("aria-expanded") !== "true";
+        elCurrentLineStrip.hidden = !codeCollapsed;
+        if (codeCollapsed) {
+          const frame = getCurrentFrame();
+          const rawLine = (CODE_LINES[frame.line - 1] || "").trim();
+          elCurrentLineCode.textContent = "L" + frame.line + ": " + rawLine;
+        }
+      }
+
+      /* Compute tile size & gap so n tiles stay on ONE row whenever >= 34px, else scroll inside strip */
+      function updateTileSizing(n) {
+        const avail = elArrayScroll.clientWidth > 0 ? elArrayScroll.clientWidth - 6 : Math.max(270, window.innerWidth - 48);
+        const gap = avail < 360 ? 4 : (avail < 520 ? 6 : 8);
+        const maxTile = isShortLandscape() ? 44 : 54;
+        const rawSize = Math.floor((avail - gap * Math.max(0, n - 1)) / Math.max(1, n));
+        const tileSize = Math.max(34, Math.min(maxTile, rawSize));
+        elTilesRow.style.setProperty("--tile-size", tileSize + "px");
+        elTilesRow.style.setProperty("--tile-gap", gap + "px");
+        elTilesRow.classList.toggle("compact-tiles", tileSize < 38);
+      }
+
+      function keepPointersInView(frame) {
+        if (elArrayScroll.scrollWidth <= elArrayScroll.clientWidth + 2) return;
+        const cols = elTilesRow.querySelectorAll(".slot-col");
+        const indices = [];
+        if (frame.showI && frame.i >= 0 && frame.i < cols.length) indices.push(frame.i);
+        if (frame.showJ && frame.j >= 0 && frame.j < cols.length) indices.push(frame.j);
+        if (frame.gap >= 0 && frame.gap < cols.length) indices.push(frame.gap);
+        if (indices.length === 0) return;
+
+        let minLeft = Infinity;
+        let maxRight = -Infinity;
+        const scrollRect = elArrayScroll.getBoundingClientRect();
+        indices.forEach(function (idx) {
+          const r = cols[idx].getBoundingClientRect();
+          if (r.left < minLeft) minLeft = r.left;
+          if (r.right > maxRight) maxRight = r.right;
+        });
+
+        const pad = 18;
+        if (minLeft < scrollRect.left + pad) {
+          elArrayScroll.scrollLeft -= (scrollRect.left + pad - minLeft);
+        } else if (maxRight > scrollRect.right - pad) {
+          elArrayScroll.scrollLeft += (maxRight - (scrollRect.right - pad));
+        }
+      }
+
+      /* Cancel timers & active animations safely */
+      function stopPlayback() {
+        state.playing = false;
+        if (state.playTimer !== null) {
+          clearTimeout(state.playTimer);
+          state.playTimer = null;
+        }
+        updatePlayButtonLabel();
+      }
+
+      function stopPart2Walk() {
+        state.part2Animating = false;
+        if (state.part2WalkTimer !== null) {
+          clearTimeout(state.part2WalkTimer);
+          state.part2WalkTimer = null;
+        }
+      }
+
+      function cancelActiveAnimations() {
+        while (state.activeAnims.length > 0) {
+          const item = state.activeAnims.pop();
+          try { item.anim.cancel(); } catch (e) {}
+          if (item.el && item.el.parentNode) {
+            item.el.parentNode.removeChild(item.el);
+          }
+          if (item.targetEl) {
+            item.targetEl.classList.remove("is-arriving");
+          }
+        }
+        elTilesRow.querySelectorAll(".tile-btn.is-arriving").forEach(function (b) {
+          b.classList.remove("is-arriving");
+        });
+      }
+
+      function captureSlotRects() {
+        const rects = [];
+        const buttons = elTilesRow.querySelectorAll(".tile-btn");
+        buttons.forEach(function (btn) {
+          rects.push(btn.getBoundingClientRect());
+        });
+        return rects;
+      }
+
+      /* Destination tile stays hidden (.is-arriving) until flying copy lands */
+      function animateMoveClone(value, fromRect, toRect, targetBtn, isPivot) {
+        if (!targetBtn) return;
+        if (!fromRect || !toRect || typeof document.body.animate !== "function") {
+          targetBtn.classList.remove("is-arriving");
+          return;
+        }
+
+        targetBtn.classList.add("is-arriving");
+
+        if (prefersReducedMotion()) {
+          const fadeAnim = targetBtn.animate(
+            [{ opacity: 0.15 }, { opacity: 1 }],
+            { duration: 120, easing: "ease-out" }
+          );
+          targetBtn.classList.remove("is-arriving");
+          state.activeAnims.push({ anim: fadeAnim, el: null, targetEl: targetBtn });
+          return;
+        }
+
+        const clone = document.createElement("div");
+        clone.className = "tile-btn flying-tile" + (isPivot ? " is-pivot-final" : "");
+        clone.textContent = String(value);
+        clone.style.left = fromRect.left + "px";
+        clone.style.top = fromRect.top + "px";
+        clone.style.width = fromRect.width + "px";
+        clone.style.height = fromRect.height + "px";
+        document.body.appendChild(clone);
+
+        const dx = toRect.left - fromRect.left;
+        const dy = toRect.top - fromRect.top;
+        const dur = Math.min(440, Math.max(220, SPEEDS[state.speed] * 0.55));
+        const lift = -24;
+
+        const keyframes = [
+          { transform: "translate(0px, 0px) scale(1)" },
+          { transform: "translate(" + (dx * 0.5) + "px, " + (dy * 0.5 + lift) + "px) scale(1.06)" },
+          { transform: "translate(" + dx + "px, " + dy + "px) scale(1)" }
+        ];
+        const anim = clone.animate(keyframes, {
+          duration: dur,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "forwards"
+        });
+        const record = { anim: anim, el: clone, targetEl: targetBtn };
+        state.activeAnims.push(record);
+        const reveal = function () {
+          targetBtn.classList.remove("is-arriving");
+          if (clone.parentNode) clone.parentNode.removeChild(clone);
+        };
+        anim.onfinish = reveal;
+        anim.oncancel = reveal;
+      }
+
+      function getCurrentFrame() {
+        return state.trace.frames[state.frameIdx];
+      }
+
+      /* Compute customized captions per part */
+      function getDisplayCaption(frame) {
+        // A5: Short landscape Part 1 frame 0 shows goal sentence in the caption
+        if (state.currentPart === 1 && state.frameIdx === 0 && isShortLandscape()) {
+          return "Goal: put 5 where it belongs: everything \u2264 5 on its left, everything > 5 on its right.";
+        }
+        if (state.currentPart === 1 && frame.done) {
+          return "Returned " + state.trace.returnedIndex + ": the pivot is in its final place. Neither side is sorted yet, and that's fine.";
+        }
+        if (state.currentPart === 2) {
+          if (state.part2Feedback) return state.part2Feedback;
+          // A3: Never flash meet index/reason in Part 2 while waiting for pivot-landing tap
+          if (frame.kind === "meet" && state.part2Stage < 5) {
+            return "i and j met. Where does pivot 4 sit down? Tap the slot.";
+          }
+          if (state.part2Stage >= 5) {
+            const lead = state.part2PivotUsedShowMe ? "Here's the answer: " : "Right: ";
+            return lead + "they met at the gap, so pivot 4 sits at index 3. Neither side is sorted yet.";
+          }
+          if (state.part2Stage === 4 && !state.part2Animating) {
+            return "i and j met. Where does pivot 4 sit down? Tap the slot.";
+          }
+          return frame.caption;
+        }
+        if (state.currentPart === 3 && frame.kind === "setup_move") {
+          return "Now the gap is at index 0, just like in Part 1. From here everything works the same. Press Play to continue.";
+        }
+        if (state.currentPart === 4) {
+          const playSuffix = state.part4AutoPausedHere ? " Press Play to continue." : "";
+          if (frame.kind === "compare_j_stop" && frame.checkedVal === state.trace.pivot) {
+            return "j stops at 4, since 4 \u2264 4 counts as small." + playSuffix;
+          }
+          if (frame.kind === "compare_i_step" && frame.checkedVal === state.trace.pivot) {
+            return "i walks past 4, since i only stops at values bigger than 4." + playSuffix;
+          }
+          if (frame.done) {
+            const pick = state.part4Choice;
+            let prefix = "Yes! Left side. ";
+            if (pick === "right") {
+              prefix = "Not quite, you said Right side. ";
+            } else if (pick === "split") {
+              prefix = "Not quite, you said One on each side. ";
+            }
+            return prefix + "i only stops at values bigger than the pivot, so equal values stay left.";
+          }
+        }
+        if (state.currentPart === 5 && frame.done) {
+          const ret = state.trace.returnedIndex;
+          const pv = state.trace.pivot;
+          let lead = "";
+          if (state.part5Prediction !== null) {
+            lead = (state.part5Prediction === ret)
+              ? "Yes! Index " + ret + ". "
+              : "Not quite, you said " + state.part5Prediction + ". It landed at index " + ret + ". ";
+          }
+          const why = "That's the number of other values \u2264 " + pv + ".";
+          const sortedChallengeDone = state.part5IsSortedChallenge || (
+            state.trace.initial.length === 7 &&
+            state.trace.randomIndex === 0 &&
+            state.trace.initial.every(function (v, idx) { return v === idx + 1; })
+          );
+          const challengeMsg = sortedChallengeDone
+            ? " One side is empty: if this happens every time, quicksort gets slow (next page)."
+            : "";
+          return lead + why + challengeMsg;
+        }
+        return frame.caption;
+      }
+
+      /* Render the current frame to the DOM */
+      function render(prevRects, moveInfo) {
+        const def = PART_DEFS[state.currentPart - 1];
+        const frame = getCurrentFrame();
+        const trace = state.trace;
+
+        elPartBadge.textContent = "Part " + state.currentPart + " of 5";
+        elPartTitle.textContent = def.title;
+
+        // B1: Instruction shown only at frame 0 (and Part 2 first tap / pivot question)
+        let showInstr = false;
+        if (state.currentPart === 2) {
+          const isPart2FirstTap = state.part2Stage === 0 && !state.part2Animating;
+          const isPart2PivotQ = state.part2Stage === 4 && !state.part2Animating;
+          showInstr = isPart2FirstTap || isPart2PivotQ;
+          elPartInstr.textContent = isPart2PivotQ ? "Tap the slot where the pivot sits down." : def.instruction;
+        } else {
+          if (state.currentPart === 3) {
+            // Part 3 auto-plays: keep the instruction visible until the setup-move pause
+            const setupIdx = state.trace.frames.findIndex(function (f) { return f.kind === "setup_move"; });
+            showInstr = setupIdx < 0 ? state.frameIdx === 0 : state.frameIdx < setupIdx;
+          } else {
+            showInstr = state.frameIdx === 0;
+          }
+          elPartInstr.textContent = def.instruction;
+        }
+        elPartInstr.hidden = !showInstr;
+
+        // Update part tabs
+        elPartTabs.querySelectorAll(".part-tab").forEach(function (tab) {
+          const pid = Number(tab.dataset.partId);
+          if (pid === state.currentPart) {
+            tab.setAttribute("aria-current", "step");
+          } else {
+            tab.removeAttribute("aria-current");
+          }
+        });
+
+        // Goal box (portrait/desktop; CSS hides it in short landscape)
+        const isPart1 = state.currentPart === 1;
+        const showGoal = isPart1 && (state.frameIdx === 0 || state.part1GoalForceOpen);
+        elGoalBox.hidden = !showGoal;
+        btnShowGoal.hidden = !(isPart1 && state.frameIdx > 0 && !isShortLandscape());
+        btnShowGoal.textContent = state.part1GoalForceOpen ? "Hide goal" : "Show goal";
+
+        // Part 4 prediction & Part 5 custom controls
+        elCustomPanel.hidden = state.currentPart !== 5;
+        elPredictWrap.hidden = state.currentPart !== 4;
+        document.querySelectorAll(".equal-choice-btn").forEach(function (b) {
+          b.disabled = state.part4Choice !== null;
+        });
+
+        if (state.currentPart === 5) {
+          elNumbersEditor.hidden = !state.part5EditorOpen;
+          btnChangeNumbers.setAttribute("aria-expanded", state.part5EditorOpen ? "true" : "false");
+          btnChangeNumbers.textContent = state.part5EditorOpen ? "Hide numbers" : "Change numbers";
+          elPart5GuessPrompt.hidden = state.frameIdx !== 0 || state.part5Locked;
+          elPart5GuessPrompt.textContent = "Before you run: tap the slot where pivot " + trace.pivot + " will end up.";
+        }
+
+        // Pivot holder & B2: randomIndex metadata shown ONLY in Parts 3 and 5
+        if (frame.pivotLifted) {
+          elPivotSlot.textContent = String(frame.pivotValue);
+          elPivotSlot.classList.add("filled");
+        } else {
+          elPivotSlot.textContent = "\u2014";
+          elPivotSlot.classList.remove("filled");
+        }
+        const showRandomMeta = state.currentPart === 3 || state.currentPart === 5;
+        elPivotMeta.hidden = !showRandomMeta;
+        if (showRandomMeta) {
+          elPivotMeta.textContent = "randomIndex = " + trace.randomIndex + " (value " + trace.pivot + ")";
+        }
+        elCodeRandomNote.hidden = !showRandomMeta;
+
+        // Render tiles on one row sized for n and available width
+        const n = frame.mem.length;
+        updateTileSizing(n);
+        elTilesRow.textContent = "";
+
+        // Part 2 interactive taps OR Part 5 frame-0 prediction taps (A1 & B8)
+        const canTapPart2 = state.currentPart === 2 && state.part2Stage < 5 && !state.part2Animating;
+        const canTapPart5 = state.currentPart === 5 && state.frameIdx === 0 && !state.part5Locked;
+        const canTapTile = canTapPart2 || canTapPart5;
+        let arrivingBtn = null;
+        let hasShadedTile = false;
+
+        for (let idx = 0; idx < n; idx++) {
+          const col = document.createElement("div");
+          col.className = "slot-col";
+
+          const isGap = idx === frame.gap;
+
+          // Gap '?' info button
+          if (isGap) {
+            const infoBtn = document.createElement("button");
+            infoBtn.type = "button";
+            infoBtn.className = "gap-info-btn";
+            infoBtn.setAttribute("aria-label", "Why is this slot empty?");
+            infoBtn.setAttribute("aria-expanded", state.memoryNoteOpen ? "true" : "false");
+            const dot = document.createElement("span");
+            dot.className = "gap-info-dot";
+            dot.textContent = "?";
+            infoBtn.appendChild(dot);
+            infoBtn.addEventListener("click", function () {
+              state.memoryNoteOpen = !state.memoryNoteOpen;
+              renderMemoryNote(frame);
+              infoBtn.setAttribute("aria-expanded", state.memoryNoteOpen ? "true" : "false");
+            });
+            col.appendChild(infoBtn);
+          }
+
+          const tileBtn = document.createElement("button");
+          tileBtn.type = "button";
+          tileBtn.className = "tile-btn";
+          if (canTapTile) {
+            tileBtn.classList.add("interactive");
+          } else {
+            tileBtn.setAttribute("tabindex", "-1");
+            tileBtn.setAttribute("aria-disabled", "true");
+          }
+
+          if (isGap) {
+            tileBtn.classList.add("is-gap");
+            tileBtn.setAttribute("aria-label", "Index " + idx + ", empty gap slot");
+            tileBtn.textContent = "\u00A0";
+          } else {
+            tileBtn.textContent = String(frame.mem[idx]);
+            tileBtn.setAttribute("aria-label", "Index " + idx + ", value " + frame.mem[idx]);
+          }
+
+          // Shade already-checked zones during the run (indices < i blue, indices > j ochre)
+          if (!frame.done && !isGap && frame.kind !== "place_pivot" && frame.showI && frame.showJ) {
+            if (idx < frame.i) {
+              tileBtn.classList.add("is-checked-left");
+              hasShadedTile = true;
+            } else if (idx > frame.j) {
+              tileBtn.classList.add("is-checked-right");
+              hasShadedTile = true;
+            }
+          }
+
+          if (frame.highlightIndices.indexOf(idx) !== -1 && !frame.done && frame.kind !== "place_pivot") {
+            tileBtn.classList.add("is-highlight");
+          }
+
+          if (!frame.pivotLifted && !frame.done && frame.kind !== "place_pivot" && idx === trace.randomIndex && state.frameIdx === 0) {
+            tileBtn.classList.add("is-pivot-src");
+            const badge = document.createElement("span");
+            badge.className = "tile-badge pivot-tag";
+            badge.textContent = "pivot";
+            tileBtn.appendChild(badge);
+          }
+
+          // B8: Part 5 user prediction outline + "your guess" badge
+          const isUserGuess = state.currentPart === 5 && state.part5Prediction === idx;
+          if (isUserGuess) {
+            tileBtn.classList.add("is-user-guess");
+            if (!(frame.done && idx === frame.pivotFinalIndex) && !(state.frameIdx === 0 && idx === trace.randomIndex)) {
+              const guessBadge = document.createElement("span");
+              guessBadge.className = "tile-badge guess-tag";
+              guessBadge.textContent = "your guess";
+              tileBtn.appendChild(guessBadge);
+            }
+          }
+
+          // B6: In done state keep tile colours, pivot+lock, end legend; no <=/> badges except Part 4 "= 4"
+          if (frame.done || frame.kind === "place_pivot") {
+            if (idx === frame.pivotFinalIndex) {
+              tileBtn.classList.add("is-pivot-final");
+              const badge = document.createElement("span");
+              badge.className = "tile-badge pivot-tag";
+              badge.textContent = isUserGuess ? "pivot \u00B7 guess" : "pivot";
+              tileBtn.appendChild(badge);
+              const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+              svg.setAttribute("viewBox", "0 0 16 16");
+              svg.setAttribute("class", "tile-lock");
+              svg.setAttribute("aria-hidden", "true");
+              svg.innerHTML = '<path fill="#FFF9F3" d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1zm2-2v2h2V5a1 1 0 1 0-2 0z"/>';
+              tileBtn.appendChild(svg);
+            } else if (frame.done) {
+              if (idx < frame.pivotFinalIndex) {
+                tileBtn.classList.add("is-left");
+                if (state.currentPart === 4 && frame.mem[idx] === trace.pivot) {
+                  const eqTag = document.createElement("span");
+                  eqTag.className = "tile-badge left-tag";
+                  eqTag.textContent = "= " + trace.pivot;
+                  tileBtn.appendChild(eqTag);
+                }
+              } else {
+                tileBtn.classList.add("is-right");
+              }
+            }
+          }
+
+          if (frame.kind === "meet" && idx === frame.i) {
+            tileBtn.classList.add("is-meet");
+          }
+
+          if (moveInfo && idx === moveInfo.to) {
+            arrivingBtn = tileBtn;
+          }
+
+          if (canTapPart2) {
+            tileBtn.addEventListener("click", (function (slotIdx) {
+              return function () { handlePart2TileTap(slotIdx); };
+            })(idx));
+          } else if (canTapPart5) {
+            tileBtn.addEventListener("click", (function (slotIdx) {
+              return function () {
+                state.part5Prediction = slotIdx;
+                render();
+              };
+            })(idx));
+          }
+
+          col.appendChild(tileBtn);
+
+          const idxLbl = document.createElement("span");
+          idxLbl.className = "slot-index";
+          idxLbl.textContent = String(idx);
+          col.appendChild(idxLbl);
+
+          const markers = document.createElement("div");
+          markers.className = "markers-row";
+          if (frame.showI && frame.i === idx) {
+            markers.appendChild(makeMarkerEl("i"));
+          }
+          if (frame.showJ && frame.j === idx) {
+            markers.appendChild(makeMarkerEl("j"));
+          }
+          col.appendChild(markers);
+
+          elTilesRow.appendChild(col);
+        }
+
+        // Trigger FLIP clone animation with destination hidden until landing
+        if (prevRects && moveInfo && arrivingBtn) {
+          const newRects = captureSlotRects();
+          if (moveInfo.type === "slot_move") {
+            animateMoveClone(moveInfo.value, prevRects[moveInfo.from], newRects[moveInfo.to], arrivingBtn, false);
+          } else if (moveInfo.type === "pivot_drop") {
+            animateMoveClone(moveInfo.value, elPivotSlot.getBoundingClientRect(), newRects[moveInfo.to], arrivingBtn, true);
+          }
+        }
+
+        keepPointersInView(frame);
+        renderMemoryNote(frame);
+
+        // B3: Two-swatch invariant legend shown only once at least one tile is shaded, until done
+        if (frame.done) {
+          elInvariantLegend.hidden = true;
+          elPartitionLegend.hidden = false;
+          elLegendLeft.textContent = "\u2264 " + trace.pivot;
+          elLegendPivot.textContent = "pivot " + trace.pivot + " (index " + trace.returnedIndex + ")";
+          elLegendRight.textContent = "> " + trace.pivot;
+        } else {
+          elPartitionLegend.hidden = true;
+          elInvariantLegend.hidden = !hasShadedTile;
+          elInvLeftLabel.textContent = "\u2264 " + trace.pivot + " checked";
+          elInvRightLabel.textContent = "> " + trace.pivot + " checked";
+        }
+
+        // Counters ONLY in Part 5 (B7: single summary line, no separate reason line)
+        const isPart5 = state.currentPart === 5;
+        elStatusBar.hidden = !isPart5;
+        if (isPart5) {
+          elCountCalls.textContent = String(frame.compareToCount);
+          elCountMoves.textContent = String(frame.movesCount);
+          if (frame.done) {
+            elPassSummary.hidden = false;
+            elPassSummary.textContent = "i and j walked " + (trace.stepsI + trace.stepsJ) + " slots in total = n \u2212 1: linear time.";
+          } else {
+            elPassSummary.hidden = true;
+          }
+        }
+
+        // Caption
+        elCaptionBox.textContent = getDisplayCaption(frame);
+        elCaptionBox.classList.toggle("calm-feedback", Boolean(state.currentPart === 2 && state.part2IsCalmFeedback));
+
+        // B4: Code line highlight & Plain words shown ONLY on lines 3, 6, 10, or meet override
+        elCodePre.querySelectorAll(".code-line").forEach(function (lineEl) {
+          const ln = Number(lineEl.dataset.line);
+          lineEl.classList.toggle("active", ln === frame.line);
+        });
+        const plainMsg = frame.plainOverride || PLAIN_WORDS[frame.line] || "";
+        elCodePlain.hidden = !plainMsg;
+        elCodePlainText.textContent = plainMsg;
+        updateCurrentLineStrip();
+
+        // Navigation & control button states
+        updateControlStates(frame);
+      }
+
+      function renderMemoryNote(frame) {
+        if (state.memoryNoteOpen && frame.gap >= 0) {
+          elMemoryNote.hidden = false;
+          elMemoryNoteText.textContent =
+            "In memory the old value (" + frame.mem[frame.gap] + ") is still there, but it no longer counts.";
+        } else {
+          elMemoryNote.hidden = true;
+        }
+      }
+
+      function makeMarkerEl(kind) {
+        const wrap = document.createElement("span");
+        wrap.className = "marker marker-" + kind;
+        const tri = document.createElement("span");
+        tri.className = "marker-tri";
+        tri.setAttribute("aria-hidden", "true");
+        const pill = document.createElement("span");
+        pill.className = "marker-pill";
+        pill.textContent = kind;
+        wrap.appendChild(tri);
+        wrap.appendChild(pill);
+        return wrap;
+      }
+
+      function updatePlayButtonLabel() {
+        btnPlay.innerHTML = state.playing ? "Pause &#x275A;&#x275A;" : "Play &#x25B6;";
+      }
+
+      function updateSpeedButton() {
+        const lbl = SPEED_LABELS[state.speed];
+        btnSpeed.textContent = "Speed: " + lbl;
+        btnSpeed.setAttribute("aria-label", "Animation speed, " + lbl + ". Tap to change.");
+      }
+
+      /* B5: Lean footer control state */
+      function updateControlStates(frame) {
+        const isPart2 = state.currentPart === 2;
+        const isPart4Waiting = state.currentPart === 4 && state.part4Choice === null;
+        const isDone = frame.done && (!isPart2 || state.part2Stage >= 5);
+
+        btnPrevMove.hidden = isPart2;
+        btnStep.hidden = isPart2;
+        btnPlay.hidden = isPart2;
+        btnSpeed.hidden = isPart2;
+        btnShowMe.hidden = !isPart2;
+
+        // Next part visible ONLY when current part is done (and before Part 5)
+        btnNext.hidden = !(isDone && state.currentPart < 5);
+
+        btnPrevMove.disabled = state.frameIdx <= 0 || isPart4Waiting;
+        btnStep.disabled = isDone || isPart4Waiting;
+        btnPlay.disabled = isDone || isPart4Waiting;
+        btnShowMe.disabled = isDone || state.part2Animating;
+
+        btnStep.classList.remove("primary");
+        btnNext.classList.remove("primary");
+
+        if (isDone && state.currentPart < 5) {
+          btnNext.classList.add("primary");
+        } else if (!isPart2 && !isPart4Waiting && !isDone) {
+          btnStep.classList.add("primary");
+        }
+        updatePlayButtonLabel();
+        updateSpeedButton();
+      }
+
+      /* --------------------------------------------------------------------
+       * Stepping, Previous move & Auto-play
+       * ------------------------------------------------------------------ */
+      function shouldAutoPause(frame) {
+        if (state.currentPart === 3 && frame.kind === "setup_move" && !state.part3PausedAtSetup) {
+          state.part3PausedAtSetup = true;
+          return true;
+        }
+        if (state.currentPart === 4) {
+          if (frame.kind === "compare_j_stop" && frame.checkedVal === state.trace.pivot && !state.part4PausedKeys.jStop) {
+            state.part4PausedKeys.jStop = true;
+            return true;
+          }
+          if (frame.kind === "compare_i_step" && frame.checkedVal === state.trace.pivot && !state.part4PausedKeys.iWalk) {
+            state.part4PausedKeys.iWalk = true;
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function advanceOneFrame(fromAutoPlay) {
+        if (state.frameIdx >= state.trace.frames.length - 1) {
+          stopPlayback();
+          return false;
+        }
+        const prevRects = captureSlotRects();
+        state.frameIdx++;
+        state.memoryNoteOpen = false;
+        if (state.currentPart === 5) {
+          state.part5Locked = true; // prediction can no longer change once the run has started
+        }
+        const nextFrame = getCurrentFrame();
+        const willAutoPause = Boolean(fromAutoPlay && shouldAutoPause(nextFrame));
+        state.part4AutoPausedHere = Boolean(willAutoPause && state.currentPart === 4);
+
+        let moveInfo = null;
+        if (nextFrame.moveAnim) {
+          moveInfo = {
+            type: "slot_move",
+            value: nextFrame.moveAnim.value,
+            from: nextFrame.moveAnim.from,
+            to: nextFrame.moveAnim.to
+          };
+        } else if (nextFrame.kind === "place_pivot") {
+          moveInfo = {
+            type: "pivot_drop",
+            value: nextFrame.pivotValue,
+            to: nextFrame.pivotFinalIndex
+          };
+        }
+
+        render(prevRects, moveInfo);
+        if (nextFrame.done) {
+          stopPlayback();
+          return false;
+        }
+        if (willAutoPause) {
+          stopPlayback();
+          return false;
+        }
+        return true;
+      }
+
+      function prevOneFrame() {
+        if (state.currentPart === 2 || state.frameIdx <= 0) return false;
+        stopPlayback();
+        cancelActiveAnimations();
+        state.frameIdx--;
+        state.memoryNoteOpen = false;
+        state.part4AutoPausedHere = false;
+        render();
+        return true;
+      }
+
+      function startPlayback() {
+        if (state.playing) return;
+        if (state.frameIdx >= state.trace.frames.length - 1) return;
+        state.playing = true;
+        updatePlayButtonLabel();
+        scheduleNextTick();
+      }
+
+      function scheduleNextTick() {
+        if (!state.playing) return;
+        const delay = SPEEDS[state.speed];
+        state.playTimer = setTimeout(function () {
+          state.playTimer = null;
+          if (!state.playing) return;
+          const keepGoing = advanceOneFrame(true);
+          if (keepGoing && state.playing) {
+            scheduleNextTick();
+          }
+        }, delay);
+      }
+
+      /* --------------------------------------------------------------------
+       * Part 2 interactive predict logic (Example B)
+       * ------------------------------------------------------------------ */
+      function setupPart2Targets() {
+        const frames = state.trace.frames;
+        let startIdx = 2;
+        for (let k = 0; k < frames.length; k++) {
+          if (frames[k].kind === "setup_self_copy") {
+            startIdx = k;
+            break;
+          }
+        }
+        state.frameIdx = startIdx;
+        state.part2StageFrames = [];
+        for (let k = startIdx + 1; k < frames.length; k++) {
+          if (frames[k].kind === "move" || frames[k].kind === "place_pivot") {
+            state.part2StageFrames.push(k);
+          }
+        }
+        state.part2Stage = 0; // 0..3 moves, 4 pivot landing, 5 done
+        state.part2Feedback = "Pivot 4 is lifted. Tap the element that jumps into empty slot 0 next.";
+        state.part2IsCalmFeedback = false;
+        state.part2Animating = false;
+        state.part2PivotWrongCount = 0;
+        state.part2PivotUsedShowMe = false;
+      }
+
+      function getPart2ExpectedSlot() {
+        const targetFrame = state.trace.frames[state.part2StageFrames[state.part2Stage]];
+        if (state.part2Stage < 4) {
+          return targetFrame.moveAnim.from;
+        }
+        return targetFrame.pivotFinalIndex;
+      }
+
+      function buildPart2CalmHint(tappedIdx) {
+        const frame = getCurrentFrame();
+        const pivot = state.trace.pivot;
+        const targetFrame = state.trace.frames[state.part2StageFrames[state.part2Stage]];
+
+        if (state.part2Stage === 4) {
+          state.part2PivotWrongCount++;
+          if (state.part2PivotWrongCount === 1) {
+            return "Not slot " + tappedIdx + ". Where did i and j meet?";
+          }
+          return "Not slot " + tappedIdx + ". i and j met at the gap (index " + targetFrame.pivotFinalIndex + "), so that is the pivot's final slot.";
+        }
+
+        if (tappedIdx === frame.gap) {
+          return "That slot is already empty. Tap the number tile that jumps into it next.";
+        }
+
+        const val = frame.mem[tappedIdx];
+        const moveFrom = targetFrame.moveAnim.from;
+        const isJTurn = targetFrame.line === 8;
+
+        if (isJTurn) {
+          if (tappedIdx < frame.i) {
+            return val + " is already on the left. Right now j searches from the right for a value \u2264 " + pivot + ".";
+          }
+          if (val > pivot) {
+            return val + " is larger than the pivot " + pivot + ", so j keeps walking left.";
+          }
+          if (tappedIdx < moveFrom) {
+            return val + " is \u2264 " + pivot + ", but j scans from index " + frame.j + " downward and reaches " + frame.mem[moveFrom] + " (index " + moveFrom + ") first.";
+          }
+          return "j walks left from index " + frame.j + " looking for the first element \u2264 " + pivot + ".";
+        } else {
+          if (tappedIdx > frame.j) {
+            return val + " is already on the right. Right now i searches from the left for a value > " + pivot + ".";
+          }
+          if (val <= pivot) {
+            return val + " is not larger than the pivot " + pivot + ", so i keeps walking right.";
+          }
+          if (tappedIdx > moveFrom) {
+            return val + " is > " + pivot + ", but i scans from index " + frame.i + " upward and hits " + frame.mem[moveFrom] + " (index " + moveFrom + ") first.";
+          }
+          return "i walks right from index " + frame.i + " looking for the first element > " + pivot + ".";
+        }
+      }
+
+      /* Briefly play intermediate compare frames (~300ms each) before the move */
+      function completePart2Stage(instant) {
+        if (state.part2Animating) return;
+        const targetIdx = state.part2StageFrames[state.part2Stage];
+        const stageSnapshot = state.part2Stage;
+
+        const queue = [];
+        for (let idx = state.frameIdx + 1; idx <= targetIdx; idx++) {
+          queue.push(idx);
+        }
+        if (stageSnapshot === 3) {
+          const meetIdx = state.part2StageFrames[4] - 1;
+          for (let idx = targetIdx + 1; idx <= meetIdx; idx++) {
+            queue.push(idx);
+          }
+        }
+        if (stageSnapshot === 4) {
+          const finalIdx = state.trace.frames.length - 1;
+          for (let idx = targetIdx + 1; idx <= finalIdx; idx++) {
+            queue.push(idx);
+          }
+        }
+
+        function finishStage() {
+          state.part2Animating = false;
+          state.part2Stage = stageSnapshot + 1;
+          state.part2IsCalmFeedback = false;
+          const f = getCurrentFrame();
+          if (state.part2Stage < 4) {
+            state.part2Feedback = f.caption + " Tap what jumps into slot " + f.gap + ".";
+          } else {
+            state.part2Feedback = "";
+          }
+          render();
+        }
+
+        if (instant || queue.length <= 1) {
+          const lastIdx = queue[queue.length - 1];
+          const prevRects = captureSlotRects();
+          state.frameIdx = lastIdx;
+          const lf = getCurrentFrame();
+          let moveInfo = null;
+          if (lf.moveAnim) {
+            moveInfo = { type: "slot_move", value: lf.moveAnim.value, from: lf.moveAnim.from, to: lf.moveAnim.to };
+          } else if (lf.kind === "place_pivot") {
+            moveInfo = { type: "pivot_drop", value: lf.pivotValue, to: lf.pivotFinalIndex };
+          }
+          state.part2Stage = stageSnapshot + 1;
+          state.part2IsCalmFeedback = false;
+          state.part2Feedback = "";
+          render(prevRects, moveInfo);
+          return;
+        }
+
+        state.part2Animating = true;
+        state.part2Feedback = "";
+        state.part2IsCalmFeedback = false;
+        const stepMs = prefersReducedMotion() ? 70 : 300;
+        let qPos = 0;
+
+        function playNextQueued() {
+          if (!state.part2Animating) return;
+          const prevRects = captureSlotRects();
+          state.frameIdx = queue[qPos];
+          state.memoryNoteOpen = false;
+          const f = getCurrentFrame();
+          let moveInfo = null;
+          if (f.moveAnim) {
+            moveInfo = { type: "slot_move", value: f.moveAnim.value, from: f.moveAnim.from, to: f.moveAnim.to };
+          } else if (f.kind === "place_pivot") {
+            moveInfo = { type: "pivot_drop", value: f.pivotValue, to: f.pivotFinalIndex };
+          }
+          render(prevRects, moveInfo);
+          qPos++;
+          if (qPos < queue.length) {
+            const wait = moveInfo ? Math.max(stepMs, 380) : stepMs;
+            state.part2WalkTimer = setTimeout(playNextQueued, wait);
+          } else {
+            state.part2WalkTimer = setTimeout(finishStage, 120);
+          }
+        }
+
+        playNextQueued();
+      }
+
+      function handlePart2TileTap(slotIdx) {
+        if (state.currentPart !== 2 || state.part2Stage >= 5 || state.part2Animating) return;
+        const expected = getPart2ExpectedSlot();
+        if (slotIdx === expected) {
+          if (state.part2Stage === 4) {
+            state.part2PivotUsedShowMe = false;
+          }
+          completePart2Stage(false);
+        } else {
+          state.part2Feedback = buildPart2CalmHint(slotIdx);
+          state.part2IsCalmFeedback = true;
+          render();
+        }
+      }
+
+      /* --------------------------------------------------------------------
+       * Part 5 custom input, shuffle & sorted challenge
+       * ------------------------------------------------------------------ */
+      function pickPivotIndex(arr, mode) {
+        if (mode === "first") return 0;
+        if (mode === "middle") return Math.floor((arr.length - 1) / 2);
+        return Math.floor(Math.random() * arr.length);
+      }
+
+      function shuffleCustomNumbers() {
+        const n = 6 + Math.floor(Math.random() * 5); // 6..10
+        const arr = [];
+        for (let k = 0; k < n; k++) {
+          arr.push(1 + Math.floor(Math.random() * 20)); // 1..20
+        }
+        state.customNumbers = arr;
+        state.part5IsSortedChallenge = false;
+        state.part5EditorOpen = false;
+        elNumbersInput.value = arr.join(", ");
+        elInputError.hidden = true;
+        loadPart(5);
+      }
+
+      function applyTypedNumbers() {
+        const raw = elNumbersInput.value.trim();
+        if (!raw) {
+          showInputError("Type at least 2 whole numbers separated by commas, like: 5, 3, 8, 1.");
+          return;
+        }
+        const parts = raw.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
+        if (parts.length < 2) {
+          showInputError("Enter at least 2 numbers separated by commas.");
+          return;
+        }
+        if (parts.length > 12) {
+          showInputError("Please enter at most 12 numbers so the tiles stay readable.");
+          return;
+        }
+        const parsed = [];
+        for (let k = 0; k < parts.length; k++) {
+          if (!/^-?\d+$/.test(parts[k])) {
+            showInputError("Use whole numbers only, separated by commas (for example: 12, 4, 9, 2).");
+            return;
+          }
+          const num = Number(parts[k]);
+          if (num < -99 || num > 999) {
+            showInputError("Keep each number between -99 and 999.");
+            return;
+          }
+          parsed.push(num);
+        }
+        elInputError.hidden = true;
+        state.customNumbers = parsed;
+        state.part5IsSortedChallenge = false;
+        state.part5EditorOpen = false;
+        loadPart(5);
+      }
+
+      function loadSortedChallenge() {
+        state.customNumbers = [1, 2, 3, 4, 5, 6, 7];
+        state.customPivotMode = "first";
+        state.part5IsSortedChallenge = true;
+        state.part5EditorOpen = false;
+        elNumbersInput.value = "1, 2, 3, 4, 5, 6, 7";
+        elInputError.hidden = true;
+        document.querySelectorAll(".pivot-mode-btn").forEach(function (b) {
+          b.setAttribute("aria-pressed", b.dataset.pivotMode === "first" ? "true" : "false");
+        });
+        loadPart(5);
+      }
+
+      function showInputError(msg) {
+        elInputError.textContent = msg;
+        elInputError.hidden = false;
+      }
+
+      /* --------------------------------------------------------------------
+       * Load & switch parts cleanly (Reset only resets current part)
+       * ------------------------------------------------------------------ */
+      function loadPart(partNum) {
+        stopPlayback();
+        stopPart2Walk();
+        cancelActiveAnimations();
+        state.currentPart = partNum;
+        state.frameIdx = 0;
+        state.memoryNoteOpen = false;
+        state.part1GoalForceOpen = false;
+        state.part2Feedback = "";
+        state.part2IsCalmFeedback = false;
+        state.part2PivotWrongCount = 0;
+        state.part2PivotUsedShowMe = false;
+        state.part3PausedAtSetup = false;
+        state.part4Choice = null;
+        state.part4PausedKeys = {};
+        state.part4AutoPausedHere = false;
+        state.part5Prediction = null;
+        state.part5Locked = false;
+        elInputError.hidden = true;
+
+        document.querySelectorAll(".equal-choice-btn").forEach(function (b) {
+          b.setAttribute("aria-pressed", "false");
+          b.disabled = false;
+        });
+
+        if (partNum === 1) {
+          state.trace = generatePartitionTrace([5, 3, 8, 1, 9, 2, 7], 0);
+        } else if (partNum === 2) {
+          state.trace = generatePartitionTrace([4, 7, 2, 6, 1, 5, 3], 0);
+          setupPart2Targets();
+        } else if (partNum === 3) {
+          state.trace = generatePartitionTrace([6, 2, 9, 4, 1, 7, 3, 8], 3);
+        } else if (partNum === 4) {
+          state.trace = generatePartitionTrace([4, 6, 4, 2, 7, 4, 1], 0);
+        } else if (partNum === 5) {
+          state.customRandomIndex = pickPivotIndex(state.customNumbers, state.customPivotMode);
+          state.trace = generatePartitionTrace(state.customNumbers, state.customRandomIndex);
+        }
+
+        elArrayScroll.scrollLeft = 0;
+        render();
+      }
+
+      function goToPart(partNum) {
+        loadPart(partNum);
+        if (partNum === 3) {
+          startPlayback();
+        }
+      }
+
+      /* --------------------------------------------------------------------
+       * Event bindings (plain click listeners + touch-action: manipulation)
+       * ------------------------------------------------------------------ */
+      btnPrevMove.addEventListener("click", function () {
+        prevOneFrame();
+      });
+
+      btnStep.addEventListener("click", function () {
+        stopPlayback();
+        advanceOneFrame(false);
+      });
+
+      btnPlay.addEventListener("click", function () {
+        if (state.playing) {
+          stopPlayback();
+        } else {
+          startPlayback();
+        }
+      });
+
+      btnShowMe.addEventListener("click", function () {
+        if (state.currentPart === 2 && state.part2Stage < 5 && !state.part2Animating) {
+          if (state.part2Stage === 4) {
+            state.part2PivotUsedShowMe = true;
+          }
+          completePart2Stage(false);
+        }
+      });
+
+      btnReset.addEventListener("click", function () {
+        loadPart(state.currentPart);
+      });
+
+      btnNext.addEventListener("click", function () {
+        if (state.currentPart < 5) {
+          goToPart(state.currentPart + 1);
+        }
+      });
+
+      btnSpeed.addEventListener("click", function () {
+        const idx = SPEED_ORDER.indexOf(state.speed);
+        state.speed = SPEED_ORDER[(idx + 1) % SPEED_ORDER.length];
+        updateSpeedButton();
+      });
+
+      btnShowGoal.addEventListener("click", function () {
+        state.part1GoalForceOpen = !state.part1GoalForceOpen;
+        render();
+      });
+
+      btnChangeNumbers.addEventListener("click", function () {
+        state.part5EditorOpen = !state.part5EditorOpen;
+        render();
+      });
+
+      document.querySelectorAll(".equal-choice-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          if (state.currentPart !== 4 || state.part4Choice !== null) return;
+          state.part4Choice = btn.dataset.choice;
+          document.querySelectorAll(".equal-choice-btn").forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          render();
+          startPlayback();
+        });
+      });
+
+      btnShuffle.addEventListener("click", shuffleCustomNumbers);
+      btnApplyNumbers.addEventListener("click", applyTypedNumbers);
+      btnSortedChallenge.addEventListener("click", loadSortedChallenge);
+      elNumbersInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          applyTypedNumbers();
+        }
+      });
+
+      document.querySelectorAll(".pivot-mode-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.customPivotMode = btn.dataset.pivotMode;
+          state.part5IsSortedChallenge = false;
+          document.querySelectorAll(".pivot-mode-btn").forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          if (state.currentPart === 5) {
+            loadPart(5);
+          }
+        });
+      });
+
+      btnCloseMemory.addEventListener("click", function () {
+        state.memoryNoteOpen = false;
+        render();
+      });
+
+      /* Keyboard shortcuts: ArrowRight / ArrowLeft */
+      document.addEventListener("keydown", function (e) {
+        if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+          return;
+        }
+        if (e.key === "ArrowRight") {
+          if (state.currentPart !== 2 && !(state.currentPart === 4 && state.part4Choice === null)) {
+            if (state.frameIdx < state.trace.frames.length - 1) {
+              e.preventDefault();
+              stopPlayback();
+              advanceOneFrame(false);
+            } else if (state.currentPart < 5) {
+              e.preventDefault();
+              goToPart(state.currentPart + 1);
+            }
+          }
+        } else if (e.key === "ArrowLeft") {
+          if (state.currentPart !== 2 && state.frameIdx > 0) {
+            e.preventDefault();
+            prevOneFrame();
+          } else if (state.currentPart > 1) {
+            e.preventDefault();
+            goToPart(state.currentPart - 1);
+          }
+        }
+      });
+
+      /* Debounced resize: wait until resizing settles (mobile address bar fires many events),
+         and never redraw while a tile is flying, so a moved value never appears early. */
+      let resizeTimer = null;
+      function scheduleResizeRender(delay) {
+        if (resizeTimer !== null) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          resizeTimer = null;
+          if (!state.trace) return;
+          if (document.querySelector(".flying-tile")) {
+            scheduleResizeRender(120);
+            return;
+          }
+          render();
+        }, delay);
+      }
+      window.addEventListener("resize", function () {
+        scheduleResizeRender(150);
+      });
+
+      /* --------------------------------------------------------------------
+       * Initialize
+       * ------------------------------------------------------------------ */
+      buildGoalPreview();
+      buildCodePanel();
+      buildPartTabs();
+      setInitialCodeCollapse();
+      loadPart(1);
+    })();
+  </script>
+</body>
+</html>
