@@ -1,0 +1,4812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quicksort and the pivot — Data Structures and Algorithms I</title>
+  <style>
+    /* =========================================================================
+       DEEP OCEAN PALETTE (Locked dark theme; exclusively these 7 hex colors)
+       #0B1D2A  Background
+       #12293B  Panel surface
+       #E6F1F7  Ink / Active subarray bracket (2 px line)
+       #8FB0C4  Muted / Inactive elements (at 45% opacity)
+       #FF8A5B  Pivot (coral)
+       #5EE6A8  Final position / done (sea green)
+       #FFD166  Depth warning (sand yellow)
+    ========================================================================= */
+    :root {
+      color-scheme: dark;
+      --bg: #0B1D2A;
+      --panel: #12293B;
+      --ink: #E6F1F7;
+      --muted: #8FB0C4;
+      --pivot: #FF8A5B;
+      --done: #5EE6A8;
+      --warn: #FFD166;
+
+      --border-soft: rgba(143, 176, 196, 0.28);
+      --border-med: rgba(143, 176, 196, 0.45);
+      --tint-ink: rgba(230, 241, 247, 0.12);
+      --tint-pivot: rgba(255, 138, 91, 0.16);
+      --tint-done: rgba(94, 230, 168, 0.14);
+      --tint-warn: rgba(255, 209, 102, 0.15);
+
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --radius: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      padding: 6px 6px 18px;
+      min-height: 100vh;
+    }
+
+    @media (min-width: 600px) {
+      body {
+        padding: 12px 14px 24px;
+      }
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       TOP STEP BAR
+    ========================================================================= */
+    .step-bar {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 6px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .step-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-counter {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .step-short-mobile {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    @media (min-width: 720px) {
+      .step-short-mobile {
+        display: none;
+      }
+    }
+
+    .step-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-tab {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .step-tab .tab-label {
+      display: none;
+    }
+
+    @media (min-width: 720px) {
+      .step-tab .tab-label {
+        display: inline;
+      }
+    }
+
+    .step-tab[aria-selected="true"] {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .step-tab:hover:not([aria-selected="true"]) {
+      background: var(--tint-ink);
+    }
+
+    /* =========================================================================
+       PROMPT & CONTROLS STRIP
+    ========================================================================= */
+    .top-card {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .prompt-header {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .step-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+
+    .step-instruction {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .control-dock {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .nav-group,
+    .anim-group,
+    .speed-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+    }
+
+    .btn:hover:not(:disabled):not(.btn-primary) {
+      background: var(--tint-ink);
+    }
+
+    .btn.btn-primary {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      color: var(--muted);
+    }
+
+    .btn-chip {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-chip[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .btn-chip:hover:not([aria-pressed="true"]):not(:disabled) {
+      background: var(--tint-ink);
+    }
+
+    .speed-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .speed-seg {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .speed-btn {
+      min-height: 44px;
+      min-width: 52px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .speed-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .toggle-btn {
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toggle-btn[aria-pressed="true"] {
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+    }
+
+    .toggle-box {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 2px solid var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .toggle-btn[aria-pressed="true"] .toggle-box {
+      background: var(--pivot);
+      border-color: var(--pivot);
+      color: var(--bg);
+    }
+
+    /* =========================================================================
+       STEP-SPECIFIC SUB-CONTROLS (Predictions, Pivot chips, Missions, Scale)
+    ========================================================================= */
+    .step-subcontrols {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chip-group-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      min-width: 58px;
+    }
+
+    .seed-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-soft);
+      background: var(--bg);
+    }
+
+    .feedback-note {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border-left: 3px solid var(--muted);
+      background: var(--bg);
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .feedback-note.is-warn {
+      border-left-color: var(--warn);
+      background: var(--tint-warn);
+    }
+
+    .feedback-note.is-done {
+      border-left-color: var(--done);
+      background: var(--tint-done);
+    }
+
+    /* Step 4 Extra Mission */
+    .mission-answer {
+      font-size: 12px;
+      color: var(--done);
+      margin-left: 4px;
+    }
+
+    .mission-extra-box {
+      background: var(--bg);
+      border: 1px dashed var(--border-med);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .mission-extra-box.is-done {
+      border-color: var(--done);
+      color: var(--done);
+    }
+
+    .extra-badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-med);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    /* Step 4 Decluttered Mission & Free Play UI */
+    .mission-progress {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mission-prog-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .mission-step-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .mission-step-btn.is-done {
+      border-color: var(--done);
+      color: var(--done);
+    }
+
+    .mission-step-btn.is-current {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .mission-card {
+      background: var(--bg);
+      border: 1.5px solid var(--border-med);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .mission-card-q {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .mission-card-setup {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .mission-answer-box {
+      padding: 7px 10px;
+      border-radius: 7px;
+      border-left: 3px solid var(--done);
+      background: var(--tint-done);
+      font-size: 13px;
+      color: var(--ink);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mission-done-note {
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--done);
+      background: var(--tint-done);
+      color: var(--done);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .mission-paused-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .freeplay-toggle-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-soft);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .freeplay-toggle-btn[aria-expanded="true"] {
+      color: var(--ink);
+      border-color: var(--ink);
+    }
+
+    .freeplay-panel {
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stack-wait-note {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 2px 0 0;
+      line-height: 1.4;
+    }
+
+    .code-note,
+    .table-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 8px 0 0;
+      line-height: 1.4;
+    }
+
+    /* =========================================================================
+       MAIN WORKSPACE GRID (Visual Column + Side Code/Stack Column)
+    ========================================================================= */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (min-width: 960px) {
+      .workspace.has-side {
+        display: grid;
+        grid-template-columns: minmax(0, 1.38fr) minmax(300px, 1fr);
+        align-items: start;
+        gap: 12px;
+      }
+    }
+
+    .visual-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .side-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0;
+    }
+
+    /* Counters Bar */
+    .counters-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+    }
+
+    .counters-list {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .counter-pill {
+      display: inline-flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 13px;
+    }
+
+    .counter-label {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .counter-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    .counter-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .counter-tier {
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .counter-pill.is-warn {
+      border-color: var(--warn);
+      background: var(--tint-warn);
+    }
+
+    .counter-pill.is-warn .counter-val,
+    .counter-pill.is-warn .counter-label,
+    .counter-pill.is-warn .counter-tier {
+      color: var(--warn);
+    }
+
+    .counter-pill.is-good {
+      border-color: var(--done);
+      background: var(--tint-done);
+    }
+
+    .counter-pill.is-good .counter-tier {
+      color: var(--done);
+    }
+
+    .counter-pill.is-mid {
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+    }
+
+    .counter-pill.is-mid .counter-tier {
+      color: var(--pivot);
+    }
+
+    /* Live Caption Banner */
+    .caption-bar {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-left: 4px solid var(--ink);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      font-size: 14px;
+      color: var(--ink);
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .caption-bar.is-done {
+      border-left-color: var(--done);
+    }
+
+    .caption-bar.is-warn {
+      border-left-color: var(--warn);
+    }
+
+    .caption-bar.is-mid {
+      border-left-color: var(--pivot);
+    }
+
+    /* =========================================================================
+       ARRAY PANEL + SUBARRAY BRACKET + EMPTY-SLOT PARTITION TILES
+    ========================================================================= */
+    .pivot-tray {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 30px;
+      margin-bottom: 6px;
+    }
+
+    .pivot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--pivot);
+      color: var(--bg);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .pivot-status-hint {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    .array-stage {
+      position: relative;
+      padding-top: 30px;
+      padding-bottom: 22px;
+    }
+
+    .bracket-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 28px;
+      pointer-events: none;
+    }
+
+    .bracket-box {
+      position: absolute;
+      top: 16px;
+      height: 10px;
+      border-top: 2px solid var(--ink);
+      border-left: 2px solid var(--ink);
+      border-right: 2px solid var(--ink);
+      transition: left 120ms ease, width 120ms ease;
+    }
+
+    .bracket-box.is-empty {
+      border-left: 0;
+      border-right: 0;
+      border-top: 0;
+      width: 2px !important;
+      border-left: 2px dashed var(--muted);
+      height: 12px;
+      top: 14px;
+    }
+
+    .bracket-box.is-done {
+      border-color: var(--done);
+      transition: none;
+    }
+
+    .bracket-label {
+      position: absolute;
+      top: 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink);
+      background: var(--panel);
+      padding: 0 5px;
+      white-space: nowrap;
+      line-height: 1.2;
+      transition: left 120ms ease;
+    }
+
+    .bracket-label.is-done {
+      color: var(--done);
+      transition: none;
+    }
+
+    .array-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    @media (min-width: 480px) {
+      .array-grid {
+        gap: 7px;
+      }
+    }
+
+    .array-grid.is-16 {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    @media (min-width: 680px) {
+      .array-grid.is-16 {
+        grid-template-columns: repeat(16, minmax(0, 1fr));
+      }
+    }
+
+    .tile-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .tile {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 4px 2px;
+      transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+    }
+
+    @media (min-width: 560px) {
+      .tile {
+        min-height: 54px;
+      }
+    }
+
+    .tile-val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .array-grid.is-16 .tile-val {
+      font-size: 13px;
+    }
+
+    .tile-tag {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      line-height: 1;
+      margin-top: 2px;
+    }
+
+    /* Inactive elements: #8FB0C4 at 45% opacity */
+    .tile.is-inactive {
+      opacity: 0.45;
+      border-color: var(--muted);
+      color: var(--muted);
+    }
+
+    /* Locked final elements: sea green #5EE6A8 + lock icon */
+    .tile.is-locked {
+      border-color: var(--done);
+      background: var(--tint-done);
+      color: var(--done);
+    }
+
+    .tile.is-locked.is-outside {
+      opacity: 0.82;
+    }
+
+    /* Empty slot during partition */
+    .tile.is-gap {
+      border: 2px dashed var(--pivot);
+      background: var(--tint-pivot);
+      color: var(--pivot);
+    }
+
+    /* Active comparison */
+    .tile.is-comparing {
+      border-color: var(--ink);
+      box-shadow: 0 0 0 2px var(--ink);
+      transform: translateY(-2px);
+    }
+
+    .tile.is-med3-cand {
+      border-color: var(--warn);
+      background: var(--tint-warn);
+      color: var(--warn);
+    }
+
+    .tile.is-med3-winner {
+      border-color: var(--pivot);
+      background: var(--pivot);
+      color: var(--bg);
+    }
+
+    .lock-icon {
+      width: 11px;
+      height: 11px;
+      flex-shrink: 0;
+      fill: currentColor;
+    }
+
+    .tile-lock-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 9px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .tile-idx {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1;
+    }
+
+    .ptr-row {
+      min-height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .ptr-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--ink);
+      color: var(--bg);
+      line-height: 1.2;
+    }
+
+    .ptr-pill.is-j {
+      background: var(--pivot);
+      color: var(--bg);
+    }
+
+    /* =========================================================================
+       RECURSION TREE PANEL
+    ========================================================================= */
+    .tree-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tree-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .tree-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .legend-dot.is-piv { background: var(--pivot); }
+    .legend-dot.is-done { background: var(--done); border-radius: 50%; }
+    .legend-dot.is-warn { background: var(--warn); }
+
+    .tree-viewport {
+      width: 100%;
+      max-height: 280px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      padding: 6px;
+    }
+
+    @media (min-width: 960px) {
+      .tree-viewport {
+        max-height: 360px;
+      }
+    }
+
+    .tree-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+
+    /* =========================================================================
+       SIDE PANEL: CODE PANEL + CALL STACK COLUMN (Collapsible on phone)
+    ========================================================================= */
+    .side-toggle-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      border: 1.5px solid var(--border-med);
+      background: var(--panel);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    @media (min-width: 960px) {
+      .side-toggle-btn {
+        display: none;
+      }
+    }
+
+    .side-drawer {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (max-width: 959px) {
+      .side-drawer.is-collapsed {
+        display: none;
+      }
+    }
+
+    @media (min-width: 1080px) {
+      .side-drawer {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(160px, 0.75fr);
+        gap: 10px;
+        align-items: stretch;
+      }
+    }
+
+    .code-panel {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px;
+      min-width: 0;
+    }
+
+    .code-scroll {
+      overflow-x: auto;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 6px 0;
+    }
+
+    .code-lines {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      min-width: max-content;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      padding: 1px 10px 1px 6px;
+      border-left: 3px solid transparent;
+      white-space: pre;
+      color: var(--ink);
+    }
+
+    .code-line.is-comment {
+      color: var(--muted);
+    }
+
+    .code-line.is-active {
+      background: var(--tint-pivot);
+      border-left-color: var(--pivot);
+    }
+
+    .code-ln {
+      display: inline-block;
+      width: 24px;
+      color: var(--muted);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .code-line.is-active .code-ln {
+      color: var(--pivot);
+      font-weight: 800;
+    }
+
+    .vars-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .var-pill {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
+    }
+
+    /* Call Stack Column */
+    .stack-panel {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .stack-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .stack-focus-note {
+      font-size: 12px;
+      color: var(--warn);
+      background: var(--tint-warn);
+      border-left: 3px solid var(--warn);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin: 0;
+    }
+
+    .stack-list {
+      display: flex;
+      flex-direction: column-reverse;
+      justify-content: flex-start;
+      gap: 6px;
+      min-height: 76px;
+      max-height: 290px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 8px;
+    }
+
+    .stack-card {
+      border-radius: 7px;
+      border: 1.5px solid var(--border-med);
+      background: var(--panel);
+      padding: 5px 8px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stack-card.is-top {
+      border-color: var(--ink);
+      background: var(--tint-ink);
+    }
+
+    .stack-card.is-warn {
+      border-color: var(--warn);
+      background: var(--tint-warn);
+    }
+
+    .stack-card-main {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .stack-card.is-warn .stack-card-main {
+      color: var(--warn);
+    }
+
+    .stack-card-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    .stack-empty {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin: auto;
+    }
+
+    /* =========================================================================
+       STEP 3 TABLE, STEP 4 BARS & HISTORY, STEP 5 QUIZ & CARDS
+    ========================================================================= */
+    .data-table-wrap {
+      overflow-x: auto;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .data-table th,
+    .data-table td {
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+
+    .data-table th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+
+    @media (max-width: 479px) {
+      .your-runs-table th,
+      .your-runs-table td {
+        padding: 6px 4px;
+        font-size: 12px;
+      }
+    }
+
+    .th-sub {
+      display: block;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--muted);
+    }
+
+    .data-table td.mono {
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    .status-tag-good {
+      color: var(--done);
+      font-weight: 700;
+    }
+
+    .status-tag-warn {
+      color: var(--warn);
+      font-weight: 700;
+    }
+
+    .status-tag-mid {
+      color: var(--pivot);
+      font-weight: 700;
+    }
+
+    /* Step 4 Reference Bars */
+    .bars-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .bar-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .bar-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .bar-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .bar-value {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .bar-track-wrap {
+      position: relative;
+      padding-bottom: 22px;
+    }
+
+    .bar-track {
+      position: relative;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border-med);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--done);
+    }
+
+    .bar-fill.is-warn {
+      background: var(--warn);
+    }
+
+    .bar-fill.is-mid {
+      background: var(--pivot);
+    }
+
+    .bar-marker {
+      position: absolute;
+      top: 0;
+      height: 24px;
+      border-left: 2px dashed var(--ink);
+      pointer-events: none;
+    }
+
+    .bar-marker-lbl {
+      position: absolute;
+      top: 24px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+      transform: translateX(-50%);
+    }
+
+    .bar-marker-lbl.is-right {
+      transform: translateX(-100%);
+    }
+
+    .bar-marker-lbl.is-left {
+      transform: translateX(0%);
+    }
+
+    /* Step 5 Quiz & Library Cards */
+    .s5-quiz-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .s5-quiz-opts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 680px) {
+      .cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .lib-card {
+      background: var(--panel);
+      border: 1.5px solid var(--border-med);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .lib-card.is-open {
+      border-color: var(--done);
+    }
+
+    .lib-card-btn {
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 14px;
+      background: transparent;
+      border: 0;
+      color: var(--ink);
+      text-align: left;
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .lib-card-btn:hover {
+      background: var(--tint-ink);
+    }
+
+    .lib-card-badge {
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .lib-card.is-open .lib-card-badge {
+      color: var(--done);
+    }
+
+    .lib-card-body {
+      padding: 10px 14px 14px;
+      font-size: 14px;
+      color: var(--ink);
+      border-top: 1px solid var(--border-soft);
+      line-height: 1.5;
+    }
+
+    /* =========================================================================
+       PHONE LANDSCAPE COMPACT LAYOUT (e.g. 667x375, 844x390)
+       Main visual + primary button visible together without scrolling in EVERY step.
+    ========================================================================= */
+    @media (max-height: 460px) and (min-width: 480px) {
+      body {
+        padding: 4px 6px 8px;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: minmax(0, 1.22fr) minmax(276px, 1fr);
+        grid-template-rows: auto auto;
+        align-items: start;
+        gap: 6px;
+      }
+
+      .top-card {
+        grid-column: 2;
+        grid-row: 2;
+        padding: 5px 8px;
+        gap: 4px;
+      }
+
+      .step-bar {
+        grid-column: 1 / -1;
+        padding: 3px 8px;
+      }
+
+      .workspace {
+        grid-column: 1;
+        grid-row: 2;
+        gap: 6px;
+      }
+
+      .workspace.has-side {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .visual-col {
+        gap: 6px;
+      }
+
+      .step-title {
+        font-size: 13.5px;
+      }
+
+      .step-instruction {
+        font-size: 12.5px;
+      }
+
+      .control-dock {
+        gap: 8px;
+        padding-top: 6px;
+      }
+
+      .nav-group,
+      .anim-group,
+      .speed-group,
+      .chip-row,
+      .speed-seg {
+        gap: 8px;
+      }
+
+      .btn,
+      .btn-chip,
+      .toggle-btn {
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+
+      .speed-label {
+        display: none;
+      }
+
+      .panel {
+        padding: 6px 8px;
+      }
+
+      .pivot-tray {
+        min-height: 22px;
+        margin-bottom: 2px;
+      }
+
+      .array-stage {
+        padding-top: 22px;
+        padding-bottom: 14px;
+      }
+
+      .tile {
+        min-height: 36px;
+      }
+
+      .tile-val {
+        font-size: 14px;
+      }
+
+      .tree-viewport {
+        max-height: 112px;
+      }
+
+      .counters-bar {
+        padding: 4px 8px;
+        gap: 6px;
+      }
+
+      .counter-pill {
+        padding: 2px 7px;
+        font-size: 11.5px;
+      }
+
+      .counter-val {
+        font-size: 13px;
+      }
+
+      .caption-bar {
+        padding: 4px 8px;
+        font-size: 12px;
+        min-height: 28px;
+      }
+
+      .mission-prog-label,
+      .mission-card-setup {
+        display: none;
+      }
+
+      .mission-step-btn {
+        min-width: 44px;
+        padding: 4px 8px;
+      }
+
+      .mission-card {
+        padding: 5px 8px;
+        gap: 4px;
+      }
+
+      .mission-card-q {
+        font-size: 12px;
+        line-height: 1.3;
+      }
+
+      .mission-answer-box {
+        padding: 4px 7px;
+        font-size: 11.5px;
+      }
+
+      .freeplay-toggle-btn {
+        padding: 4px 10px;
+        font-size: 12px;
+      }
+
+      .freeplay-panel {
+        max-height: 120px;
+        overflow-y: auto;
+        padding: 6px 8px;
+      }
+
+      .step4-hide-land {
+        display: none;
+      }
+
+      #step4RunGroup {
+        order: -1;
+      }
+
+      .bars-panel {
+        gap: 8px;
+      }
+
+      .bar-track {
+        height: 16px;
+      }
+
+      .bar-marker {
+        height: 18px;
+      }
+
+      .bar-marker-lbl {
+        top: 18px;
+        font-size: 10px;
+      }
+
+      .bar-track-wrap {
+        padding-bottom: 18px;
+      }
+    }
+
+    /* =========================================================================
+       STEP 4 PORTRAIT FIXED BOTTOM ACTION BAR (width < 720px AND height > 460px)
+    ========================================================================= */
+    .s4-bottom-bar {
+      display: none;
+    }
+
+    .s4-bottom-status {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      min-width: 0;
+    }
+
+    .s4-bottom-bar .btn {
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 719px) and (min-height: 461px) {
+      body.is-step4 {
+        padding-bottom: calc(80px + env(safe-area-inset-bottom));
+      }
+
+      body.is-step4 #btnRunScale {
+        display: none;
+      }
+
+      body.is-step4 .s4-bottom-bar:not([hidden]) {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        min-height: 44px;
+        padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+        background: var(--panel);
+        border-top: 1px solid var(--border-med);
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+    }
+
+    /* =========================================================================
+       REDUCED MOTION
+    ========================================================================= */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Top Step Bar -->
+    <header class="step-bar" aria-label="Lesson steps">
+      <div class="step-meta">
+        <span class="step-counter" id="stepCounter">Step 1 of 5</span>
+        <span class="step-short-mobile" id="stepShortMobile">Watch quicksort</span>
+      </div>
+      <div class="step-tabs" role="tablist" aria-label="Select step">
+        <button type="button" class="step-tab" role="tab" data-step="1" aria-selected="true" tabindex="0" aria-controls="workspace">
+          <span>1</span><span class="tab-label">Watch</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="2" aria-selected="false" tabindex="-1" aria-controls="workspace">
+          <span>2</span><span class="tab-label">Predict</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="3" aria-selected="false" tabindex="-1" aria-controls="workspace">
+          <span>3</span><span class="tab-label">Pivot</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="4" aria-selected="false" tabindex="-1" aria-controls="workspace">
+          <span>4</span><span class="tab-label">Scale</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="5" aria-selected="false" tabindex="-1" aria-controls="workspace">
+          <span>5</span><span class="tab-label">Libraries</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Instruction, Step Sub-Controls & Fixed Control Dock -->
+    <section class="top-card" aria-label="Step instructions and controls">
+      <div class="prompt-header">
+        <h1 class="step-title" id="stepTitle">Watch quicksort</h1>
+        <p class="step-instruction" id="stepInstruction">Press Step. Each partition puts one pivot in its final place.</p>
+      </div>
+
+      <!-- Dynamic per-step subcontrols -->
+      <div class="step-subcontrols" id="stepSubcontrols"></div>
+
+      <!-- Consistent Control Dock -->
+      <div class="control-dock">
+        <div class="nav-group">
+          <button type="button" class="btn" id="btnBack">← Back</button>
+          <button type="button" class="btn" id="btnNext">Next →</button>
+        </div>
+
+        <div class="anim-group" id="animControls">
+          <button type="button" class="btn btn-primary" id="btnStep">Step ▸</button>
+          <button type="button" class="btn" id="btnPlay">Play ▶</button>
+          <button type="button" class="btn" id="btnReset">Reset ↺</button>
+          <div class="speed-group" role="group" aria-label="Animation speed">
+            <span class="speed-label" id="speedLbl">Speed</span>
+            <div class="speed-seg" aria-labelledby="speedLbl">
+              <button type="button" class="speed-btn" data-speed="slow" aria-pressed="false">Slow</button>
+              <button type="button" class="speed-btn" data-speed="normal" aria-pressed="true">Normal</button>
+              <button type="button" class="speed-btn" data-speed="fast" aria-pressed="false">Fast</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="anim-group" id="step4RunGroup" hidden>
+          <button type="button" class="btn btn-primary" id="btnRunScale">Run ▶</button>
+          <button type="button" class="btn" id="btnResetScale">Reset ↺</button>
+        </div>
+
+        <div class="anim-group" id="step5ResetGroup" hidden>
+          <button type="button" class="btn" id="btnResetCards">Reset ↺</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen-reader live region (updated ONLY at pauses) -->
+    <div class="sr-only" id="ariaLiveRegion" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Main Interactive Workspace -->
+    <main class="workspace" id="workspace" aria-label="Interactive quicksort workspace">
+      <!-- Left / Top Visual Column -->
+      <div class="visual-col">
+        <!-- Counters -->
+        <div class="counters-bar" id="countersBar">
+          <div class="counters-list">
+            <div class="counter-pill" id="levelsPill">
+              <span class="counter-label">rounds of splitting (levels)</span>
+              <span class="counter-val" id="valLevels">0</span>
+              <span class="counter-tier" id="valLevelsTier"></span>
+            </div>
+            <div class="counter-pill" id="compPill">
+              <span class="counter-label">comparisons</span>
+              <span class="counter-sub">(compareTo)</span>
+              <span class="counter-val" id="valComps">0</span>
+            </div>
+            <div class="counter-pill" id="stackHeightPill" hidden>
+              <span class="counter-label">calls waiting on the stack</span>
+              <span class="counter-val" id="valStackHeight">0</span>
+            </div>
+          </div>
+          <span class="seed-badge" id="ruleBadge">Rule: First</span>
+        </div>
+
+        <!-- Visible Caption Banner -->
+        <div class="caption-bar" id="captionBar">
+          <span id="captionText">Ready: press Step to start the first partition.</span>
+        </div>
+
+        <!-- Post-completion Note Card (Step 2) -->
+        <div class="feedback-note is-warn" id="step2NoteCard" hidden>
+          Real data is often already almost sorted. That is why the first element is rarely used as a pivot in real code.
+        </div>
+
+        <!-- Step 4 Scale Bars & Results Table -->
+        <section class="panel bars-panel" id="step4BarsPanel" hidden aria-label="Scaling measurements">
+          <div class="panel-head">
+            <h2 class="panel-title" id="step4BarsTitle">Size &amp; work comparison</h2>
+          </div>
+          <div class="bar-block">
+            <div class="bar-header">
+              <span class="bar-title">Rounds of splitting (levels)</span>
+              <span class="bar-value" id="barLevelsVal">—</span>
+            </div>
+            <div class="bar-track-wrap">
+              <div class="bar-track">
+                <div class="bar-fill" id="barLevelsFill"></div>
+                <div class="bar-marker" id="markLogN"></div>
+                <div class="bar-marker" id="markNMinus1"></div>
+              </div>
+              <div class="bar-marker-lbl" id="lblLogN">about log₂ n</div>
+              <div class="bar-marker-lbl is-right" id="lblNMinus1">n − 1</div>
+            </div>
+            <p class="stack-wait-note" id="step4StackWaitNote">Calls waiting on the stack = levels + 1. Very deep recursion in Java crashes with StackOverflowError.</p>
+          </div>
+
+          <div class="bar-block">
+            <div class="bar-header">
+              <span class="bar-title">Comparisons <span class="counter-sub">(compareTo)</span></span>
+              <span class="bar-value" id="barWorkVal">—</span>
+            </div>
+            <div class="bar-track-wrap">
+              <div class="bar-track">
+                <div class="bar-fill" id="barWorkFill"></div>
+                <div class="bar-marker" id="markNLogN"></div>
+                <div class="bar-marker" id="markNSq2"></div>
+              </div>
+              <div class="bar-marker-lbl" id="lblNLogN">n log₂ n</div>
+              <div class="bar-marker-lbl is-right" id="lblNSq2">n²/2</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="step4HistoryPanel" hidden aria-label="Your runs">
+          <div class="panel-head">
+            <h2 class="panel-title">Your runs</h2>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table your-runs-table">
+              <thead>
+                <tr>
+                  <th>Setup</th>
+                  <th>n</th>
+                  <th>Levels</th>
+                  <th>Comparisons <span class="th-sub">(compareTo)</span></th>
+                </tr>
+              </thead>
+              <tbody id="step4HistoryBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Array Panel (Top visual) -->
+        <section class="panel" id="arrayPanel" aria-label="Array state">
+          <div class="pivot-tray">
+            <span class="pivot-badge" id="liftedPivotBadge" hidden>
+              <span>pivot</span>
+              <span id="liftedPivotVal">6</span>
+            </span>
+            <span class="pivot-status-hint" id="pivotStatusHint">Positions 0..7 waiting</span>
+          </div>
+          <div class="array-stage" id="arrayStage">
+            <div class="bracket-layer" id="bracketLayer">
+              <div class="bracket-box" id="bracketBox"></div>
+              <div class="bracket-label" id="bracketLabel">quicksort(A, 0, 7)</div>
+            </div>
+            <div class="array-grid" id="arrayGrid"></div>
+          </div>
+        </section>
+
+        <!-- Recursion Tree Panel (Middle visual) -->
+        <section class="panel tree-panel" id="treePanel" aria-label="Recursion tree">
+          <div class="panel-head">
+            <h2 class="panel-title" id="treePanelTitle">Recursion tree</h2>
+            <div class="tree-legend">
+              <span class="legend-item"><span class="legend-dot is-piv"></span>pivot</span>
+              <span class="legend-item"><span class="legend-dot is-done"></span>done</span>
+              <span class="legend-item">L# · comparisons</span>
+              <span class="legend-item" id="legendWarn" hidden><span class="legend-dot is-warn"></span>deeper than expected</span>
+            </div>
+          </div>
+          <p class="tree-note">Each box shows the part before it is split.</p>
+          <div class="tree-viewport" id="treeViewport">
+            <svg class="tree-svg" id="treeSvg" role="img" aria-label="Quicksort recursion tree diagram"></svg>
+          </div>
+        </section>
+
+        <!-- Step 3 Comparison Table -->
+        <section class="panel" id="step3TablePanel" hidden aria-label="Pivot rule comparison table">
+          <div class="panel-head">
+            <h2 class="panel-title">Comparison on [1..8]</h2>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Pivot rule</th>
+                  <th>Rounds (levels)</th>
+                  <th>Comparisons <span class="th-sub">(compareTo)</span></th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody id="step3TableBody"></tbody>
+            </table>
+          </div>
+          <p class="table-note">Small gap at n = 8 (28 vs 16). Step 4 shows what happens at n = 64.</p>
+        </section>
+
+        <!-- Step 5 Real Libraries Quiz & Cards -->
+        <section id="step5CardsPanel" hidden aria-label="What real sorting libraries do">
+          <div class="cards-grid" id="cardsGrid"></div>
+        </section>
+      </div>
+
+      <!-- Side Column: Code Panel + Call Stack Column -->
+      <aside class="side-col" id="sideCol" aria-label="Code and call stack">
+        <button type="button" class="side-toggle-btn" id="sideToggleBtn" aria-expanded="false" aria-controls="sideDrawer">
+          <span>Code &amp; Call Stack</span>
+          <span class="seed-badge" id="sideSummaryBadge">Line 2 · 1 call on the stack</span>
+        </button>
+
+        <div class="side-drawer is-collapsed" id="sideDrawer">
+          <!-- Handout Java Code Panel -->
+          <section class="code-panel" aria-label="Java handout code">
+            <div class="panel-head">
+              <h2 class="panel-title">Handout code (Java)</h2>
+            </div>
+            <div class="code-scroll">
+              <ol class="code-lines" id="codeLines">
+                <li class="code-line" data-line="1"><span class="code-ln">1</span>public static &lt;E extends Comparable&lt;? super E&gt;&gt; void quicksort(E[] A, int i, int j) {</li>
+                <li class="code-line" data-line="2"><span class="code-ln">2</span>  if (i &lt; j) {</li>
+                <li class="code-line" data-line="3"><span class="code-ln">3</span>    int piv = partition(A, i, j);   // divide elements to smaller and larger than pivot</li>
+                <li class="code-line" data-line="4"><span class="code-ln">4</span>    quicksort(A, i, piv-1);         // sort first part of array</li>
+                <li class="code-line" data-line="5"><span class="code-ln">5</span>    quicksort(A, piv+1, j);         // sort end part of array</li>
+                <li class="code-line" data-line="6"><span class="code-ln">6</span>  }</li>
+                <li class="code-line" data-line="7"><span class="code-ln">7</span>}</li>
+                <li class="code-line is-comment" data-line="8"><span class="code-ln"> </span>// Whole array: quicksort(A, 0, A.length-1);</li>
+              </ol>
+            </div>
+            <div class="vars-strip" id="varsStrip"></div>
+            <p class="code-note">Inside partition, the scanning pointers are shown as L and R.</p>
+          </section>
+
+          <!-- Call Stack Column -->
+          <section class="stack-panel" aria-label="Call stack">
+            <div class="panel-head" style="margin-bottom:2px;">
+              <h2 class="panel-title">Call stack</h2>
+              <span class="seed-badge" id="stackDepthBadge">0 calls on the stack</span>
+            </div>
+            <p class="stack-sub">Calls waiting = extra memory</p>
+            <p class="stack-focus-note" id="step2StackFocus" hidden>Watch this stack grow tall: each split waits here while the next one runs.</p>
+            <div class="stack-list" id="stackList"></div>
+          </section>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Fixed bottom action bar for Step 4 in single-column portrait (< 720px wide, > 460px tall) -->
+  <div class="s4-bottom-bar" id="step4BottomBar" aria-label="Step 4 quick action" hidden>
+    <span class="s4-bottom-status" id="s4BottomStatus">Mission 1 · n = 8</span>
+    <button type="button" class="btn btn-primary" id="btnBottomRunScale">Run mission ▶</button>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =======================================================================
+         1. CORE QUICKSORT, EMPTY-SLOT PARTITION & MIDDLE-TRAP GENERATOR
+      ======================================================================= */
+
+      function createRng(seed) {
+        let a = (seed >>> 0) || 1;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function nextSeed(current) {
+        return (((current * 1664525 + 1013904223) >>> 0) % 9000) + 1000;
+      }
+
+      /**
+       * McIlroy-style "antiqsort" adversary for empty-slot partition with Middle pivot.
+       * Runs the partition with lazy value assignment so each middle pick becomes the
+       * smallest remaining element, forcing n - 1 rounds of splitting.
+       */
+      function generateMiddleTrap(n) {
+        const tokens = [];
+        for (let k = 0; k < n; k++) tokens.push(k);
+        const vals = new Array(n).fill(null);
+        let nextVal = 1;
+
+        function trapQs(i, j) {
+          if (i < j) {
+            const origI = i;
+            const origJ = j;
+            const pidx = (i + j) >> 1;
+            const pivTok = tokens[pidx];
+            vals[pivTok] = nextVal++;
+            if (pidx !== i) tokens[pidx] = tokens[i];
+            // Unassigned tokens are larger than pivTok, so R scans down to L
+            while (i < j) {
+              while (i < j) j--;
+              if (i < j) tokens[i] = tokens[j];
+            }
+            tokens[i] = pivTok;
+            trapQs(origI, i - 1);
+            trapQs(i + 1, origJ);
+          } else if (i === j) {
+            if (vals[tokens[i]] === null) {
+              vals[tokens[i]] = nextVal++;
+            }
+          }
+        }
+
+        trapQs(0, n - 1);
+        return vals;
+      }
+
+      function generateInputArray(n, kind, inputSeed) {
+        if (kind === "trap") return generateMiddleTrap(n);
+        if (kind === "equal") return new Array(n).fill(5);
+        const arr = [];
+        for (let k = 1; k <= n; k++) arr.push(k);
+        if (kind === "sorted") return arr;
+        if (kind === "reversed") return arr.reverse();
+        const rng = createRng(inputSeed || 2025);
+        if (kind === "random") {
+          for (let k = n - 1; k > 0; k--) {
+            const r = Math.floor(rng() * (k + 1));
+            const tmp = arr[k];
+            arr[k] = arr[r];
+            arr[r] = tmp;
+          }
+          return arr;
+        }
+        // "almost": sorted with 2 random swaps
+        for (let s = 0; s < 2; s++) {
+          const a = Math.floor(rng() * n);
+          let b = Math.floor(rng() * (n - 1));
+          if (b >= a) b++;
+          const tmp = arr[a];
+          arr[a] = arr[b];
+          arr[b] = tmp;
+        }
+        return arr;
+      }
+
+      function pickPivotIndex(A, i, j, rule, rng) {
+        if (rule === "first") return i;
+        if (rule === "middle") return (i + j) >> 1;
+        if (rule === "med3") {
+          const m = (i + j) >> 1;
+          const a = A[i], b = A[m], c = A[j];
+          if ((a <= b && b <= c) || (c <= b && b <= a)) return m;
+          if ((b <= a && a <= c) || (c <= a && a <= b)) return i;
+          return j;
+        }
+        return i + Math.floor(rng() * (j - i + 1));
+      }
+
+      function ruleLabel(rule) {
+        if (rule === "first") return "First";
+        if (rule === "middle") return "Middle";
+        if (rule === "med3") return "Median of three";
+        return "Random";
+      }
+
+      function deepThreshold(n) {
+        return Math.ceil(1.6 * Math.log2(Math.max(2, n)));
+      }
+
+      function classifyRun(n, levels) {
+        const nearWorstThreshold = Math.ceil(0.75 * (n - 1));
+        const nearBestThreshold = deepThreshold(n);
+        if (levels >= nearWorstThreshold) {
+          return {
+            tier: "worst",
+            shortLabel: "▲ Close to worst",
+            caption: "Close to the worst case: about n²/2 comparisons, and the stack grows with n"
+          };
+        }
+        if (levels <= nearBestThreshold) {
+          return {
+            tier: "best",
+            shortLabel: "✓ Close to best",
+            caption: "Close to the best case: about n log₂ n comparisons"
+          };
+        }
+        return {
+          tier: "mid",
+          shortLabel: "● In between",
+          caption: "In between: deeper than log₂ n, much less work than n²/2"
+        };
+      }
+
+      /**
+       * Runs real quicksort synchronously.
+       * Tracks real maximum call-stack depth (including base-case calls) and
+       * comparisons per level (compsByDepth).
+       */
+      function executeQuicksort(inputArray, rule, seed, options) {
+        const opts = options || {};
+        const recordTrace = Boolean(opts.recordTrace);
+        const buildTree = recordTrace || Boolean(opts.buildTree);
+        const A = inputArray.slice();
+        const n = A.length;
+        const rng = createRng(seed || 1337);
+
+        let compareToCalls = 0;
+        const compsByDepth = [];
+        let maxLevels = 0;
+        let maxStackDepth = 0;
+        const partitionCalls = [];
+        const treeNodes = [];
+        const nodeMap = {};
+        let nextNodeId = 0;
+
+        const frames = [];
+        const locked = new Array(n).fill(false);
+        const callStack = [];
+        let firstPivotLanded = false;
+
+        function cloneStack() {
+          return callStack.map(function (c) {
+            return { id: c.id, i: c.i, j: c.j, status: c.status, line: c.line };
+          });
+        }
+
+        function pushStack(entry) {
+          callStack.push(entry);
+          if (callStack.length > maxStackDepth) {
+            maxStackDepth = callStack.length;
+          }
+        }
+
+        function snapshotTreeRevealed(revealedSet, activeId, finishedSet) {
+          return {
+            revealedIds: Array.from(revealedSet),
+            activeId: activeId,
+            finishedIds: Array.from(finishedSet)
+          };
+        }
+
+        const revealedSet = new Set();
+        const finishedSet = new Set();
+
+        function pushFrame(info) {
+          if (!recordTrace) return;
+          frames.push({
+            array: A.slice(),
+            locked: locked.slice(),
+            activeRange: info.activeRange ? info.activeRange.slice() : null,
+            liftedPivot: info.liftedPivot !== undefined ? info.liftedPivot : null,
+            gapIdx: info.gapIdx !== undefined ? info.gapIdx : null,
+            pointers: info.pointers ? Object.assign({}, info.pointers) : null,
+            comparingIdx: info.comparingIdx !== undefined ? info.comparingIdx : null,
+            med3: info.med3 ? Object.assign({}, info.med3) : null,
+            callStack: cloneStack(),
+            codeLine: info.codeLine || 2,
+            vars: info.vars ? Object.assign({}, info.vars) : {},
+            levels: maxLevels,
+            compareToCalls: compareToCalls,
+            compsByDepth: compsByDepth.slice(),
+            treeState: snapshotTreeRevealed(revealedSet, info.activeNodeId, finishedSet),
+            caption: info.caption || "",
+            isCoarseBoundary: Boolean(info.isCoarseBoundary),
+            isPauseAnnouncement: Boolean(info.isPauseAnnouncement),
+            firstPivotLanded: firstPivotLanded,
+            isComplete: Boolean(info.isComplete)
+          });
+        }
+
+        function cmp(a, b, depth) {
+          compareToCalls++;
+          compsByDepth[depth] = (compsByDepth[depth] || 0) + 1;
+          return a < b ? -1 : (a > b ? 1 : 0);
+        }
+
+        function qs(i, j, depth, parentId, side) {
+          let myNodeId = null;
+          if (buildTree) {
+            myNodeId = nextNodeId++;
+            const node = {
+              id: myNodeId,
+              parentId: parentId,
+              side: side,
+              depth: depth,
+              i: i,
+              j: j,
+              values: i <= j ? A.slice(i, j + 1) : [],
+              pivotValue: null,
+              pivotRelIdx: -1,
+              isDone: !(i < j),
+              isEmpty: i > j,
+              leftId: null,
+              rightId: null
+            };
+            treeNodes.push(node);
+            nodeMap[myNodeId] = node;
+            if (parentId !== null) {
+              if (side === "L") nodeMap[parentId].leftId = myNodeId;
+              else nodeMap[parentId].rightId = myNodeId;
+            }
+          }
+
+          if (i < j) {
+            if (depth + 1 > maxLevels) maxLevels = depth + 1;
+            if (compsByDepth[depth] === undefined) compsByDepth[depth] = 0;
+            const frameObj = { id: myNodeId, i: i, j: j, status: "running", line: 2 };
+            pushStack(frameObj);
+            if (buildTree) revealedSet.add(myNodeId);
+
+            if (depth > 0) {
+              pushFrame({
+                activeRange: [i, j],
+                codeLine: 2,
+                vars: { i: i, j: j },
+                activeNodeId: myNodeId,
+                caption: "Split part from position " + i + " to " + j + " (" + (j - i + 1) + " elements)."
+              });
+            }
+
+            frameObj.line = 3;
+            const origI = i;
+            const origJ = j;
+            const pidx = pickPivotIndex(A, i, j, rule, rng);
+
+            if (recordTrace && rule === "med3") {
+              const mid = (i + j) >> 1;
+              pushFrame({
+                activeRange: [origI, origJ],
+                codeLine: 3,
+                vars: { L: origI, R: origJ },
+                med3: { indices: [origI, mid, origJ], chosen: pidx },
+                activeNodeId: myNodeId,
+                isPauseAnnouncement: true,
+                caption: "Median of three: check " + A[origI] + " (position " + origI + "), " + A[mid] + " (position " + mid + "), " + A[origJ] + " (position " + origJ + ") → pivot " + A[pidx] + "."
+              });
+            }
+
+            const pivot = A[pidx];
+            const origLeftVal = A[origI];
+            if (buildTree) {
+              nodeMap[myNodeId].pivotValue = pivot;
+              nodeMap[myNodeId].pivotRelIdx = pidx - origI;
+            }
+
+            if (pidx !== origI) {
+              A[pidx] = origLeftVal;
+            }
+            A[origI] = null;
+
+            pushFrame({
+              activeRange: [origI, origJ],
+              liftedPivot: pivot,
+              gapIdx: origI,
+              pointers: { L: origI, R: origJ },
+              codeLine: 3,
+              vars: { L: origI, R: origJ, pivot: pivot },
+              activeNodeId: myNodeId,
+              caption: pidx !== origI
+                ? "Lift pivot " + pivot + " from position " + pidx + "; move " + origLeftVal + " there, leaving an empty slot at position " + origI + "."
+                : "Lift pivot " + pivot + " from position " + origI + ", leaving an empty slot."
+            });
+
+            let ptrL = origI;
+            let ptrR = origJ;
+            while (ptrL < ptrR) {
+              while (ptrL < ptrR) {
+                const c = cmp(A[ptrR], pivot, depth);
+                const valR = A[ptrR];
+                if (c > 0) {
+                  pushFrame({
+                    activeRange: [origI, origJ],
+                    liftedPivot: pivot,
+                    gapIdx: ptrL,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrR,
+                    codeLine: 3,
+                    vars: { L: ptrL, R: ptrR, pivot: pivot },
+                    activeNodeId: myNodeId,
+                    caption: "Compare " + valR + " (position " + ptrR + ") with pivot " + pivot + ": larger, stays right."
+                  });
+                  ptrR--;
+                } else {
+                  pushFrame({
+                    activeRange: [origI, origJ],
+                    liftedPivot: pivot,
+                    gapIdx: ptrL,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrR,
+                    codeLine: 3,
+                    vars: { L: ptrL, R: ptrR, pivot: pivot },
+                    activeNodeId: myNodeId,
+                    caption: "Compare " + valR + " (position " + ptrR + ") with pivot " + pivot + ": smaller or equal, R stops."
+                  });
+                  break;
+                }
+              }
+
+              if (ptrL < ptrR) {
+                const movedVal = A[ptrR];
+                A[ptrL] = movedVal;
+                A[ptrR] = null;
+                pushFrame({
+                  activeRange: [origI, origJ],
+                  liftedPivot: pivot,
+                  gapIdx: ptrR,
+                  pointers: { L: ptrL, R: ptrR },
+                  codeLine: 3,
+                  vars: { L: ptrL, R: ptrR, pivot: pivot },
+                  activeNodeId: myNodeId,
+                  caption: "Move " + movedVal + " into the empty slot at position " + ptrL + "."
+                });
+              }
+
+              while (ptrL < ptrR) {
+                const c = cmp(A[ptrL], pivot, depth);
+                const valL = A[ptrL];
+                if (c <= 0) {
+                  pushFrame({
+                    activeRange: [origI, origJ],
+                    liftedPivot: pivot,
+                    gapIdx: ptrR,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrL,
+                    codeLine: 3,
+                    vars: { L: ptrL, R: ptrR, pivot: pivot },
+                    activeNodeId: myNodeId,
+                    caption: "Compare " + valL + " (position " + ptrL + ") with pivot " + pivot + ": smaller or equal, stays left."
+                  });
+                  ptrL++;
+                } else {
+                  pushFrame({
+                    activeRange: [origI, origJ],
+                    liftedPivot: pivot,
+                    gapIdx: ptrR,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrL,
+                    codeLine: 3,
+                    vars: { L: ptrL, R: ptrR, pivot: pivot },
+                    activeNodeId: myNodeId,
+                    caption: "Compare " + valL + " (position " + ptrL + ") with pivot " + pivot + ": larger, L stops."
+                  });
+                  break;
+                }
+              }
+
+              if (ptrL < ptrR) {
+                const movedVal = A[ptrL];
+                A[ptrR] = movedVal;
+                A[ptrL] = null;
+                pushFrame({
+                  activeRange: [origI, origJ],
+                  liftedPivot: pivot,
+                  gapIdx: ptrL,
+                  pointers: { L: ptrL, R: ptrR },
+                  codeLine: 3,
+                  vars: { L: ptrL, R: ptrR, pivot: pivot },
+                  activeNodeId: myNodeId,
+                  caption: "Move " + movedVal + " into the empty slot at position " + ptrR + "."
+                });
+              }
+            }
+
+            const piv = ptrL;
+            A[piv] = pivot;
+            locked[piv] = true;
+            firstPivotLanded = true;
+            partitionCalls.push({
+              depth: depth,
+              i: origI,
+              j: origJ,
+              pivotValue: pivot,
+              pivIndex: piv
+            });
+
+            pushFrame({
+              activeRange: [origI, origJ],
+              liftedPivot: null,
+              gapIdx: null,
+              pointers: null,
+              codeLine: 3,
+              vars: { L: piv, R: piv, pivot: pivot, piv: piv },
+              activeNodeId: myNodeId,
+              isCoarseBoundary: true,
+              isPauseAnnouncement: true,
+              caption: "L and R meet at position " + piv + ". Pivot " + pivot + " lands in its final place."
+            });
+
+            frameObj.status = "waiting-left";
+            frameObj.line = 4;
+            qs(origI, piv - 1, depth + 1, myNodeId, "L");
+
+            frameObj.status = "waiting-right";
+            frameObj.line = 5;
+            qs(piv + 1, origJ, depth + 1, myNodeId, "R");
+
+            if (buildTree) finishedSet.add(myNodeId);
+            callStack.pop();
+          } else {
+            if (buildTree) {
+              revealedSet.add(myNodeId);
+              finishedSet.add(myNodeId);
+            }
+            const baseObj = { id: myNodeId, i: i, j: j, status: "base", line: 2 };
+            pushStack(baseObj);
+
+            let leafMsg = "";
+            if (i === j) {
+              locked[i] = true;
+              leafMsg = "Only 1 element (" + A[i] + " at position " + i + "): already in its final place — done.";
+            } else {
+              leafMsg = "Empty part (positions " + i + ".." + j + "): nothing to split — done.";
+            }
+
+            pushFrame({
+              activeRange: [i, j],
+              codeLine: 2,
+              vars: { i: i, j: j },
+              activeNodeId: myNodeId,
+              isCoarseBoundary: true,
+              isPauseAnnouncement: true,
+              caption: leafMsg
+            });
+            callStack.pop();
+          }
+        }
+
+        if (recordTrace && n > 0) {
+          const rootPreviewId = 0;
+          revealedSet.add(rootPreviewId);
+          callStack.push({ id: rootPreviewId, i: 0, j: n - 1, status: "running", line: 2 });
+          frames.push({
+            array: inputArray.slice(),
+            locked: new Array(n).fill(false),
+            activeRange: [0, n - 1],
+            liftedPivot: null,
+            gapIdx: null,
+            pointers: null,
+            comparingIdx: null,
+            med3: null,
+            callStack: cloneStack(),
+            codeLine: 2,
+            vars: { i: 0, j: n - 1 },
+            levels: 0,
+            compareToCalls: 0,
+            compsByDepth: [],
+            treeState: { revealedIds: [0], activeId: 0, finishedIds: [] },
+            caption: "Ready: press Step to run the first split on positions 0.." + (n - 1) + ".",
+            isCoarseBoundary: true,
+            isPauseAnnouncement: true,
+            firstPivotLanded: false,
+            isComplete: false
+          });
+          callStack.pop();
+          revealedSet.clear();
+        }
+
+        qs(0, n - 1, 0, null, "root");
+
+        if (recordTrace) {
+          for (let k = 0; k < n; k++) locked[k] = true;
+          pushFrame({
+            activeRange: null,
+            liftedPivot: null,
+            gapIdx: null,
+            pointers: null,
+            codeLine: 7,
+            vars: {},
+            activeNodeId: null,
+            isCoarseBoundary: true,
+            isPauseAnnouncement: true,
+            isComplete: true,
+            caption: "Sorted! All " + n + " elements are in their final place."
+          });
+        }
+
+        return {
+          n: n,
+          sortedArray: A,
+          levels: maxLevels,
+          compareToCalls: compareToCalls,
+          compsByDepth: compsByDepth,
+          maxStackDepth: maxStackDepth,
+          partitionCalls: partitionCalls,
+          treeNodes: treeNodes,
+          nodeMap: nodeMap,
+          frames: frames
+        };
+      }
+
+      /* =======================================================================
+         2. COMPACT TIDY RECURSION TREE LAYOUT (SVG coordinates + L1, L2... rows)
+      ======================================================================= */
+      function computeTreeLayout(treeNodes, nodeMap) {
+        if (!treeNodes || treeNodes.length === 0) {
+          return { width: 240, height: 100, positions: {}, depthY: {}, maxPartDepth: -1 };
+        }
+        const root = treeNodes[0];
+
+        function nodeWidth(node) {
+          if (node.isDone) return 34;
+          const k = node.values.length;
+          const perRow = Math.min(k, 8);
+          const hasTwoDigit = node.values.some(function (v) { return v >= 10; });
+          const step = hasTwoDigit ? 19 : 16;
+          return Math.max(50, perRow * step + 16);
+        }
+
+        function nodeHeight(node) {
+          if (node.isDone) return 24;
+          return node.values.length > 8 ? 46 : 32;
+        }
+
+        const depthMaxH = {};
+        let maxPartDepth = -1;
+        for (let idx = 0; idx < treeNodes.length; idx++) {
+          const nd = treeNodes[idx];
+          const h = nodeHeight(nd);
+          if (!depthMaxH[nd.depth] || h > depthMaxH[nd.depth]) {
+            depthMaxH[nd.depth] = h;
+          }
+          if (!nd.isDone && nd.depth > maxPartDepth) {
+            maxPartDepth = nd.depth;
+          }
+        }
+
+        const depthY = {};
+        let curY = 16;
+        const maxDepth = Object.keys(depthMaxH).reduce(function (m, d) { return Math.max(m, Number(d)); }, 0);
+        for (let d = 0; d <= maxDepth; d++) {
+          depthY[d] = curY;
+          curY += (depthMaxH[d] || 24) + 20;
+        }
+
+        function place(uid) {
+          const node = nodeMap[uid];
+          const w = nodeWidth(node);
+          if (node.isDone) {
+            return { spans: [{ lo: 0, hi: w }], cx: w / 2 };
+          }
+          const L = place(node.leftId);
+          const R = place(node.rightId);
+          const gap = 8;
+          let shift = -1e9;
+          const shared = Math.min(L.spans.length, R.spans.length);
+          for (let d = 0; d < shared; d++) {
+            const need = L.spans[d].hi + gap - R.spans[d].lo;
+            if (need > shift) shift = need;
+          }
+          if ((R.cx + shift) - L.cx < 38) {
+            shift = L.cx + 38 - R.cx;
+          }
+
+          const Lnode = nodeMap[node.leftId];
+          const Rnode = nodeMap[node.rightId];
+          let cx;
+          if (Lnode.isDone && !Rnode.isDone) {
+            cx = Math.max(L.cx + 22, (R.cx + shift) - 18);
+          } else if (Rnode.isDone && !Lnode.isDone) {
+            cx = Math.min((R.cx + shift) - 22, L.cx + 18);
+          } else {
+            cx = (L.cx + (R.cx + shift)) / 2;
+          }
+
+          const spans = [{ lo: cx - w / 2, hi: cx + w / 2 }];
+          const childDepths = Math.max(L.spans.length, R.spans.length);
+          for (let d = 0; d < childDepths; d++) {
+            const lo = d < L.spans.length ? L.spans[d].lo : (R.spans[d].lo + shift);
+            const hi = d < R.spans.length ? (R.spans[d].hi + shift) : L.spans[d].hi;
+            spans.push({ lo: lo, hi: hi });
+          }
+
+          let minX = spans[0].lo;
+          for (let s = 1; s < spans.length; s++) {
+            if (spans[s].lo < minX) minX = spans[s].lo;
+          }
+          for (let s = 0; s < spans.length; s++) {
+            spans[s].lo -= minX;
+            spans[s].hi -= minX;
+          }
+
+          return {
+            spans: spans,
+            cx: cx - minX,
+            lOffset: -minX,
+            rOffset: shift - minX,
+            L: L,
+            R: R
+          };
+        }
+
+        const packed = place(root.id);
+        let maxW = 0;
+        for (let s = 0; s < packed.spans.length; s++) {
+          if (packed.spans[s].hi > maxW) maxW = packed.spans[s].hi;
+        }
+
+        const padLeft = 52; // space for "L1 · 10" markers
+        const padRight = 12;
+        const positions = {};
+        function assign(uid, box, originX) {
+          const node = nodeMap[uid];
+          const cx = originX + box.cx + padLeft;
+          const w = nodeWidth(node);
+          const h = nodeHeight(node);
+          positions[uid] = {
+            cx: cx,
+            y: depthY[node.depth],
+            w: w,
+            h: h
+          };
+          if (!node.isDone) {
+            assign(node.leftId, box.L, originX + box.lOffset);
+            assign(node.rightId, box.R, originX + box.rOffset);
+          }
+        }
+        assign(root.id, packed, 0);
+
+        return {
+          width: Math.max(240, Math.ceil(maxW + padLeft + padRight)),
+          height: Math.ceil(curY + 8),
+          positions: positions,
+          depthY: depthY,
+          depthMaxH: depthMaxH,
+          maxPartDepth: maxPartDepth
+        };
+      }
+
+      /* =======================================================================
+         3. SELF-TEST SUITE (Runs automatically on page load)
+      ======================================================================= */
+      function arraysEqual(a, b) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+          if (a[i] !== b[i]) return false;
+        }
+        return true;
+      }
+
+      function isSortedAsc(arr) {
+        for (let i = 1; i < arr.length; i++) {
+          if (arr[i] < arr[i - 1]) return false;
+        }
+        return true;
+      }
+
+      function sumArr(arr) {
+        let total = 0;
+        for (let k = 0; k < arr.length; k++) total += arr[k] || 0;
+        return total;
+      }
+
+      function selfTest() {
+        // 1. Step 1: [6,2,9,4,1,7,3,8], rule First
+        const s1 = executeQuicksort([6, 2, 9, 4, 1, 7, 3, 8], "first", 1, { recordTrace: true });
+        console.assert(arraysEqual(s1.sortedArray, [1, 2, 3, 4, 6, 7, 8, 9]), "Step 1 result must be sorted");
+        console.assert(s1.levels === 3, "Step 1 levels expected 3, got " + s1.levels);
+        console.assert(s1.compareToCalls === 19, "Step 1 compareTo calls expected 19, got " + s1.compareToCalls);
+        console.assert(sumArr(s1.compsByDepth) === s1.compareToCalls, "Step 1 per-level counts must sum to compareToCalls");
+
+        const expectedS1Calls = [
+          [0, 0, 7, 6, 4],
+          [1, 0, 3, 3, 2],
+          [2, 0, 1, 1, 0],
+          [1, 5, 7, 7, 5],
+          [2, 6, 7, 9, 7]
+        ];
+        console.assert(s1.partitionCalls.length === expectedS1Calls.length, "Step 1 partition count mismatch");
+        for (let k = 0; k < expectedS1Calls.length; k++) {
+          const got = s1.partitionCalls[k];
+          const exp = expectedS1Calls[k];
+          console.assert(
+            got.depth === exp[0] && got.i === exp[1] && got.j === exp[2] && got.pivotValue === exp[3] && got.pivIndex === exp[4],
+            "Step 1 call #" + k + " mismatch"
+          );
+        }
+
+        // 2. Step 2 & 3: [1..8]
+        const arr8 = [1, 2, 3, 4, 5, 6, 7, 8];
+        const s8First = executeQuicksort(arr8, "first", 1, { recordTrace: true });
+        console.assert(arraysEqual(s8First.sortedArray, arr8), "n=8 sorted First must stay sorted");
+        console.assert(s8First.levels === 7 && s8First.compareToCalls === 28, "n=8 sorted First expected 7/28");
+        // C.3 self-test: sorted n=8 First per-level counts must be [7,6,5,4,3,2,1]
+        console.assert(arraysEqual(s8First.compsByDepth, [7, 6, 5, 4, 3, 2, 1]), "n=8 sorted First per-level counts expected [7,6,5,4,3,2,1], got " + JSON.stringify(s8First.compsByDepth));
+        console.assert(sumArr(s8First.compsByDepth) === s8First.compareToCalls, "s8First per-level sum mismatch");
+
+        // E.4 self-test: max stack cards shown during Step 2 trace equals maxStackDepth
+        const maxShownCards = s8First.frames.reduce(function (m, f) {
+          return Math.max(m, f.callStack.length);
+        }, 0);
+        console.assert(maxShownCards === s8First.maxStackDepth, "Step 2 max stack cards (" + maxShownCards + ") must equal maxStackDepth (" + s8First.maxStackDepth + ")");
+
+        const s8Mid = executeQuicksort(arr8, "middle", 1, { recordTrace: true });
+        console.assert(arraysEqual(s8Mid.sortedArray, arr8), "n=8 sorted Middle must stay sorted");
+        console.assert(s8Mid.levels === 3 && s8Mid.compareToCalls === 16, "n=8 sorted Middle expected 3/16");
+        console.assert(sumArr(s8Mid.compsByDepth) === s8Mid.compareToCalls, "s8Mid per-level sum mismatch");
+
+        const s8Med3 = executeQuicksort(arr8, "med3", 1, { recordTrace: true });
+        console.assert(arraysEqual(s8Med3.sortedArray, arr8), "n=8 sorted Med3 must stay sorted");
+        console.assert(s8Med3.levels === 3 && s8Med3.compareToCalls === 16, "n=8 sorted Med3 expected 3/16");
+        console.assert(sumArr(s8Med3.compsByDepth) === s8Med3.compareToCalls, "s8Med3 per-level sum mismatch");
+
+        // 3. Step 4: n = 32 Sorted and Reversed
+        const arr32Sorted = generateInputArray(32, "sorted", 1);
+        const s32First = executeQuicksort(arr32Sorted, "first", 1);
+        console.assert(arraysEqual(s32First.sortedArray, arr32Sorted), "n=32 sorted First must be sorted");
+        console.assert(s32First.levels === 31 && s32First.compareToCalls === 496, "n=32 sorted First expected 31/496");
+        console.assert(sumArr(s32First.compsByDepth) === s32First.compareToCalls, "s32First per-level sum mismatch");
+
+        const s32Mid = executeQuicksort(arr32Sorted, "middle", 1);
+        console.assert(arraysEqual(s32Mid.sortedArray, arr32Sorted), "n=32 sorted Middle must be sorted");
+        console.assert(s32Mid.levels === 5 && s32Mid.compareToCalls === 118, "n=32 sorted Middle expected 5/118");
+        console.assert(sumArr(s32Mid.compsByDepth) === s32Mid.compareToCalls, "s32Mid per-level sum mismatch");
+
+        const s32Med3 = executeQuicksort(arr32Sorted, "med3", 1);
+        console.assert(arraysEqual(s32Med3.sortedArray, arr32Sorted), "n=32 sorted Med3 must be sorted");
+        console.assert(s32Med3.levels === 5 && s32Med3.compareToCalls === 118, "n=32 sorted Med3 expected 5/118");
+        console.assert(sumArr(s32Med3.compsByDepth) === s32Med3.compareToCalls, "s32Med3 per-level sum mismatch");
+
+        const arr32Rev = generateInputArray(32, "reversed", 1);
+        const r32First = executeQuicksort(arr32Rev, "first", 1);
+        console.assert(arraysEqual(r32First.sortedArray, arr32Sorted), "n=32 reversed First must be sorted");
+        console.assert(r32First.levels === 31 && r32First.compareToCalls === 512, "n=32 reversed First expected 31/512");
+        console.assert(sumArr(r32First.compsByDepth) === r32First.compareToCalls, "r32First per-level sum mismatch");
+
+        const r32Mid = executeQuicksort(arr32Rev, "middle", 1);
+        console.assert(arraysEqual(r32Mid.sortedArray, arr32Sorted), "n=32 reversed Middle must be sorted");
+        console.assert(r32Mid.levels === 6 && r32Mid.compareToCalls === 154, "n=32 reversed Middle expected 6/154");
+        console.assert(sumArr(r32Mid.compsByDepth) === r32Mid.compareToCalls, "r32Mid per-level sum mismatch");
+
+        const r32Med3 = executeQuicksort(arr32Rev, "med3", 1);
+        console.assert(arraysEqual(r32Med3.sortedArray, arr32Sorted), "n=32 reversed Med3 must be sorted");
+        console.assert(r32Med3.levels === 8 && r32Med3.compareToCalls === 170, "n=32 reversed Med3 expected 8/170");
+        console.assert(sumArr(r32Med3.compsByDepth) === r32Med3.compareToCalls, "r32Med3 per-level sum mismatch");
+
+        // 4. Middle trap hits levels >= n - 3 for n in {8, 16, 32, 64}
+        const sizes = [8, 16, 32, 64];
+        for (let si = 0; si < sizes.length; si++) {
+          const n = sizes[si];
+          const trap = generateInputArray(n, "trap", 1);
+          const trapRes = executeQuicksort(trap, "middle", 1);
+          console.assert(isSortedAsc(trapRes.sortedArray) && trapRes.sortedArray.length === n, "Middle trap must sort n=" + n);
+          console.assert(trapRes.levels >= n - 3, "Middle trap expected levels >= " + (n - 3) + " for n=" + n + ", got " + trapRes.levels);
+          console.assert(sumArr(trapRes.compsByDepth) === trapRes.compareToCalls, "trap per-level sum mismatch");
+        }
+
+        // 5. F.5 self-test: all-equal n = 16 with Middle gives levels >= n - 3
+        const eq16 = generateInputArray(16, "equal", 1);
+        const eq16Mid = executeQuicksort(eq16, "middle", 1);
+        console.assert(isSortedAsc(eq16Mid.sortedArray) && eq16Mid.sortedArray.length === 16, "All equal must stay sorted");
+        console.assert(eq16Mid.levels >= 16 - 3, "All equal n=16 Middle expected levels >= 13, got " + eq16Mid.levels);
+        console.assert(sumArr(eq16Mid.compsByDepth) === eq16Mid.compareToCalls, "eq16Mid per-level sum mismatch");
+
+        // 6. < 5% of random-pivot runs on random n=8 input are labelled near worst
+        let nearWorstCount = 0;
+        const trials = 2000;
+        for (let t = 0; t < trials; t++) {
+          const randArr = generateInputArray(8, "random", 10000 + t);
+          const randRes = executeQuicksort(randArr, "random", 50000 + t);
+          console.assert(sumArr(randRes.compsByDepth) === randRes.compareToCalls, "rand trial per-level sum mismatch");
+          if (classifyRun(8, randRes.levels).tier === "worst") {
+            nearWorstCount++;
+          }
+        }
+        console.assert(nearWorstCount / trials < 0.05, "Expected < 5% near-worst at n=8 random, got " + nearWorstCount + "/" + trials);
+
+        // 7. Exhaustive sort check across sizes, inputs, rules, and duplicates
+        const kinds = ["random", "sorted", "reversed", "almost", "trap", "equal"];
+        const rules = ["first", "middle", "med3", "random"];
+        for (let si = 0; si < sizes.length; si++) {
+          for (let ki = 0; ki < kinds.length; ki++) {
+            const inp = generateInputArray(sizes[si], kinds[ki], 777 + si);
+            for (let ri = 0; ri < rules.length; ri++) {
+              const res = executeQuicksort(inp, rules[ri], 999 + ri);
+              console.assert(isSortedAsc(res.sortedArray) && res.sortedArray.length === sizes[si], "Failed sort check");
+              console.assert(sumArr(res.compsByDepth) === res.compareToCalls, "Exhaustive per-level sum mismatch");
+              // C.5 self-test: maxStackDepth === levels + 1 for every run
+              console.assert(res.maxStackDepth === res.levels + 1, "Expected maxStackDepth === levels + 1, got " + res.maxStackDepth + " vs " + (res.levels + 1));
+            }
+          }
+        }
+        const dupsRes = executeQuicksort([5, 2, 5, 8, 5, 1, 5], "first", 1);
+        console.assert(arraysEqual(dupsRes.sortedArray, [1, 2, 5, 5, 5, 5, 8]), "Duplicates must sort correctly");
+        console.assert(sumArr(dupsRes.compsByDepth) === dupsRes.compareToCalls, "dupsRes per-level sum mismatch");
+      }
+
+      /* =======================================================================
+         4. APPLICATION STATE & STEP CONFIGURATION
+      ======================================================================= */
+      const STEP_META = {
+        1: {
+          short: "Watch quicksort",
+          title: "Watch quicksort",
+          instruction: "Press Step to run one split. Each split puts one pivot in its final place. Turn on 'Show partition details' to see every compare."
+        },
+        2: {
+          short: "Predict: sorted input",
+          title: "Predict: sorted input",
+          instruction: "The input is already sorted. How many rounds of splitting (levels) will there be?"
+        },
+        3: {
+          short: "Choose a better pivot",
+          title: "Choose a better pivot",
+          instruction: "Pick a pivot rule and run again."
+        },
+        4: {
+          short: "Scale it up",
+          title: "Scale it up",
+          instruction: "Do the missions one at a time. Each one sets itself up — just press Run."
+        },
+        5: {
+          short: "What real libraries do",
+          title: "What real libraries do",
+          instruction: "Answer the quick question, then tap each card."
+        }
+      };
+
+      const LIB_CARDS = [
+        {
+          id: "small",
+          title: "1. Small parts",
+          body: "Switch to insertion sort for small parts, a few dozen elements (Java uses about 44–47). Less recursion overhead."
+        },
+        {
+          id: "dual",
+          title: "2. Two pivots",
+          body: "Two pivots: a little less recursion and fewer moves. Java's Arrays.sort(int[]) uses dual-pivot quicksort."
+        },
+        {
+          id: "timsort",
+          title: "3. Objects in Java",
+          body: "Sorting objects in Java uses a tuned merge sort (Timsort) because it is stable: equal keys keep their original order (see 'What does sorted mean?'). Quicksort is not stable. More on merge sort on page 6."
+        },
+        {
+          id: "introsort",
+          title: "4. Depth guard (introsort)",
+          body: "C++ std::sort watches the recursion depth (the stack height from Step 4) and switches to heapsort if it gets too deep, so the O(n²) worst case can never happen."
+        }
+      ];
+
+      const SPEED_MS = {
+        slow: { move: 700, pause: 1800, med3Pause: 2000 },
+        normal: { move: 350, pause: 1000, med3Pause: 1200 },
+        fast: { move: 120, pause: 450, med3Pause: 500 }
+      };
+
+      const state = {
+        step: 1,
+        speed: "normal",
+        showDetails: false,
+        playing: false,
+        coarsePlaying: false,
+        timerId: null,
+        sideOpenMobile: false,
+
+        trace: null,
+        layout: null,
+        cursor: 0,
+        lastRenderedFrame: null,
+        lastLiveCaption: "",
+
+        // Step 2
+        s2Prediction: null,
+        s2Revealed: false,
+
+        // Step 3
+        s3Rule: "middle",
+        s3Seed: 4271,
+        s3Table: [],
+        s3RandomCount: 0,
+        s3RanNonFirst: false,
+
+        // Step 4
+        s4Mode: "mission", // "mission" | "free"
+        s4ActiveMission: 1, // 1..4
+        s4M1N: 8,
+        s4FreeOpen: false,
+        s4N: 32,
+        s4InputKind: "sorted",
+        s4Rule: "first",
+        s4PivotSeed: 4271,
+        s4InputSeed: 2026,
+        s4LastResult: null,
+        s4History: [],
+        s4Missions: {
+          m1Sizes: new Set(),
+          m2Done: false,
+          m2LastLevels: null,
+          m3Done: false,
+          m3LastLevels: null,
+          m4Med3Run: null,
+          m4RandRun: null,
+          extraEqualDone: false
+        },
+
+        // Step 5
+        s5QuizChoice: null,
+        s5QuizSolved: false,
+        s5Opened: { small: false, dual: false, timsort: false, introsort: false }
+      };
+
+      const reducedMotionQuery = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+      function prefersReducedMotion() {
+        return Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+      }
+
+      /* =======================================================================
+         5. DOM REFERENCES
+      ======================================================================= */
+      const el = {
+        stepCounter: document.getElementById("stepCounter"),
+        stepShortMobile: document.getElementById("stepShortMobile"),
+        stepTabs: Array.from(document.querySelectorAll(".step-tab")),
+        stepTitle: document.getElementById("stepTitle"),
+        stepInstruction: document.getElementById("stepInstruction"),
+        stepSubcontrols: document.getElementById("stepSubcontrols"),
+
+        btnBack: document.getElementById("btnBack"),
+        btnNext: document.getElementById("btnNext"),
+        animControls: document.getElementById("animControls"),
+        btnStep: document.getElementById("btnStep"),
+        btnPlay: document.getElementById("btnPlay"),
+        btnReset: document.getElementById("btnReset"),
+        speedBtns: Array.from(document.querySelectorAll(".speed-btn")),
+
+        step4RunGroup: document.getElementById("step4RunGroup"),
+        btnRunScale: document.getElementById("btnRunScale"),
+        btnResetScale: document.getElementById("btnResetScale"),
+        step4BottomBar: document.getElementById("step4BottomBar"),
+        s4BottomStatus: document.getElementById("s4BottomStatus"),
+        btnBottomRunScale: document.getElementById("btnBottomRunScale"),
+
+        step5ResetGroup: document.getElementById("step5ResetGroup"),
+        btnResetCards: document.getElementById("btnResetCards"),
+
+        ariaLiveRegion: document.getElementById("ariaLiveRegion"),
+        workspace: document.getElementById("workspace"),
+        countersBar: document.getElementById("countersBar"),
+        levelsPill: document.getElementById("levelsPill"),
+        compPill: document.getElementById("compPill"),
+        stackHeightPill: document.getElementById("stackHeightPill"),
+        valLevels: document.getElementById("valLevels"),
+        valLevelsTier: document.getElementById("valLevelsTier"),
+        valComps: document.getElementById("valComps"),
+        valStackHeight: document.getElementById("valStackHeight"),
+        ruleBadge: document.getElementById("ruleBadge"),
+
+        captionBar: document.getElementById("captionBar"),
+        captionText: document.getElementById("captionText"),
+        step2NoteCard: document.getElementById("step2NoteCard"),
+
+        arrayPanel: document.getElementById("arrayPanel"),
+        liftedPivotBadge: document.getElementById("liftedPivotBadge"),
+        liftedPivotVal: document.getElementById("liftedPivotVal"),
+        pivotStatusHint: document.getElementById("pivotStatusHint"),
+        arrayStage: document.getElementById("arrayStage"),
+        bracketLayer: document.getElementById("bracketLayer"),
+        bracketBox: document.getElementById("bracketBox"),
+        bracketLabel: document.getElementById("bracketLabel"),
+        arrayGrid: document.getElementById("arrayGrid"),
+
+        treePanel: document.getElementById("treePanel"),
+        treePanelTitle: document.getElementById("treePanelTitle"),
+        legendWarn: document.getElementById("legendWarn"),
+        treeViewport: document.getElementById("treeViewport"),
+        treeSvg: document.getElementById("treeSvg"),
+
+        step3TablePanel: document.getElementById("step3TablePanel"),
+        step3TableBody: document.getElementById("step3TableBody"),
+
+        step4BarsPanel: document.getElementById("step4BarsPanel"),
+        step4BarsTitle: document.getElementById("step4BarsTitle"),
+        step4StackWaitNote: document.getElementById("step4StackWaitNote"),
+        barLevelsVal: document.getElementById("barLevelsVal"),
+        barLevelsFill: document.getElementById("barLevelsFill"),
+        markLogN: document.getElementById("markLogN"),
+        markNMinus1: document.getElementById("markNMinus1"),
+        lblLogN: document.getElementById("lblLogN"),
+        lblNMinus1: document.getElementById("lblNMinus1"),
+
+        barWorkVal: document.getElementById("barWorkVal"),
+        barWorkFill: document.getElementById("barWorkFill"),
+        markNLogN: document.getElementById("markNLogN"),
+        markNSq2: document.getElementById("markNSq2"),
+        lblNLogN: document.getElementById("lblNLogN"),
+        lblNSq2: document.getElementById("lblNSq2"),
+
+        step4HistoryPanel: document.getElementById("step4HistoryPanel"),
+        step4HistoryBody: document.getElementById("step4HistoryBody"),
+
+        step5CardsPanel: document.getElementById("step5CardsPanel"),
+        cardsGrid: document.getElementById("cardsGrid"),
+
+        sideCol: document.getElementById("sideCol"),
+        sideToggleBtn: document.getElementById("sideToggleBtn"),
+        sideSummaryBadge: document.getElementById("sideSummaryBadge"),
+        sideDrawer: document.getElementById("sideDrawer"),
+        codeLines: Array.from(document.querySelectorAll(".code-line")),
+        varsStrip: document.getElementById("varsStrip"),
+        stackDepthBadge: document.getElementById("stackDepthBadge"),
+        step2StackFocus: document.getElementById("step2StackFocus"),
+        stackList: document.getElementById("stackList")
+      };
+
+      /* =======================================================================
+         6. PLAYBACK & TIMER MANAGEMENT (A.1–A.3, J.1, J.3)
+      ======================================================================= */
+      function stopPlayback() {
+        if (state.timerId !== null) {
+          clearTimeout(state.timerId);
+          state.timerId = null;
+        }
+        state.playing = false;
+        state.coarsePlaying = false;
+        updatePlayButtonLabel();
+      }
+
+      function updatePlayButtonLabel() {
+        el.btnPlay.textContent = state.playing ? "Pause ❚❚" : "Play ▶";
+        el.btnPlay.setAttribute("aria-pressed", state.playing ? "true" : "false");
+      }
+
+      function nextCoarseIndex(fromIndex) {
+        const frames = state.trace.frames;
+        for (let idx = fromIndex + 1; idx < frames.length; idx++) {
+          if (frames[idx].isCoarseBoundary) return idx;
+        }
+        return frames.length - 1;
+      }
+
+      function announcePause(text) {
+        if (text && text !== state.lastLiveCaption) {
+          state.lastLiveCaption = text;
+          el.ariaLiveRegion.textContent = text;
+        }
+      }
+
+      function stepForward() {
+        if (!state.trace) return;
+        const frames = state.trace.frames;
+        if (state.cursor >= frames.length - 1) return;
+
+        if (state.playing) stopPlayback();
+
+        // Reduced motion: jump cleanly between pauses
+        if (prefersReducedMotion()) {
+          state.cursor = nextCoarseIndex(state.cursor);
+          onFrameUpdate(true);
+          return;
+        }
+
+        // If a split animation is already mid-flight, finish it cleanly
+        if (state.coarsePlaying) {
+          if (state.timerId !== null) {
+            clearTimeout(state.timerId);
+            state.timerId = null;
+          }
+          state.coarsePlaying = false;
+          state.cursor = nextCoarseIndex(state.cursor - 1);
+          onFrameUpdate(true);
+          return;
+        }
+
+        // Detail mode ON: step one action at a time
+        if (state.showDetails) {
+          state.cursor = Math.min(frames.length - 1, state.cursor + 1);
+          onFrameUpdate(frames[state.cursor].isPauseAnnouncement);
+          return;
+        }
+
+        // Detail mode OFF: from the very first press, Step advances one whole split animated at move speed
+        const targetIdx = nextCoarseIndex(state.cursor);
+        if (targetIdx <= state.cursor + 1) {
+          state.cursor = targetIdx;
+          onFrameUpdate(true);
+          return;
+        }
+
+        state.coarsePlaying = true;
+        function tickCoarse() {
+          if (!state.coarsePlaying) return;
+          state.cursor++;
+          const curFrame = frames[state.cursor];
+          onFrameUpdate(curFrame.isPauseAnnouncement);
+          if (state.cursor < targetIdx) {
+            const delay = curFrame.med3 ? SPEED_MS[state.speed].med3Pause : SPEED_MS[state.speed].move;
+            state.timerId = setTimeout(tickCoarse, delay);
+          } else {
+            state.coarsePlaying = false;
+            state.timerId = null;
+          }
+        }
+        tickCoarse();
+      }
+
+      function startPlay() {
+        if (!state.trace) return;
+        const frames = state.trace.frames;
+        if (state.cursor >= frames.length - 1) {
+          state.cursor = 0;
+          onFrameUpdate(true);
+        }
+        stopPlayback();
+        state.playing = true;
+        updatePlayButtonLabel();
+
+        function frameDelay(frame) {
+          const sp = SPEED_MS[state.speed];
+          if (state.showDetails) return sp.move;
+          if (frame.med3) return sp.med3Pause;
+          if (frame.isCoarseBoundary) return sp.pause;
+          return sp.move;
+        }
+
+        function tickPlay() {
+          if (!state.playing) return;
+          if (state.cursor >= frames.length - 1) {
+            stopPlayback();
+            return;
+          }
+
+          if (prefersReducedMotion()) {
+            state.cursor = nextCoarseIndex(state.cursor);
+            onFrameUpdate(true);
+            if (state.cursor < frames.length - 1) {
+              state.timerId = setTimeout(tickPlay, SPEED_MS[state.speed].pause);
+            } else {
+              stopPlayback();
+            }
+            return;
+          }
+
+          state.cursor++;
+          const frame = frames[state.cursor];
+          onFrameUpdate(frame.isPauseAnnouncement);
+          if (state.cursor >= frames.length - 1) {
+            stopPlayback();
+            return;
+          }
+          state.timerId = setTimeout(tickPlay, frameDelay(frame));
+        }
+
+        const firstDelay = prefersReducedMotion() ? SPEED_MS[state.speed].pause : SPEED_MS[state.speed].move;
+        state.timerId = setTimeout(tickPlay, firstDelay);
+      }
+
+      function togglePlay() {
+        if (state.playing) {
+          stopPlayback();
+        } else {
+          if (state.coarsePlaying) {
+            if (state.timerId !== null) clearTimeout(state.timerId);
+            state.coarsePlaying = false;
+          }
+          startPlay();
+        }
+      }
+
+      /* =======================================================================
+         7. RENDERERS (Array, Bracket, Tree SVG, Code, Call Stack)
+      ======================================================================= */
+      const LOCK_SVG = '<svg class="lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7V5a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h1zm2-2v2h2V5a1 1 0 0 0-2 0z"/></svg>';
+
+      function renderArray(frame) {
+        const arr = frame.array;
+        const n = arr.length;
+        el.arrayGrid.className = "array-grid" + (n > 8 ? " is-16" : "");
+
+        if (frame.liftedPivot !== null) {
+          el.liftedPivotBadge.hidden = false;
+          el.liftedPivotVal.textContent = String(frame.liftedPivot);
+          el.pivotStatusHint.textContent = "≤ pivot goes left  |  > pivot goes right";
+        } else {
+          el.liftedPivotBadge.hidden = true;
+          if (frame.isComplete) {
+            el.pivotStatusHint.textContent = "All " + n + " elements locked in final position";
+          } else if (frame.med3) {
+            el.pivotStatusHint.textContent = "Checking positions " + frame.med3.indices.join(", ");
+          } else if (frame.activeRange) {
+            const r = frame.activeRange;
+            el.pivotStatusHint.textContent = r[0] > r[1] ? "Empty part (" + r[0] + ".." + r[1] + ")" : "Positions " + r[0] + ".." + r[1];
+          } else {
+            el.pivotStatusHint.textContent = "";
+          }
+        }
+
+        const tilesHtml = [];
+        const activeStart = frame.activeRange ? frame.activeRange[0] : -1;
+        const activeEnd = frame.activeRange ? frame.activeRange[1] : -1;
+
+        for (let idx = 0; idx < n; idx++) {
+          const val = arr[idx];
+          const isLocked = frame.locked[idx];
+          const isGap = val === null && frame.gapIdx === idx;
+          const insideRange = frame.activeRange && idx >= activeStart && idx <= activeEnd;
+          const isInactive = frame.activeRange && !insideRange && !isLocked;
+          const isOutsideLocked = frame.activeRange && !insideRange && isLocked;
+
+          const classes = ["tile"];
+          if (isGap) classes.push("is-gap");
+          else if (isLocked) {
+            classes.push("is-locked");
+            if (isOutsideLocked) classes.push("is-outside");
+          } else if (isInactive) {
+            classes.push("is-inactive");
+          }
+
+          if (frame.comparingIdx === idx) classes.push("is-comparing");
+
+          let tagHtml = "";
+          if (frame.med3 && frame.med3.indices.indexOf(idx) !== -1) {
+            const pos = frame.med3.indices.indexOf(idx);
+            const posLbl = pos === 0 ? "1st" : (pos === 1 ? "mid" : "last");
+            if (idx === frame.med3.chosen) {
+              classes.push("is-med3-winner");
+              tagHtml = '<span class="tile-tag">pivot</span>';
+            } else {
+              classes.push("is-med3-cand");
+              tagHtml = '<span class="tile-tag">' + posLbl + "</span>";
+            }
+          } else if (isGap) {
+            tagHtml = '<span class="tile-tag">gap</span>';
+          } else if (isLocked) {
+            tagHtml = '<span class="tile-lock-row">' + LOCK_SVG + "</span>";
+          }
+
+          let ptrHtml = "";
+          if (frame.pointers) {
+            if (frame.pointers.L === idx && frame.pointers.R === idx) {
+              ptrHtml = '<span class="ptr-pill">L=R</span>';
+            } else if (frame.pointers.L === idx) {
+              ptrHtml = '<span class="ptr-pill">L ▸</span>';
+            } else if (frame.pointers.R === idx) {
+              ptrHtml = '<span class="ptr-pill is-j">◂ R</span>';
+            }
+          }
+
+          tilesHtml.push(
+            '<div class="tile-wrap">' +
+              '<div class="' + classes.join(" ") + '" data-idx="' + idx + '">' +
+                '<span class="tile-val">' + (isGap ? "_" : val) + "</span>" +
+                tagHtml +
+              "</div>" +
+              '<span class="tile-idx">' + idx + "</span>" +
+              '<div class="ptr-row">' + ptrHtml + "</div>" +
+            "</div>"
+          );
+        }
+
+        el.arrayGrid.innerHTML = tilesHtml.join("");
+        updateBracketPosition(frame);
+      }
+
+      function updateBracketPosition(frame) {
+        if (!frame || el.arrayPanel.hidden) return;
+        const tiles = el.arrayGrid.querySelectorAll(".tile");
+        const n = tiles.length;
+        if (n === 0) return;
+
+        const stageRect = el.arrayStage.getBoundingClientRect();
+        if (stageRect.width <= 0) return;
+
+        if (frame.isComplete || !frame.activeRange) {
+          const firstR = tiles[0].getBoundingClientRect();
+          const lastR = tiles[n - 1].getBoundingClientRect();
+          const left = firstR.left - stageRect.left;
+          const width = Math.max(20, lastR.right - firstR.left);
+          el.bracketBox.className = "bracket-box is-done";
+          el.bracketBox.style.left = left + "px";
+          el.bracketBox.style.width = width + "px";
+          el.bracketLabel.className = "bracket-label is-done";
+          el.bracketLabel.textContent = "Sorted! All elements locked";
+          const lblW = el.bracketLabel.offsetWidth || 150;
+          const lblLeft = Math.max(0, Math.min(stageRect.width - lblW, left + width / 2 - lblW / 2));
+          el.bracketLabel.style.left = lblLeft + "px";
+          return;
+        }
+
+        const i = frame.activeRange[0];
+        const j = frame.activeRange[1];
+
+        if (i > j) {
+          let markerX;
+          if (i <= 0) {
+            markerX = tiles[0].getBoundingClientRect().left - stageRect.left;
+          } else if (i >= n) {
+            markerX = tiles[n - 1].getBoundingClientRect().right - stageRect.left;
+          } else {
+            const leftR = tiles[i - 1].getBoundingClientRect();
+            const rightR = tiles[i].getBoundingClientRect();
+            markerX = ((leftR.right + rightR.left) / 2) - stageRect.left;
+          }
+          el.bracketBox.className = "bracket-box is-empty";
+          el.bracketBox.style.left = markerX + "px";
+          el.bracketBox.style.width = "2px";
+          el.bracketLabel.className = "bracket-label";
+          el.bracketLabel.textContent = "quicksort(A, " + i + ", " + j + ") → empty";
+          const lblW = el.bracketLabel.offsetWidth || 140;
+          const lblLeft = Math.max(0, Math.min(stageRect.width - lblW, markerX - lblW / 2));
+          el.bracketLabel.style.left = lblLeft + "px";
+          return;
+        }
+
+        const startR = tiles[Math.max(0, i)].getBoundingClientRect();
+        const endR = tiles[Math.min(n - 1, j)].getBoundingClientRect();
+        const left = startR.left - stageRect.left;
+        const width = Math.max(18, endR.right - startR.left);
+
+        el.bracketBox.className = "bracket-box";
+        el.bracketBox.style.left = left + "px";
+        el.bracketBox.style.width = width + "px";
+        el.bracketLabel.className = "bracket-label";
+        el.bracketLabel.textContent = i === j
+          ? "quicksort(A, " + i + ", " + j + ") → 1 element"
+          : "quicksort(A, " + i + ", " + j + ")";
+
+        const lblW = el.bracketLabel.offsetWidth || 110;
+        const lblLeft = Math.max(0, Math.min(stageRect.width - lblW, left + width / 2 - lblW / 2));
+        el.bracketLabel.style.left = lblLeft + "px";
+      }
+
+      function renderTree(trace, layout, frame) {
+        const svg = el.treeSvg;
+        if (!trace || !layout || !frame) {
+          svg.innerHTML = "";
+          return;
+        }
+
+        const n = frame.array.length;
+        const warnThresh = deepThreshold(n);
+        const deepTree = frame.levels > warnThresh;
+        el.legendWarn.hidden = !deepTree;
+
+        const revealedSet = new Set(frame.treeState.revealedIds);
+        const finishedSet = new Set(frame.treeState.finishedIds);
+        const activeId = frame.treeState.activeId;
+
+        svg.setAttribute("viewBox", "0 0 " + layout.width + " " + layout.height);
+        svg.style.maxWidth = Math.round(layout.width * 1.25) + "px";
+
+        const parts = [];
+
+        // Partition level markers with per-level comparison count: "L1 · 7", "L2 · 6"
+        let maxRevealedPartDepth = -1;
+        for (let idx = 0; idx < trace.treeNodes.length; idx++) {
+          const nd = trace.treeNodes[idx];
+          if (revealedSet.has(nd.id) && !nd.isDone && nd.depth > maxRevealedPartDepth) {
+            maxRevealedPartDepth = nd.depth;
+          }
+        }
+        const levelComps = frame.compsByDepth || [];
+        for (let d = 0; d <= maxRevealedPartDepth; d++) {
+          const y = layout.depthY[d];
+          const h = layout.depthMaxH[d] || 28;
+          const isWarnRow = d >= warnThresh && deepTree;
+          const dComps = levelComps[d] !== undefined ? levelComps[d] : 0;
+          parts.push(
+            '<text x="4" y="' + (y + h / 2 + 3.5).toFixed(1) + '" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="' + (isWarnRow ? "#FFD166" : "#8FB0C4") + '">L' + (d + 1) + " · " + dComps + "</text>"
+          );
+        }
+
+        // Edges
+        for (let idx = 0; idx < trace.treeNodes.length; idx++) {
+          const nd = trace.treeNodes[idx];
+          if (!revealedSet.has(nd.id) || nd.parentId === null) continue;
+          const pPos = layout.positions[nd.parentId];
+          const cPos = layout.positions[nd.id];
+          if (!pPos || !cPos) continue;
+          const x1 = pPos.cx;
+          const y1 = pPos.y + pPos.h;
+          const x2 = cPos.cx;
+          const y2 = nd.isDone ? cPos.y + 4 : cPos.y;
+          const isWarnEdge = nd.depth >= warnThresh && deepTree;
+          const strokeCol = isWarnEdge ? "#FFD166" : "#8FB0C4";
+          const op = isWarnEdge ? "0.9" : "0.65";
+          parts.push(
+            '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + strokeCol + '" stroke-width="1.5" stroke-opacity="' + op + '" />'
+          );
+        }
+
+        let activeNodePos = null;
+
+        // Nodes
+        for (let idx = 0; idx < trace.treeNodes.length; idx++) {
+          const nd = trace.treeNodes[idx];
+          if (!revealedSet.has(nd.id)) continue;
+          const pos = layout.positions[nd.id];
+          if (!pos) continue;
+          const isActive = nd.id === activeId;
+          const isFinished = finishedSet.has(nd.id);
+          const isWarn = nd.depth >= warnThresh && deepTree;
+
+          if (isActive) activeNodePos = pos;
+
+          if (nd.isDone) {
+            const cy = pos.y + 10;
+            if (isActive) {
+              parts.push('<circle cx="' + pos.cx.toFixed(1) + '" cy="' + cy + '" r="9" fill="none" stroke="#E6F1F7" stroke-width="2" />');
+            }
+            // G.2: Sea green (#5EE6A8) for done leaf dots matching locked tiles
+            parts.push('<circle cx="' + pos.cx.toFixed(1) + '" cy="' + cy + '" r="4.5" fill="#5EE6A8" />');
+            parts.push(
+              '<text x="' + pos.cx.toFixed(1) + '" y="' + (cy + 14) + '" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="' + (isActive ? "#E6F1F7" : "#5EE6A8") + '">done</text>'
+            );
+          } else {
+            const x = pos.cx - pos.w / 2;
+            const y = pos.y;
+            let stroke = "#8FB0C4";
+            let strokeW = "1.5";
+            let fill = "#12293B";
+
+            if (isWarn) {
+              stroke = "#FFD166";
+              fill = "rgba(255, 209, 102, 0.10)";
+            } else if (isFinished) {
+              stroke = "#5EE6A8";
+            }
+            if (isActive) {
+              stroke = "#E6F1F7";
+              strokeW = "2.5";
+            }
+
+            parts.push(
+              '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + pos.w.toFixed(1) + '" height="' + pos.h.toFixed(1) + '" rx="6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + strokeW + '" />'
+            );
+
+            const showPivot = isFinished || (isActive && (frame.liftedPivot !== null || frame.vars.piv !== undefined)) || (trace.treeNodes.some(function (c) { return c.parentId === nd.id && revealedSet.has(c.id); }));
+            const vals = nd.values;
+            const k = vals.length;
+            const rows = k > 8 ? 2 : 1;
+            const colsPerRow = rows === 2 ? Math.ceil(k / 2) : k;
+            const cellW = (pos.w - 10) / Math.max(1, colsPerRow);
+
+            for (let vi = 0; vi < k; vi++) {
+              const row = rows === 2 ? Math.floor(vi / colsPerRow) : 0;
+              const col = rows === 2 ? (vi % colsPerRow) : vi;
+              const rowCount = rows === 2 ? (row === 0 ? colsPerRow : k - colsPerRow) : k;
+              const rowWidth = rowCount * cellW;
+              const rx = pos.cx - rowWidth / 2 + col * cellW + cellW / 2;
+              const ry = rows === 2 ? (y + 13 + row * 18) : (y + pos.h / 2 + 2);
+              const isPivCell = showPivot && vi === nd.pivotRelIdx;
+
+              if (isPivCell) {
+                const pillW = Math.max(15, String(vals[vi]).length * 7 + 5);
+                parts.push(
+                  '<rect x="' + (rx - pillW / 2).toFixed(1) + '" y="' + (ry - 10.5).toFixed(1) + '" width="' + pillW + '" height="13.5" rx="3" fill="#FF8A5B" />'
+                );
+                parts.push(
+                  '<text x="' + rx.toFixed(1) + '" y="' + ry.toFixed(1) + '" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="800" fill="#0B1D2A">' + vals[vi] + "</text>"
+                );
+                parts.push(
+                  '<text x="' + rx.toFixed(1) + '" y="' + (ry + 9.5).toFixed(1) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.8" font-weight="800" fill="#FF8A5B">piv</text>'
+                );
+              } else {
+                parts.push(
+                  '<text x="' + rx.toFixed(1) + '" y="' + ry.toFixed(1) + '" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" fill="#E6F1F7">' + vals[vi] + "</text>"
+                );
+              }
+            }
+          }
+        }
+
+        svg.innerHTML = parts.join("");
+
+        if (activeNodePos && el.treeViewport.scrollHeight > el.treeViewport.clientHeight) {
+          const svgRect = svg.getBoundingClientRect();
+          if (svgRect.height > 0) {
+            const scaleY = svgRect.height / layout.height;
+            const targetTop = activeNodePos.y * scaleY - el.treeViewport.clientHeight * 0.45;
+            el.treeViewport.scrollTop = Math.max(0, targetTop);
+          }
+        }
+      }
+
+      function setStackBadges(activeLine, stackText, isWarn) {
+        el.stackDepthBadge.textContent = stackText;
+        el.stackDepthBadge.style.borderColor = isWarn ? "var(--warn)" : "";
+        el.stackDepthBadge.style.color = isWarn ? "var(--warn)" : "";
+        el.sideSummaryBadge.textContent = "Line " + activeLine + " · " + stackText;
+      }
+
+      function renderSidePanel(frame) {
+        const activeLine = frame ? frame.codeLine : 2;
+        for (let idx = 0; idx < el.codeLines.length; idx++) {
+          const li = el.codeLines[idx];
+          const ln = Number(li.dataset.line);
+          li.classList.toggle("is-active", ln === activeLine);
+        }
+
+        const vars = frame && frame.vars ? frame.vars : {};
+        const varHtml = [];
+        const keys = ["i", "j", "L", "R", "pivot", "piv", "n"];
+        for (let k = 0; k < keys.length; k++) {
+          const key = keys[k];
+          if (vars[key] !== undefined) {
+            const style = key === "pivot" ? ' style="border-color:var(--pivot);color:var(--pivot);"' : "";
+            varHtml.push('<span class="var-pill"' + style + ">" + key + " = " + vars[key] + "</span>");
+          }
+        }
+        el.varsStrip.innerHTML = varHtml.join("");
+
+        const stack = frame && frame.callStack ? frame.callStack : [];
+        const n = frame && frame.array ? frame.array.length : 8;
+        const thresh = deepThreshold(n);
+        const isDeep = stack.length > thresh || (frame && frame.levels > thresh);
+
+        // F.3 + F bug fix: set stackDepthBadge and sideSummaryBadge from the same value
+        const stackLabel = stack.length + (stack.length === 1 ? " call on the stack" : " calls on the stack");
+        setStackBadges(activeLine, stackLabel, isDeep);
+
+        el.step2StackFocus.hidden = state.step !== 2;
+
+        if (stack.length === 0) {
+          el.stackList.innerHTML = '<div class="stack-empty">Stack empty — quicksort finished.</div>';
+          return;
+        }
+
+        const cardsHtml = [];
+        for (let idx = 0; idx < stack.length; idx++) {
+          const c = stack[idx];
+          const isTop = idx === stack.length - 1;
+          const warnCard = idx >= thresh;
+          let subText = "splitting now";
+          if (c.status === "waiting-left") subText = "next: left part (line 4)";
+          else if (c.status === "waiting-right") subText = "next: right part (line 5)";
+          else if (c.status === "base") subText = c.i > c.j ? "base case: empty → returns" : "base case: 1 element → returns";
+
+          const cls = ["stack-card"];
+          if (isTop) cls.push("is-top");
+          if (warnCard) cls.push("is-warn");
+
+          cardsHtml.push(
+            '<div class="' + cls.join(" ") + '">' +
+              '<span class="stack-card-main">quicksort(A, ' + c.i + ", " + c.j + ")</span>" +
+              '<span class="stack-card-sub">' + subText + "</span>" +
+            "</div>"
+          );
+        }
+        el.stackList.innerHTML = cardsHtml.join("");
+      }
+
+      /* =======================================================================
+         8. STEP UPDATES & NAVIGATION
+      ======================================================================= */
+      function onFrameUpdate(shouldAnnounce) {
+        if (!state.trace) return;
+        const frame = state.trace.frames[state.cursor];
+        const n = frame.array.length;
+        const deepWarn = frame.levels > deepThreshold(n);
+
+        // Step 1 gradual reveal (B.1)
+        if (state.step === 1) {
+          el.treePanel.hidden = !frame.firstPivotLanded;
+          el.countersBar.hidden = !frame.isComplete;
+          el.sideCol.hidden = true;
+          el.workspace.classList.remove("has-side");
+        } else {
+          el.treePanel.hidden = false;
+          el.countersBar.hidden = false;
+          el.sideCol.hidden = false;
+          el.workspace.classList.add("has-side");
+        }
+
+        el.valLevels.textContent = String(frame.levels);
+        el.valLevelsTier.textContent = "";
+        el.valComps.textContent = String(frame.compareToCalls);
+        el.levelsPill.className = "counter-pill" + (deepWarn ? " is-warn" : "");
+
+        let captionText = frame.caption;
+        el.captionBar.className = "caption-bar" + (frame.isComplete ? " is-done" : (deepWarn ? " is-warn" : ""));
+
+        if (state.step === 1 && frame.isComplete) {
+          captionText = "19 comparisons, 3 levels. Each pivot locked one place. This looks like n log₂ n — Step 4 checks it on bigger inputs.";
+        } else if (state.step === 2 && frame.isComplete) {
+          state.s2Revealed = true;
+          el.step2NoteCard.hidden = false;
+          captionText = "Pivot = smallest every time. Comparisons per level: 7 + 6 + 5 + 4 + 3 + 2 + 1 = 28 — that staircase is the n²/2 shape.";
+          renderStep2PredictionUI();
+        } else if (state.step === 3 && frame.isComplete) {
+          recordStep3Run();
+          if (state.s3Rule === "middle") {
+            captionText = "Middle is perfect here only because the data is sorted. Other inputs can still trap it — see Step 4.";
+          } else if (state.s3Rule === "med3") {
+            captionText = "Median of three is perfect here only because the data is sorted. Step 4 shows what it is for.";
+          } else {
+            captionText = "Same sorted result every time. Only the amount of work changes.";
+          }
+        }
+
+        el.captionText.textContent = captionText;
+        if (shouldAnnounce) {
+          announcePause(captionText);
+        }
+
+        state.lastRenderedFrame = frame;
+        renderArray(frame);
+        if (!el.treePanel.hidden) {
+          renderTree(state.trace, state.layout, frame);
+        }
+        if (!el.sideCol.hidden) {
+          renderSidePanel(frame);
+        }
+        updatePrimaryButtons();
+      }
+
+      function updatePrimaryButtons() {
+        const isLastStep = state.step === 5;
+        el.btnBack.disabled = state.step === 1;
+        el.btnNext.disabled = isLastStep;
+
+        el.btnNext.classList.remove("btn-primary");
+        el.btnStep.classList.remove("btn-primary");
+        el.btnPlay.classList.remove("btn-primary");
+        el.btnRunScale.classList.remove("btn-primary");
+
+        if (state.step === 1) {
+          const done = state.trace && state.cursor >= state.trace.frames.length - 1;
+          el.btnStep.disabled = done;
+          el.btnPlay.disabled = done;
+          if (done) el.btnNext.classList.add("btn-primary");
+          else el.btnStep.classList.add("btn-primary");
+        } else if (state.step === 2) {
+          const done = state.trace && state.cursor >= state.trace.frames.length - 1;
+          const lockedBeforeGuess = !state.s2Prediction;
+          el.btnStep.disabled = lockedBeforeGuess || done;
+          el.btnPlay.disabled = lockedBeforeGuess || done;
+          if (done) el.btnNext.classList.add("btn-primary");
+          else if (!lockedBeforeGuess) el.btnPlay.classList.add("btn-primary");
+        } else if (state.step === 3) {
+          const done = state.trace && state.cursor >= state.trace.frames.length - 1;
+          el.btnStep.disabled = done;
+          el.btnPlay.disabled = done;
+          if (done && state.s3RanNonFirst) el.btnNext.classList.add("btn-primary");
+          else if (!done) el.btnPlay.classList.add("btn-primary");
+          else el.btnNext.classList.add("btn-primary");
+        } else if (state.step === 4) {
+          const allMissionsDone = allFourMissionsDone();
+          el.btnRunScale.textContent = state.s4Mode === "mission" ? "Run mission ▶" : "Run ▶";
+          if (allMissionsDone) el.btnNext.classList.add("btn-primary");
+          else el.btnRunScale.classList.add("btn-primary");
+
+          if (el.s4BottomStatus && el.btnBottomRunScale) {
+            if (state.s4Mode === "free") {
+              el.s4BottomStatus.textContent = "Free play · n = " + state.s4N;
+              el.btnBottomRunScale.textContent = "Run ▶";
+            } else if (allMissionsDone) {
+              el.s4BottomStatus.textContent = "All missions done";
+              el.btnBottomRunScale.textContent = "Next → Libraries";
+            } else if (isMissionDone(state.s4ActiveMission)) {
+              // Current mission finished: the bar moves the student on instead of re-running it
+              el.s4BottomStatus.textContent = "Mission " + state.s4ActiveMission + " done ✓";
+              el.btnBottomRunScale.textContent = "Next mission →";
+            } else {
+              const curM = state.s4ActiveMission;
+              if (curM === 1) el.s4BottomStatus.textContent = "Mission 1 · n = " + state.s4M1N;
+              else if (curM === 2) el.s4BottomStatus.textContent = "Mission 2 · n = 32";
+              else if (curM === 3) el.s4BottomStatus.textContent = "Mission 3 · n = 32";
+              else el.s4BottomStatus.textContent = "Mission 4 · " + (state.s4Missions.m4Med3Run ? "Random next" : "Median of three next");
+              el.btnBottomRunScale.textContent = "Run mission ▶";
+            }
+          }
+        } else if (state.step === 5) {
+          // Last step: Next disabled
+        }
+      }
+
+      function buildDetailsToggleHtml() {
+        return (
+          '<button type="button" class="toggle-btn" id="btnToggleDetails" aria-pressed="' + (state.showDetails ? "true" : "false") + '">' +
+            '<span class="toggle-box">' + (state.showDetails ? "✓" : "") + "</span>" +
+            "<span>Show partition details</span>" +
+          "</button>"
+        );
+      }
+
+      function bindDetailsToggle() {
+        const btn = document.getElementById("btnToggleDetails");
+        if (!btn) return;
+        btn.addEventListener("click", function () {
+          state.showDetails = !state.showDetails;
+          this.setAttribute("aria-pressed", state.showDetails ? "true" : "false");
+          this.querySelector(".toggle-box").textContent = state.showDetails ? "✓" : "";
+        });
+      }
+
+      /* -----------------------------------------------------------------------
+         STEP 1 SETUP
+      ----------------------------------------------------------------------- */
+      function initStep1() {
+        state.trace = executeQuicksort([6, 2, 9, 4, 1, 7, 3, 8], "first", 1, { recordTrace: true });
+        state.layout = computeTreeLayout(state.trace.treeNodes, state.trace.nodeMap);
+        state.cursor = 0;
+
+        el.ruleBadge.textContent = "Rule: First";
+        el.stepSubcontrols.innerHTML = '<div class="chip-row">' + buildDetailsToggleHtml() + "</div>";
+        bindDetailsToggle();
+        onFrameUpdate(true);
+      }
+
+      /* -----------------------------------------------------------------------
+         STEP 2 SETUP (Predict: sorted input)
+      ----------------------------------------------------------------------- */
+      function renderStep2PredictionUI() {
+        const opts = [
+          { id: "3", label: "3 levels" },
+          { id: "5", label: "about 5" },
+          { id: "7", label: "7 levels" }
+        ];
+        let html = '<div class="chip-row" role="group" aria-label="Predict rounds of splitting">';
+        for (let k = 0; k < opts.length; k++) {
+          const o = opts[k];
+          const pressed = state.s2Prediction === o.id;
+          html += '<button type="button" class="btn-chip s2-pred-btn" data-pred="' + o.id + '" aria-pressed="' + (pressed ? "true" : "false") + '">' + o.label + "</button>";
+        }
+        html += buildDetailsToggleHtml();
+        html += "</div>";
+
+        if (state.s2Prediction) {
+          let msg = "";
+          let cls = "feedback-note";
+          if (!state.s2Revealed) {
+            if (state.s2Prediction === "7") {
+              msg = "You predicted 7 levels. Watch the staircase tree and call stack grow.";
+            } else {
+              msg = "You predicted " + (state.s2Prediction === "3" ? "3 levels" : "about 5") + ". Watch what happens when each pivot is the smallest.";
+            }
+          } else {
+            if (state.s2Prediction === "7") {
+              cls += " is-done";
+              msg = "Spot on: 7 levels, 28 comparisons (compareTo). Every pivot only peeled off 1 element.";
+            } else {
+              cls += " is-warn";
+              msg = "Result: 7 levels, 28 comparisons (compareTo). With First pivot on sorted data, the left part is always empty.";
+            }
+          }
+          html += '<div class="' + cls + '">' + msg + "</div>";
+        }
+
+        el.stepSubcontrols.innerHTML = html;
+        bindDetailsToggle();
+        const btns = el.stepSubcontrols.querySelectorAll(".s2-pred-btn");
+        for (let b = 0; b < btns.length; b++) {
+          btns[b].addEventListener("click", function () {
+            const choice = this.dataset.pred;
+            if (state.s2Prediction === choice && state.playing) return;
+            state.s2Prediction = choice;
+            state.s2Revealed = false;
+            el.step2NoteCard.hidden = true;
+            state.cursor = 0;
+            renderStep2PredictionUI();
+            onFrameUpdate(true);
+            startPlay();
+          });
+        }
+      }
+
+      function initStep2() {
+        state.s2Prediction = null;
+        state.s2Revealed = false;
+        el.step2NoteCard.hidden = true;
+        state.trace = executeQuicksort([1, 2, 3, 4, 5, 6, 7, 8], "first", 1, { recordTrace: true });
+        state.layout = computeTreeLayout(state.trace.treeNodes, state.trace.nodeMap);
+        state.cursor = 0;
+        el.ruleBadge.textContent = "Rule: First";
+        renderStep2PredictionUI();
+        onFrameUpdate(false);
+        el.captionText.textContent = "Pick a prediction above to start the run.";
+        announcePause("Pick a prediction above to start the run.");
+      }
+
+      /* -----------------------------------------------------------------------
+         STEP 3 SETUP (Choose a better pivot)
+      ----------------------------------------------------------------------- */
+      function loadStep3Trace() {
+        stopPlayback();
+        state.trace = executeQuicksort([1, 2, 3, 4, 5, 6, 7, 8], state.s3Rule, state.s3Seed, { recordTrace: true });
+        state.layout = computeTreeLayout(state.trace.treeNodes, state.trace.nodeMap);
+        state.cursor = 0;
+        el.ruleBadge.textContent = "Rule: " + ruleLabel(state.s3Rule);
+        renderStep3Controls();
+        onFrameUpdate(false);
+        const msg = "Rule set to " + ruleLabel(state.s3Rule) + ". Press Play or Step to run.";
+        el.captionText.textContent = msg;
+        announcePause(msg);
+      }
+
+      function recordStep3Run() {
+        if (!state.trace) return;
+        const isRandom = state.s3Rule === "random";
+        const key = isRandom ? ("random_" + state.s3Seed) : state.s3Rule;
+        const lastFrame = state.trace.frames[state.trace.frames.length - 1];
+        if (state.s3Rule !== "first") state.s3RanNonFirst = true;
+
+        const existing = state.s3Table.findIndex(function (r) { return r.key === key; });
+        let lbl = ruleLabel(state.s3Rule);
+        if (isRandom) {
+          if (existing >= 0) {
+            lbl = state.s3Table[existing].label;
+          } else {
+            state.s3RandomCount++;
+            lbl = "Random #" + state.s3RandomCount;
+          }
+        }
+        const row = {
+          key: key,
+          label: lbl,
+          levels: lastFrame.levels,
+          calls: lastFrame.compareToCalls
+        };
+        if (existing >= 0) state.s3Table[existing] = row;
+        else state.s3Table.push(row);
+        renderStep3Table();
+      }
+
+      function renderStep3Table() {
+        if (state.s3Table.length === 0) {
+          el.step3TableBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">Run a pivot rule above to compare results.</td></tr>';
+          return;
+        }
+        el.step3TableBody.innerHTML = state.s3Table.map(function (r) {
+          const lvlCls = r.levels > deepThreshold(8) ? "status-tag-warn" : "status-tag-good";
+          return "<tr>" +
+            "<td>" + r.label + "</td>" +
+            '<td class="mono ' + lvlCls + '">' + r.levels + "</td>" +
+            '<td class="mono">' + r.calls + "</td>" +
+            '<td class="status-tag-good">Sorted ✓</td>' +
+          "</tr>";
+        }).join("");
+      }
+
+      function renderStep3Controls() {
+        const rules = [
+          { id: "first", label: "First" },
+          { id: "middle", label: "Middle" },
+          { id: "med3", label: "Median of three" },
+          { id: "random", label: "Random" }
+        ];
+        let html = '<div class="chip-row" role="group" aria-label="Pivot rule">';
+        for (let k = 0; k < rules.length; k++) {
+          const r = rules[k];
+          html += '<button type="button" class="btn-chip s3-rule-btn" data-rule="' + r.id + '" aria-pressed="' + (state.s3Rule === r.id ? "true" : "false") + '">' + r.label + "</button>";
+        }
+        if (state.s3Rule === "random") {
+          html += '<button type="button" class="btn" id="btnS3Roll">Try another random pivot</button>';
+        }
+        html += buildDetailsToggleHtml();
+        html += "</div>";
+        el.stepSubcontrols.innerHTML = html;
+        bindDetailsToggle();
+
+        const rBtns = el.stepSubcontrols.querySelectorAll(".s3-rule-btn");
+        for (let b = 0; b < rBtns.length; b++) {
+          rBtns[b].addEventListener("click", function () {
+            state.s3Rule = this.dataset.rule;
+            loadStep3Trace();
+          });
+        }
+        const rollBtn = document.getElementById("btnS3Roll");
+        if (rollBtn) {
+          rollBtn.addEventListener("click", function () {
+            state.s3Seed = nextSeed(state.s3Seed);
+            loadStep3Trace();
+          });
+        }
+      }
+
+      function initStep3() {
+        state.s3Rule = "middle";
+        state.s3RandomCount = 0;
+        state.s3RanNonFirst = false;
+        state.s3Table = [
+          { key: "first", label: "First", levels: 7, calls: 28 }
+        ];
+        renderStep3Table();
+        loadStep3Trace();
+      }
+
+      /* -----------------------------------------------------------------------
+         STEP 4 SETUP (Decluttered: one mission at a time + collapsed Free play)
+      ----------------------------------------------------------------------- */
+      function inputKindLabel(kind) {
+        if (kind === "almost") return "Almost sorted";
+        if (kind === "trap") return "Middle trap";
+        if (kind === "equal") return "All equal";
+        return kind.charAt(0).toUpperCase() + kind.slice(1);
+      }
+
+      function shortSetupLabel(kind, rule) {
+        let inShort = inputKindLabel(kind);
+        if (kind === "almost") inShort = "Almost";
+        if (kind === "trap") inShort = "Trap";
+        let ruleShort = ruleLabel(rule);
+        if (rule === "med3") ruleShort = "Med-3";
+        return inShort + " · " + ruleShort;
+      }
+
+      function isMissionDone(num) {
+        const m = state.s4Missions;
+        if (num === 1) return m.m1Sizes.size === 4;
+        if (num === 2) return m.m2Done;
+        if (num === 3) return m.m3Done;
+        return Boolean(m.m4Med3Run) && Boolean(m.m4RandRun);
+      }
+
+      function allFourMissionsDone() {
+        return isMissionDone(1) && isMissionDone(2) && isMissionDone(3) && isMissionDone(4);
+      }
+
+      function getCurrentMissionSetup() {
+        const m = state.s4Missions;
+        if (state.s4ActiveMission === 1) {
+          return { n: state.s4M1N, kind: "sorted", rule: "first" };
+        }
+        if (state.s4ActiveMission === 2) {
+          return { n: 32, kind: "sorted", rule: "random" };
+        }
+        if (state.s4ActiveMission === 3) {
+          return { n: 32, kind: "trap", rule: "middle" };
+        }
+        // Mission 4: Run whichever of Med3 / Random has not been run yet
+        if (!m.m4Med3Run) {
+          return { n: 32, kind: "trap", rule: "med3" };
+        }
+        return { n: 32, kind: "trap", rule: "random" };
+      }
+
+      function getActiveStep4Config() {
+        if (state.s4Mode === "mission") {
+          return getCurrentMissionSetup();
+        }
+        return { n: state.s4N, kind: state.s4InputKind, rule: state.s4Rule };
+      }
+
+      function buildMission4Answer(m3, r) {
+        if (!m3 || !r) return "";
+        const m3Tier = classifyRun(m3.n, m3.levels).tier;
+        const rTier = classifyRun(r.n, r.levels).tier;
+        const m3Esc = m3Tier !== "worst";
+        const rEsc = rTier !== "worst";
+        let detail = "";
+        if (m3Esc && rEsc) {
+          if (m3.n === r.n) {
+            detail = "Both escape: Median of three uses " + m3.levels + " levels and Random uses " + r.levels + " levels (vs " + (r.n - 1) + " with Middle at n = " + r.n + ").";
+          } else {
+            detail = "Both escape: Median of three uses " + m3.levels + " levels (n = " + m3.n + ") and Random uses " + r.levels + " levels (n = " + r.n + ").";
+          }
+        } else if (rEsc) {
+          detail = "Random escapes: " + r.levels + " levels (vs " + (r.n - 1) + " with Middle at n = " + r.n + ").";
+        } else if (m3Esc) {
+          detail = "Median of three escapes: " + m3.levels + " levels (vs " + (m3.n - 1) + " with Middle at n = " + m3.n + ").";
+        } else {
+          detail = "Measured Median of three: " + m3.levels + " levels (n = " + m3.n + "); Random: " + r.levels + " levels (n = " + r.n + ").";
+        }
+        return "Escape = not the worst case. " + detail;
+      }
+
+      function renderStep4Controls() {
+        const m = state.s4Missions;
+        const allDone = allFourMissionsDone();
+        const curM = state.s4ActiveMission;
+        const sizes = [8, 16, 32, 64];
+
+        // 1. Compact progress row: Missions 1 ✓  2 ●  3 ○  4 ○
+        let html = '<div class="mission-progress" role="group" aria-label="Mission progress">';
+        html += '<span class="mission-prog-label">Missions</span>';
+        for (let num = 1; num <= 4; num++) {
+          const done = isMissionDone(num);
+          const isCur = state.s4Mode === "mission" && curM === num;
+          const icon = done ? "✓" : (isCur ? "●" : "○");
+          const cls = ["mission-step-btn"];
+          if (done) cls.push("is-done");
+          if (isCur) cls.push("is-current");
+          html += '<button type="button" class="' + cls.join(" ") + '" data-mission="' + num + '" aria-current="' + (isCur ? "step" : "false") + '">' +
+            num + " " + icon + "</button>";
+        }
+        html += "</div>";
+
+        // 2. Mission card (expanded in mission mode, 1-line summary in free mode)
+        if (state.s4Mode === "free") {
+          html += '<button type="button" class="mission-paused-btn" id="btnResumeMission">' +
+            "<span>Mission " + curM + " paused — tap to continue</span><span>↩</span></button>";
+        } else {
+          html += '<div class="mission-card" aria-label="Current mission">';
+          if (curM === 1) {
+            html += '<p class="mission-card-q">1. Sorted input, First pivot. What happens to the levels as n grows?</p>';
+            html += '<p class="mission-card-setup">Pick each size n and press Run mission:</p>';
+            html += '<div class="chip-row" role="group" aria-label="Mission 1 sizes">';
+            for (let k = 0; k < sizes.length; k++) {
+              const sz = sizes[k];
+              const szDone = m.m1Sizes.has(sz);
+              html += '<button type="button" class="btn-chip s4-m1-n-btn" data-n="' + sz + '" aria-pressed="' + (state.s4M1N === sz ? "true" : "false") + '">' +
+                sz + (szDone ? " ✓" : "") + "</button>";
+            }
+            html += "</div>";
+            if (isMissionDone(1)) {
+              html += '<div class="mission-answer-box">' +
+                "<span>Levels = n − 1 (7, 15, 31, 63). The work grows like n²/2.</span>" +
+                '<button type="button" class="btn" id="btnNextMission">Next mission →</button>' +
+              "</div>";
+            }
+          } else if (curM === 2) {
+            html += '<p class="mission-card-q">2. Same sorted input, Random pivot, n = 32. How many levels now?</p>';
+            html += '<p class="mission-card-setup">Setup: Sorted input · Random pivot · n = 32.</p>';
+            if (isMissionDone(2)) {
+              const lv = m.m2LastLevels;
+              const ans = lv <= deepThreshold(32)
+                ? "Random: " + lv + " levels — close to log₂ 32 = 5, not 31."
+                : "Random: " + lv + " levels — much shorter than 31 (log₂ 32 = 5).";
+              html += '<div class="mission-answer-box"><span>' + ans + "</span>" +
+                '<button type="button" class="btn" id="btnNextMission">Next mission →</button></div>';
+            }
+          } else if (curM === 3) {
+            html += '<p class="mission-card-q">3. Middle trap input, Middle pivot, n = 32. Can Middle be tricked too?</p>';
+            html += '<p class="mission-card-setup">Setup: Middle trap input · Middle pivot · n = 32.</p>';
+            if (isMissionDone(3)) {
+              html += '<div class="mission-answer-box"><span>Yes: ' + m.m3LastLevels + " levels — the worst case.</span>" +
+                '<button type="button" class="btn" id="btnNextMission">Next mission →</button></div>';
+            }
+          } else {
+            html += '<p class="mission-card-q">4. Same Middle trap, n = 32. Which rules escape?</p>';
+            html += '<div class="chip-row">' +
+              '<button type="button" class="btn" id="btnM4Med3">Run with Median of three' + (m.m4Med3Run ? " ✓" : "") + "</button>" +
+              '<button type="button" class="btn" id="btnM4Rand">Run with Random' + (m.m4RandRun ? " ✓" : "") + "</button>" +
+            "</div>";
+            if (isMissionDone(4)) {
+              html += '<div class="mission-answer-box"><span>' + buildMission4Answer(m.m4Med3Run, m.m4RandRun) + "</span></div>";
+            }
+          }
+
+          if (allDone) {
+            html += '<div class="mission-done-note">All missions done — Next → for real libraries</div>';
+            const extraAns = m.extraEqualDone
+              ? '<span class="mission-answer">With this partition, equal values all go left, so it is a worst case even with a good pivot rule.</span>'
+              : "";
+            html += '<div class="mission-extra-box' + (m.extraEqualDone ? " is-done" : "") + '" aria-label="Extra mission">' +
+              '<span class="extra-badge">Extra</span>' +
+              '<span style="flex:1;">All equal + Middle (n = 16): Try Middle on all-equal values. Surprised? ' + extraAns + "</span>" +
+              '<button type="button" class="btn" id="btnTryExtra">Try it' + (m.extraEqualDone ? " ✓" : "") + "</button>" +
+            "</div>";
+          }
+          html += "</div>";
+        }
+
+        // 3. Collapsed Free play section below the mission card
+        html += '<button type="button" class="freeplay-toggle-btn" id="btnFreePlayToggle" aria-expanded="' + (state.s4FreeOpen ? "true" : "false") + '">' +
+          "<span>Free play: any size, input and rule</span><span>" + (state.s4FreeOpen ? "▲" : "▼") + "</span></button>";
+
+        if (state.s4FreeOpen) {
+          const inputs = [
+            { id: "random", label: "Random" },
+            { id: "sorted", label: "Sorted" },
+            { id: "reversed", label: "Reversed" },
+            { id: "almost", label: "Almost sorted" },
+            { id: "trap", label: "Middle trap" },
+            { id: "equal", label: "All equal" }
+          ];
+          const rules = [
+            { id: "first", label: "First" },
+            { id: "middle", label: "Middle" },
+            { id: "med3", label: "Median of three" },
+            { id: "random", label: "Random" }
+          ];
+
+          html += '<div class="freeplay-panel" aria-label="Free play settings">';
+          html += '<div class="chip-row" role="group" aria-label="Array size n"><span class="chip-group-label">Size n</span>';
+          for (let k = 0; k < sizes.length; k++) {
+            html += '<button type="button" class="btn-chip s4-n-btn" data-n="' + sizes[k] + '" aria-pressed="' + (state.s4N === sizes[k] ? "true" : "false") + '">' + sizes[k] + "</button>";
+          }
+          html += "</div>";
+
+          html += '<div class="chip-row" role="group" aria-label="Input order"><span class="chip-group-label">Input</span>';
+          for (let k = 0; k < inputs.length; k++) {
+            html += '<button type="button" class="btn-chip s4-in-btn" data-in="' + inputs[k].id + '" aria-pressed="' + (state.s4InputKind === inputs[k].id ? "true" : "false") + '">' + inputs[k].label + "</button>";
+          }
+          if (state.s4InputKind === "random" || state.s4InputKind === "almost") {
+            html += '<button type="button" class="btn" id="btnS4NewInput">New input</button>';
+          }
+          html += "</div>";
+
+          html += '<div class="chip-row" role="group" aria-label="Pivot rule"><span class="chip-group-label">Pivot</span>';
+          for (let k = 0; k < rules.length; k++) {
+            html += '<button type="button" class="btn-chip s4-rule-btn" data-rule="' + rules[k].id + '" aria-pressed="' + (state.s4Rule === rules[k].id ? "true" : "false") + '">' + rules[k].label + "</button>";
+          }
+          if (state.s4Rule === "random") {
+            html += '<button type="button" class="btn" id="btnS4Roll">Try another random pivot</button>';
+          }
+          html += "</div></div>";
+        }
+
+        el.stepSubcontrols.innerHTML = html;
+
+        // Bind progress buttons (switch to mission mode, collapse Free play)
+        el.stepSubcontrols.querySelectorAll(".mission-step-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s4ActiveMission = Number(this.dataset.mission);
+            state.s4Mode = "mission";
+            state.s4FreeOpen = false;
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        });
+
+        const resumeBtn = document.getElementById("btnResumeMission");
+        if (resumeBtn) {
+          resumeBtn.addEventListener("click", function () {
+            state.s4Mode = "mission";
+            state.s4FreeOpen = false;
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        }
+
+        el.stepSubcontrols.querySelectorAll(".s4-m1-n-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s4M1N = Number(this.dataset.n);
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        });
+
+        const nextMBtn = document.getElementById("btnNextMission");
+        if (nextMBtn) {
+          nextMBtn.addEventListener("click", function () {
+            if (state.s4ActiveMission < 4) {
+              state.s4ActiveMission++;
+              renderStep4Controls();
+              prepareStep4Ready();
+            }
+          });
+        }
+
+        const m4MedBtn = document.getElementById("btnM4Med3");
+        if (m4MedBtn) {
+          m4MedBtn.addEventListener("click", function () {
+            runStep4Config({ n: 32, kind: "trap", rule: "med3" }, true);
+          });
+        }
+        const m4RandBtn = document.getElementById("btnM4Rand");
+        if (m4RandBtn) {
+          m4RandBtn.addEventListener("click", function () {
+            state.s4PivotSeed = nextSeed(state.s4PivotSeed);
+            runStep4Config({ n: 32, kind: "trap", rule: "random" }, true);
+          });
+        }
+
+        const extraBtn = document.getElementById("btnTryExtra");
+        if (extraBtn) {
+          extraBtn.addEventListener("click", function () {
+            runStep4Config({ n: 16, kind: "equal", rule: "middle" }, true);
+          });
+        }
+
+        const freeToggle = document.getElementById("btnFreePlayToggle");
+        if (freeToggle) {
+          freeToggle.addEventListener("click", function () {
+            state.s4FreeOpen = !state.s4FreeOpen;
+            state.s4Mode = state.s4FreeOpen ? "free" : "mission";
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        }
+
+        el.stepSubcontrols.querySelectorAll(".s4-n-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s4N = Number(this.dataset.n);
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        });
+        el.stepSubcontrols.querySelectorAll(".s4-in-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s4InputKind = this.dataset.in;
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        });
+        el.stepSubcontrols.querySelectorAll(".s4-rule-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s4Rule = this.dataset.rule;
+            renderStep4Controls();
+            prepareStep4Ready();
+          });
+        });
+        const rollBtn = document.getElementById("btnS4Roll");
+        if (rollBtn) {
+          rollBtn.addEventListener("click", function () {
+            state.s4PivotSeed = nextSeed(state.s4PivotSeed);
+            runStep4(true);
+          });
+        }
+        const newInBtn = document.getElementById("btnS4NewInput");
+        if (newInBtn) {
+          newInBtn.addEventListener("click", function () {
+            state.s4InputSeed = nextSeed(state.s4InputSeed);
+            runStep4(true);
+          });
+        }
+      }
+
+      function prepareStep4Ready() {
+        const cfg = getActiveStep4Config();
+        const n = cfg.n;
+        const lg = Math.round(Math.log2(n));
+        const worstLevels = n - 1;
+        const nLogN = Math.round(n * Math.log2(n));
+        const nSqHalf = Math.round((n * n) / 2);
+
+        el.step4BarsTitle.textContent = "n = " + n + " (" + inputKindLabel(cfg.kind) + ", " + ruleLabel(cfg.rule) + ") — ready";
+        el.barLevelsVal.textContent = "—";
+        el.barLevelsFill.style.width = "0%";
+        el.barWorkVal.textContent = "—";
+        el.barWorkFill.style.width = "0%";
+        el.step4StackWaitNote.textContent = "Calls waiting on the stack = levels + 1. Very deep recursion in Java crashes with StackOverflowError.";
+
+        const logPct = (Math.log2(n) / worstLevels) * 100;
+        el.markLogN.style.left = logPct.toFixed(1) + "%";
+        el.lblLogN.style.left = logPct.toFixed(1) + "%";
+        el.lblLogN.className = "bar-marker-lbl" + (logPct < 18 ? " is-left" : "");
+        el.lblLogN.textContent = "about log₂ n=" + lg;
+        el.markNMinus1.style.left = "100%";
+        el.lblNMinus1.style.left = "100%";
+        el.lblNMinus1.textContent = "n−1=" + worstLevels;
+
+        const nLogPct = (nLogN / nSqHalf) * 100;
+        el.markNLogN.style.left = nLogPct.toFixed(1) + "%";
+        el.lblNLogN.style.left = nLogPct.toFixed(1) + "%";
+        el.lblNLogN.className = "bar-marker-lbl" + (nLogPct < 18 ? " is-left" : (nLogPct > 72 ? " is-right" : ""));
+        el.lblNLogN.textContent = "n log₂ n=" + nLogN;
+        el.markNSq2.style.left = "100%";
+        el.lblNSq2.style.left = "100%";
+        el.lblNSq2.textContent = "n²/2=" + nSqHalf;
+
+        el.treePanel.hidden = true;
+        el.captionBar.className = "caption-bar";
+        el.captionText.textContent = "Ready: n = " + n + " (" + inputKindLabel(cfg.kind) + ", " + ruleLabel(cfg.rule) + "). Press " + (state.s4Mode === "mission" ? "Run mission." : "Run.");
+        updatePrimaryButtons();
+      }
+
+      function applyStep4Result(resultObj) {
+        const n = resultObj.n;
+        const kind = resultObj.kind;
+        const rule = resultObj.rule;
+        const res = resultObj.res;
+
+        const lg = Math.round(Math.log2(n));
+        const worstLevels = n - 1;
+        const nLogN = Math.round(n * Math.log2(n));
+        const nSqHalf = Math.round((n * n) / 2);
+        const cls = classifyRun(n, res.levels);
+        const tierIcon = cls.tier === "worst" ? "▲" : (cls.tier === "best" ? "✓" : "●");
+
+        // C.3: Tier shown in caption (with ▲ ● ✓ icon at start) and table; bars show numbers only
+        el.captionText.textContent = tierIcon + " " + cls.caption;
+        el.captionBar.className = "caption-bar " + (cls.tier === "worst" ? "is-warn" : (cls.tier === "best" ? "is-done" : "is-mid"));
+
+        el.step4BarsTitle.textContent = "n = " + n + " (" + inputKindLabel(kind) + ", " + ruleLabel(rule) + ")";
+        el.barLevelsVal.textContent = res.levels + " / " + worstLevels;
+        el.barLevelsFill.style.width = Math.min(100, (res.levels / worstLevels) * 100).toFixed(1) + "%";
+        el.barLevelsFill.className = "bar-fill" + (cls.tier === "worst" ? " is-warn" : (cls.tier === "mid" ? " is-mid" : ""));
+
+        // C.4: Muted line under levels bar
+        el.step4StackWaitNote.textContent = "Calls waiting on the stack = levels + 1 → " + res.maxStackDepth + ". Very deep recursion in Java crashes with StackOverflowError.";
+
+        const logPct = (Math.log2(n) / worstLevels) * 100;
+        el.markLogN.style.left = logPct.toFixed(1) + "%";
+        el.lblLogN.style.left = logPct.toFixed(1) + "%";
+        el.lblLogN.className = "bar-marker-lbl" + (logPct < 18 ? " is-left" : "");
+        el.lblLogN.textContent = "about log₂ n=" + lg;
+        el.markNMinus1.style.left = "100%";
+        el.lblNMinus1.style.left = "100%";
+        el.lblNMinus1.textContent = "n−1=" + worstLevels;
+
+        const workMax = Math.max(nSqHalf, res.compareToCalls);
+        el.barWorkVal.textContent = res.compareToCalls + " comparisons";
+        el.barWorkFill.style.width = Math.min(100, (res.compareToCalls / workMax) * 100).toFixed(1) + "%";
+        el.barWorkFill.className = "bar-fill" + (cls.tier === "worst" ? " is-warn" : (cls.tier === "mid" ? " is-mid" : ""));
+
+        const nLogPct = (nLogN / workMax) * 100;
+        const nSqPct = (nSqHalf / workMax) * 100;
+        el.markNLogN.style.left = nLogPct.toFixed(1) + "%";
+        el.lblNLogN.style.left = nLogPct.toFixed(1) + "%";
+        el.lblNLogN.className = "bar-marker-lbl" + (nLogPct < 18 ? " is-left" : (nLogPct > 72 ? " is-right" : ""));
+        el.lblNLogN.textContent = "n log₂ n=" + nLogN;
+        el.markNSq2.style.left = nSqPct.toFixed(1) + "%";
+        el.lblNSq2.style.left = nSqPct.toFixed(1) + "%";
+        el.lblNSq2.textContent = "n²/2=" + nSqHalf;
+
+        // E.2: Show only "Shape of the recursion" tree for n <= 16 (array stays hidden)
+        if (n <= 16) {
+          el.treePanel.hidden = false;
+          const instantFrame = {
+            array: res.sortedArray,
+            locked: new Array(n).fill(true),
+            activeRange: null,
+            liftedPivot: null,
+            gapIdx: null,
+            pointers: null,
+            comparingIdx: null,
+            med3: null,
+            callStack: [],
+            codeLine: 7,
+            vars: {},
+            levels: res.levels,
+            compareToCalls: res.compareToCalls,
+            compsByDepth: res.compsByDepth,
+            treeState: {
+              revealedIds: res.treeNodes.map(function (t) { return t.id; }),
+              activeId: null,
+              finishedIds: res.treeNodes.map(function (t) { return t.id; })
+            },
+            isComplete: true
+          };
+          const treeLayout = computeTreeLayout(res.treeNodes, res.nodeMap);
+          renderTree(res, treeLayout, instantFrame);
+        } else {
+          el.treePanel.hidden = true;
+        }
+      }
+
+      function runStep4Config(cfg, allowMissionProgress) {
+        const n = cfg.n;
+        const kind = cfg.kind;
+        const rule = cfg.rule;
+        if (rule === "random" && state.s4Mode === "mission" && state.s4ActiveMission === 2) {
+          state.s4PivotSeed = nextSeed(state.s4PivotSeed);
+        }
+        const inp = generateInputArray(n, kind, state.s4InputSeed);
+        const res = executeQuicksort(inp, rule, state.s4PivotSeed, { buildTree: n <= 16 });
+        const cls = classifyRun(n, res.levels);
+        const tierIcon = cls.tier === "worst" ? "▲" : (cls.tier === "best" ? "✓" : "●");
+
+        state.s4LastResult = { n: n, kind: kind, rule: rule, res: res };
+
+        // B.3: Free-play runs never mark missions done
+        if (allowMissionProgress) {
+          const curM = state.s4ActiveMission;
+          if (curM === 1 && kind === "sorted" && rule === "first") {
+            state.s4Missions.m1Sizes.add(n);
+            const m1Order = [8, 16, 32, 64];
+            for (let k = 0; k < m1Order.length; k++) {
+              if (!state.s4Missions.m1Sizes.has(m1Order[k])) {
+                state.s4M1N = m1Order[k];
+                break;
+              }
+            }
+          } else if (curM === 2 && kind === "sorted" && rule === "random") {
+            state.s4Missions.m2Done = true;
+            state.s4Missions.m2LastLevels = res.levels;
+          } else if (curM === 3 && kind === "trap" && rule === "middle") {
+            state.s4Missions.m3Done = true;
+            state.s4Missions.m3LastLevels = res.levels;
+          } else if (curM === 4 && kind === "trap" && rule === "med3") {
+            state.s4Missions.m4Med3Run = { n: n, levels: res.levels };
+          } else if (curM === 4 && kind === "trap" && rule === "random") {
+            state.s4Missions.m4RandRun = { n: n, levels: res.levels };
+          }
+          if (kind === "equal" && rule === "middle" && allFourMissionsDone()) {
+            state.s4Missions.extraEqualDone = true;
+          }
+        }
+
+        renderStep4Controls();
+        applyStep4Result(state.s4LastResult);
+        announcePause(tierIcon + " " + cls.caption);
+
+        // D.1 & D.2: Keep last 8 runs in "Your runs"
+        state.s4History.unshift({
+          setup: shortSetupLabel(kind, rule),
+          n: n,
+          levels: res.levels,
+          calls: res.compareToCalls,
+          tier: cls.tier,
+          tierIcon: tierIcon
+        });
+        if (state.s4History.length > 8) state.s4History.length = 8;
+        renderStep4History();
+        updatePrimaryButtons();
+
+        // E.3: Scroll caption into view ONLY when single-column portrait (width < 720 && height > 460)
+        if (window.innerWidth < 720 && window.innerHeight > 460 && el.captionBar && el.captionBar.scrollIntoView) {
+          el.captionBar.scrollIntoView({
+            behavior: prefersReducedMotion() ? "auto" : "smooth",
+            block: "start"
+          });
+        }
+      }
+
+      function runStep4(recordRun) {
+        const cfg = getActiveStep4Config();
+        runStep4Config(cfg, state.s4Mode === "mission" && recordRun !== false);
+      }
+
+      function renderStep4History() {
+        if (state.s4History.length === 0) {
+          el.step4HistoryBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">Press Run to record your runs.</td></tr>';
+          return;
+        }
+        el.step4HistoryBody.innerHTML = state.s4History.map(function (h) {
+          const cls = h.tier === "worst" ? "status-tag-warn" : (h.tier === "best" ? "status-tag-good" : "status-tag-mid");
+          return "<tr>" +
+            "<td>" + h.setup + "</td>" +
+            '<td class="mono">' + h.n + "</td>" +
+            '<td class="mono ' + cls + '">' + h.tierIcon + " " + h.levels + "</td>" +
+            '<td class="mono">' + h.calls + "</td>" +
+          "</tr>";
+        }).join("");
+      }
+
+      function initStep4() {
+        state.trace = null;
+        renderStep4Controls();
+        renderStep4History();
+        if (state.s4LastResult) {
+          applyStep4Result(state.s4LastResult);
+          updatePrimaryButtons();
+        } else {
+          prepareStep4Ready();
+        }
+      }
+
+      /* -----------------------------------------------------------------------
+         STEP 5 SETUP (Quiz before reveal + 4 Library Cards)
+      ----------------------------------------------------------------------- */
+      function renderStep5Controls() {
+        const opts = [
+          { id: "a", label: "(a) less overhead from recursive calls" },
+          { id: "b", label: "(b) insertion sort is always faster" },
+          { id: "c", label: "(c) quicksort cannot sort small arrays" }
+        ];
+        let html = '<div class="s5-quiz-box">' +
+          '<p style="margin:0;font-weight:700;font-size:14px;">Why would a library switch to insertion sort for very small parts?</p>' +
+          '<div class="s5-quiz-opts" role="group" aria-label="Quick question">';
+        for (let k = 0; k < opts.length; k++) {
+          const o = opts[k];
+          html += '<button type="button" class="btn-chip s5-quiz-btn" data-opt="' + o.id + '" aria-pressed="' + (state.s5QuizChoice === o.id ? "true" : "false") + '">' + o.label + "</button>";
+        }
+        html += "</div>";
+
+        if (state.s5QuizChoice) {
+          let cls = "feedback-note";
+          let msg = "";
+          if (state.s5QuizChoice === "a") {
+            cls += " is-done";
+            msg = "Right! Recursive calls have overhead, so a simple loop is faster on tiny parts. Now tap the four cards below.";
+          } else if (state.s5QuizChoice === "b") {
+            cls += " is-warn";
+            msg = "Not quite — insertion sort is O(n²) on big inputs. Think about the cost of calling quicksort recursively.";
+          } else {
+            cls += " is-warn";
+            msg = "Quicksort can sort arrays of any size (even 2 elements). Think about the cost of many recursive calls.";
+          }
+          html += '<div class="' + cls + '">' + msg + "</div>";
+        }
+        html += "</div>";
+
+        el.stepSubcontrols.innerHTML = html;
+        el.stepSubcontrols.querySelectorAll(".s5-quiz-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s5QuizChoice = this.dataset.opt;
+            if (state.s5QuizChoice === "a") {
+              state.s5QuizSolved = true;
+            }
+            renderStep5Controls();
+            renderStep5Cards();
+            updateStep5Caption(true);
+          });
+        });
+      }
+
+      function renderStep5Cards() {
+        el.step5CardsPanel.hidden = !state.s5QuizSolved;
+        if (!state.s5QuizSolved) {
+          el.cardsGrid.innerHTML = "";
+          return;
+        }
+        el.cardsGrid.innerHTML = LIB_CARDS.map(function (c) {
+          const isOpen = Boolean(state.s5Opened[c.id]);
+          return (
+            '<div class="lib-card' + (isOpen ? " is-open" : "") + '">' +
+              '<button type="button" class="lib-card-btn" data-card="' + c.id + '" aria-expanded="' + (isOpen ? "true" : "false") + '">' +
+                "<span>" + c.title + "</span>" +
+                '<span class="lib-card-badge">' + (isOpen ? "Opened ✓" : "Tap to open") + "</span>" +
+              "</button>" +
+              '<div class="lib-card-body"' + (isOpen ? "" : " hidden") + ">" + c.body + "</div>" +
+            "</div>"
+          );
+        }).join("");
+
+        el.cardsGrid.querySelectorAll(".lib-card-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.s5Opened[this.dataset.card] = true;
+            renderStep5Cards();
+            updateStep5Caption(true);
+          });
+        });
+      }
+
+      function updateStep5Caption(shouldAnnounce) {
+        let msg = "";
+        if (!state.s5QuizSolved) {
+          el.captionBar.className = "caption-bar";
+          msg = "Answer the question above to unlock the real-library cards.";
+        } else {
+          const openedCount = Object.values(state.s5Opened).filter(Boolean).length;
+          if (openedCount === 4) {
+            el.captionBar.className = "caption-bar is-done";
+            msg = "Quicksort is O(n log n) — fast on average — and O(n²) — slow in the worst case. The pivot choice decides which.";
+          } else {
+            el.captionBar.className = "caption-bar";
+            msg = openedCount + " of 4 opened. Tap the remaining " + (4 - openedCount) + " card" + (4 - openedCount === 1 ? "" : "s") + ".";
+          }
+        }
+        el.captionText.textContent = msg;
+        if (shouldAnnounce) announcePause(msg);
+      }
+
+      function initStep5() {
+        state.trace = null;
+        renderStep5Controls();
+        renderStep5Cards();
+        updateStep5Caption(false);
+        updatePrimaryButtons();
+      }
+
+      /* =======================================================================
+         9. STEP SWITCHING & VIEW VISIBILITY
+      ======================================================================= */
+      function goToStep(stepNum) {
+        stopPlayback();
+        state.step = Math.max(1, Math.min(5, stepNum));
+
+        const meta = STEP_META[state.step];
+        el.stepCounter.textContent = "Step " + state.step + " of 5";
+        el.stepShortMobile.textContent = meta.short;
+        el.stepTitle.textContent = meta.title;
+        el.stepInstruction.textContent = meta.instruction;
+        el.stepTitle.parentElement.classList.toggle("step4-hide-land", state.step === 4);
+
+        // Roving tabindex on step tabs (J.2)
+        for (let t = 0; t < el.stepTabs.length; t++) {
+          const tab = el.stepTabs[t];
+          const s = Number(tab.dataset.step);
+          const selected = s === state.step;
+          tab.setAttribute("aria-selected", selected ? "true" : "false");
+          tab.setAttribute("tabindex", selected ? "0" : "-1");
+        }
+
+        const isAnimStep = state.step <= 3;
+        const isStep4 = state.step === 4;
+        const isStep5 = state.step === 5;
+
+        document.body.classList.toggle("is-step4", isStep4);
+        el.animControls.hidden = !isAnimStep;
+        el.step4RunGroup.hidden = !isStep4;
+        el.step4BottomBar.hidden = !isStep4;
+        el.step5ResetGroup.hidden = !isStep5;
+
+        el.countersBar.hidden = isStep4 || isStep5;
+        el.stackHeightPill.hidden = true;
+        el.ruleBadge.hidden = isStep5;
+        el.step2NoteCard.hidden = true;
+
+        el.arrayPanel.hidden = isStep4 || isStep5;
+        el.treePanel.hidden = isStep5;
+        el.treePanelTitle.textContent = isStep4 ? "Shape of the recursion" : "Recursion tree";
+        el.step3TablePanel.hidden = state.step !== 3;
+        el.step4BarsPanel.hidden = !isStep4;
+        el.step4HistoryPanel.hidden = !isStep4;
+        el.step5CardsPanel.hidden = !isStep5 || !state.s5QuizSolved;
+
+        const showSide = state.step === 2 || state.step === 3;
+        el.sideCol.hidden = !showSide;
+        el.workspace.classList.toggle("has-side", showSide);
+
+        if (state.step === 1) initStep1();
+        else if (state.step === 2) initStep2();
+        else if (state.step === 3) initStep3();
+        else if (state.step === 4) initStep4();
+        else if (state.step === 5) initStep5();
+      }
+
+      /* =======================================================================
+         10. EVENT BINDINGS
+      ======================================================================= */
+      el.stepTabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          goToStep(Number(this.dataset.step));
+        });
+        tab.addEventListener("keydown", function (e) {
+          let next = null;
+          const cur = Number(this.dataset.step);
+          if (e.key === "ArrowRight") next = cur === 5 ? 1 : cur + 1;
+          else if (e.key === "ArrowLeft") next = cur === 1 ? 5 : cur - 1;
+          else if (e.key === "Home") next = 1;
+          else if (e.key === "End") next = 5;
+          if (next !== null) {
+            e.preventDefault();
+            goToStep(next);
+            el.stepTabs[next - 1].focus();
+          }
+        });
+      });
+
+      el.btnBack.addEventListener("click", function () {
+        if (state.step > 1) goToStep(state.step - 1);
+      });
+
+      el.btnNext.addEventListener("click", function () {
+        if (state.step < 5) goToStep(state.step + 1);
+      });
+
+      el.btnStep.addEventListener("click", stepForward);
+      el.btnPlay.addEventListener("click", togglePlay);
+
+      el.btnReset.addEventListener("click", function () {
+        stopPlayback();
+        if (state.step === 1) initStep1();
+        else if (state.step === 2) initStep2();
+        else if (state.step === 3) loadStep3Trace();
+      });
+
+      el.speedBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.speed = this.dataset.speed;
+          el.speedBtns.forEach(function (b) {
+            b.setAttribute("aria-pressed", b.dataset.speed === state.speed ? "true" : "false");
+          });
+        });
+      });
+
+      el.btnRunScale.addEventListener("click", function () {
+        runStep4(true);
+      });
+      el.btnBottomRunScale.addEventListener("click", function () {
+        if (state.s4Mode === "mission" && allFourMissionsDone()) {
+          goToStep(5);
+        } else if (state.s4Mode === "mission" && isMissionDone(state.s4ActiveMission)) {
+          // Go to the first unfinished mission and bring its card into view
+          for (let num = 1; num <= 4; num++) {
+            if (!isMissionDone(num)) { state.s4ActiveMission = num; break; }
+          }
+          renderStep4Controls();
+          prepareStep4Ready();
+          const card = el.stepSubcontrols.querySelector(".mission-card");
+          if (card && card.scrollIntoView) {
+            card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+          }
+        } else {
+          runStep4(true);
+        }
+      });
+      el.btnResetScale.addEventListener("click", function () {
+        state.s4Mode = "mission";
+        state.s4ActiveMission = 1;
+        state.s4M1N = 8;
+        state.s4FreeOpen = false;
+        state.s4N = 32;
+        state.s4InputKind = "sorted";
+        state.s4Rule = "first";
+        state.s4LastResult = null;
+        state.s4History = [];
+        state.s4Missions = {
+          m1Sizes: new Set(),
+          m2Done: false,
+          m2LastLevels: null,
+          m3Done: false,
+          m3LastLevels: null,
+          m4Med3Run: null,
+          m4RandRun: null,
+          extraEqualDone: false
+        };
+        initStep4();
+      });
+
+      el.btnResetCards.addEventListener("click", function () {
+        state.s5QuizChoice = null;
+        state.s5QuizSolved = false;
+        state.s5Opened = { small: false, dual: false, timsort: false, introsort: false };
+        initStep5();
+      });
+
+      el.sideToggleBtn.addEventListener("click", function () {
+        state.sideOpenMobile = !state.sideOpenMobile;
+        el.sideDrawer.classList.toggle("is-collapsed", !state.sideOpenMobile);
+        this.setAttribute("aria-expanded", state.sideOpenMobile ? "true" : "false");
+      });
+
+      if (window.ResizeObserver) {
+        const ro = new ResizeObserver(function () {
+          if (state.lastRenderedFrame && !el.arrayPanel.hidden) {
+            updateBracketPosition(state.lastRenderedFrame);
+          }
+        });
+        ro.observe(el.arrayStage);
+      } else {
+        window.addEventListener("resize", function () {
+          if (state.lastRenderedFrame && !el.arrayPanel.hidden) {
+            updateBracketPosition(state.lastRenderedFrame);
+          }
+        });
+      }
+
+      /* =======================================================================
+         11. BOOTSTRAP
+      ======================================================================= */
+      window.selfTest = selfTest;
+      selfTest();
+      goToStep(1);
+    })();
+  </script>
+</body>
+</html>
