@@ -1,0 +1,2961 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>From lists to graphs</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #FFF3D6;
+    --ink: #2E3A59;
+    --ink-2: #4A5573;
+    --white: #FFFFFF;
+    --board-dot: #F3E7C6;
+    --blue: #3A86FF;
+    --blue-text: #1D4FB8;
+    --blue-tint: #DCE9FF;
+    --mint: #2EC4B6;
+    --mint-text: #0E6F66;
+    --mint-tint: #DDF7F3;
+    --purple: #8338EC;
+    --purple-text: #6A1FD0;
+    --purple-tint: #EFE6FD;
+    --pink: #FF006E;
+    --pink-text: #C2005A;
+    --pink-tint: #FFE3EE;
+    --gold: #FFBE0B;
+    --aside: #A39A85;
+    --aside-text: #6E6757;
+    --font: ui-rounded, "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    line-height: 1.42;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, input, label {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  .app {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 10px 8px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Header & Step Track */
+  .top-header {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  h1.app-title {
+    margin: 0;
+    font-size: clamp(1.3rem, 3vw, 1.75rem);
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .step-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    gap: 4px;
+    padding: 2px 0;
+  }
+
+  .step-track::before {
+    content: "";
+    position: absolute;
+    top: 22px;
+    left: 12.5%;
+    right: 12.5%;
+    height: 0;
+    border-top: 3px dotted var(--ink);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .track-step {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 5px 2px 4px;
+    margin: 0;
+    min-height: 44px;
+    min-width: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    color: var(--ink);
+  }
+
+  .track-step:focus-visible {
+    outline: 3px solid var(--blue-text);
+    outline-offset: 2px;
+    border-radius: 12px;
+  }
+
+  .track-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 3px solid var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+  }
+
+  .track-step.done .track-box {
+    background: var(--mint);
+    color: var(--ink);
+  }
+
+  .track-step.current .track-box {
+    background: var(--gold);
+    color: var(--ink);
+    box-shadow: 0 3px 0 var(--ink);
+  }
+
+  .track-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ink-2);
+    text-align: center;
+    line-height: 1.15;
+  }
+
+  .track-step.current .track-label {
+    font-weight: 900;
+    color: var(--ink);
+  }
+
+  /* Main Responsive Grid */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+
+  .board-col {
+    display: contents;
+  }
+
+  .board-card {
+    order: 1;
+  }
+
+  .task-card {
+    order: 2;
+  }
+
+  .edge-strip {
+    order: 3;
+  }
+
+  @media (min-width: 900px) {
+    .app {
+      padding: 18px 20px 28px;
+      gap: 16px;
+    }
+    .top-header {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .step-track {
+      width: 440px;
+      flex-shrink: 0;
+    }
+    .main-grid {
+      grid-template-columns: 58fr 42fr;
+      gap: 18px;
+    }
+    .board-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      grid-column: 1;
+      order: initial;
+    }
+    .board-card,
+    .edge-strip,
+    .task-card {
+      order: initial;
+    }
+    .task-card {
+      grid-column: 2;
+    }
+  }
+
+  /* Board & Task Cards */
+  .card {
+    background: var(--white);
+    border: 3px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 0 5px 0 var(--ink);
+  }
+
+  .board-card {
+    padding: 8px;
+    background-color: var(--white);
+    background-image: radial-gradient(var(--board-dot) 1.6px, transparent 1.7px);
+    background-size: 18px 18px;
+  }
+
+  .board-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 358 / 200;
+  }
+
+  svg.board-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+    user-select: none;
+  }
+
+  .vertex-hit-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .vertex-btn {
+    position: absolute;
+    width: 56px;
+    height: 56px;
+    transform: translate(-50%, -50%);
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .vertex-btn:focus-visible {
+    outline: 3px solid var(--blue-text);
+    outline-offset: 2px;
+  }
+
+  .arrowhead {
+    transition: opacity 0.6s ease;
+  }
+
+  .undirected .arrowhead {
+    opacity: 0;
+  }
+
+  .base-loop-halo,
+  .base-loop {
+    transition: opacity 0.6s ease, stroke 0.6s ease;
+  }
+
+  .undirected .base-loop-halo {
+    opacity: 0;
+  }
+
+  .undirected .base-loop {
+    stroke: var(--aside);
+    stroke-dasharray: 4 5;
+  }
+
+  @keyframes tap-pulse {
+    0% {
+      r: 23;
+      opacity: 0.95;
+      stroke-width: 5;
+    }
+    100% {
+      r: 38;
+      opacity: 0;
+      stroke-width: 1.5;
+    }
+  }
+
+  .pulse-ring {
+    fill: none;
+    stroke: var(--gold);
+    pointer-events: none;
+    animation: tap-pulse 0.42s ease-out forwards;
+  }
+
+  /* Task Card */
+  .task-card {
+    padding: 14px 15px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .task-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .step-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--blue-tint);
+    color: var(--blue-text);
+    font-size: 0.78rem;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  .task-counter {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--ink-2);
+  }
+
+  .definition-line {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--ink-2);
+  }
+
+  .definition-line strong {
+    color: var(--ink);
+    font-weight: 900;
+  }
+
+  /* Segmented Switch (Step 4) */
+  .segmented {
+    display: inline-flex;
+    border: 3px solid var(--ink);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--white);
+    width: fit-content;
+  }
+
+  .seg-btn {
+    min-height: 44px;
+    padding: 6px 16px;
+    border: none;
+    background: var(--white);
+    color: var(--ink);
+    font-size: 0.98rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .seg-btn + .seg-btn {
+    border-left: 3px solid var(--ink);
+  }
+
+  .seg-btn.active {
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  .seg-btn:focus-visible {
+    outline: 3px solid var(--blue-text);
+    outline-offset: -3px;
+  }
+
+  .question-text {
+    margin: 0;
+    font-size: 25px;
+    font-weight: 900;
+    line-height: 1.22;
+    color: var(--ink);
+  }
+
+  @media (max-width: 420px) {
+    .question-text {
+      font-size: 22px;
+    }
+  }
+
+  /* Route chips */
+  .route-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .route-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 2.5px solid var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 0.96rem;
+    font-weight: 900;
+  }
+
+  .route-chip.tapped {
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  .route-chip.next-tap {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold);
+  }
+
+  .route-arrow {
+    font-weight: 900;
+    color: var(--ink-2);
+    font-size: 0.95rem;
+  }
+
+  @keyframes gentle-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    50% { transform: translateX(6px); }
+    75% { transform: translateX(-3px); }
+  }
+
+  .shake {
+    animation: gentle-shake 0.32s ease;
+  }
+
+  /* Action area */
+  .action-area {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .btn {
+    min-height: 54px;
+    padding: 10px 18px;
+    border: 3px solid var(--ink);
+    border-radius: 16px;
+    box-shadow: 0 4px 0 var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 900;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, opacity 0.15s ease;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--ink);
+  }
+
+  .btn.primary {
+    background: var(--gold);
+    color: var(--ink);
+  }
+
+  .btn.full {
+    width: 100%;
+  }
+
+  .btn.choice {
+    flex: 1 1 120px;
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: 0 2px 0 var(--ink);
+  }
+
+  .btn:focus-visible {
+    outline: 3px solid var(--blue-text);
+    outline-offset: 2px;
+  }
+
+  .you-said-pill {
+    display: inline-flex;
+    width: fit-content;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--blue-tint);
+    color: var(--blue-text);
+    font-size: 0.9rem;
+    font-weight: 800;
+  }
+
+  .walk-prompt {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .hint-line {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--pink-text);
+    min-height: 1.2em;
+  }
+
+  /* Explore checklist (Step 1 Task 3) & Cycle slots (Step 3 Task 1) */
+  .explore-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .mini-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    border: 2.5px solid var(--ink);
+    background: var(--white);
+    font-size: 0.95rem;
+    font-weight: 900;
+    color: var(--ink);
+  }
+
+  .mini-token.done {
+    background: var(--mint-tint);
+    border-color: var(--mint);
+    color: var(--mint-text);
+  }
+
+  .cycle-slots {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cycle-slot {
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 2.5px solid var(--ink);
+    background: var(--white);
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .cycle-slot.found {
+    background: var(--purple-tint);
+    border-color: var(--purple);
+    color: var(--purple-text);
+  }
+
+  /* Toggle chips (Step 4 Task 3) */
+  .toggle-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .nbr-chip {
+    min-height: 44px;
+    min-width: 64px;
+    padding: 8px 16px;
+    border-radius: 14px;
+    border: 3px solid var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 3px 0 var(--ink);
+  }
+
+  .nbr-chip.selected {
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  .nbr-chip:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--ink);
+  }
+
+  .nbr-chip:focus-visible {
+    outline: 3px solid var(--blue-text);
+    outline-offset: 2px;
+  }
+
+  .nbr-chip:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Sequence row for search / free tasks */
+  .seq-row-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .seq-chips-box {
+    min-height: 46px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    border: 2.5px dashed var(--ink-2);
+    background: var(--white);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .seq-placeholder {
+    color: var(--ink-2);
+    font-size: 0.92rem;
+    font-weight: 700;
+  }
+
+  /* Feedback Box */
+  .feedback-box {
+    border: 3px solid var(--ink);
+    border-radius: 16px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--white);
+  }
+
+  .feedback-box.right,
+  .feedback-box.mint {
+    background: var(--mint-tint);
+    border-color: var(--mint);
+  }
+
+  .feedback-box.wrong,
+  .feedback-box.pink {
+    background: var(--pink-tint);
+    border-color: var(--pink);
+  }
+
+  .feedback-box.cycle {
+    background: var(--purple-tint);
+    border-color: var(--purple);
+  }
+
+  .feedback-box.info {
+    background: var(--blue-tint);
+    border-color: var(--blue);
+  }
+
+  .fb-status {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 900;
+  }
+
+  .feedback-box.right .fb-status,
+  .feedback-box.mint .fb-status {
+    color: var(--mint-text);
+  }
+
+  .feedback-box.wrong .fb-status,
+  .feedback-box.pink .fb-status {
+    color: var(--pink-text);
+  }
+
+  .feedback-box.cycle .fb-status {
+    color: var(--purple-text);
+  }
+
+  .feedback-box.info .fb-status {
+    color: var(--blue-text);
+  }
+
+  .fb-reason {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* Reset link inside card */
+  .card-footer-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 2px;
+  }
+
+  .reset-link {
+    min-height: 44px;
+    padding: 6px 10px;
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 0.88rem;
+    font-weight: 800;
+    text-decoration: underline;
+    cursor: pointer;
+    border-radius: 10px;
+  }
+
+  .reset-link:focus-visible {
+    outline: 3px solid var(--blue-text);
+    outline-offset: 2px;
+  }
+
+  /* Edge Strip */
+  .edge-strip {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .set-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .pair-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 10px;
+    border: 2px solid var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 0.88rem;
+    font-weight: 800;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+  }
+
+  .pair-chip.hl-gold {
+    background: #FFF0BF;
+    border-color: var(--gold);
+    color: var(--ink);
+  }
+
+  .pair-chip.hl-mint {
+    background: var(--mint-tint);
+    border-color: var(--mint);
+    color: var(--mint-text);
+  }
+
+  .pair-chip.hl-purple {
+    background: var(--purple-tint);
+    border-color: var(--purple);
+    color: var(--purple-text);
+  }
+
+  .pair-chip.loop-aside {
+    border-color: var(--aside);
+    color: var(--aside-text);
+    text-decoration: line-through;
+    background: var(--white);
+  }
+
+  .missing-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pair-chip.missing {
+    background: var(--pink-tint);
+    border: 2px dashed var(--pink);
+    color: var(--pink-text);
+  }
+
+  .edge-caption {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ink-2);
+  }
+
+  /* Phone landscape: board left, question right, edge strip below both (placed after base rules) */
+  @media (max-height: 480px) and (min-width: 520px) and (max-width: 899px) {
+    .app {
+      padding: 2px 8px 8px;
+      gap: 4px;
+    }
+    .top-header {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    h1.app-title {
+      font-size: 0.96rem;
+      white-space: nowrap;
+    }
+    .step-track {
+      width: 340px;
+      padding: 0;
+    }
+    .track-step {
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 2px;
+      padding: 2px;
+      min-height: 44px;
+    }
+    .track-box {
+      width: 24px;
+      height: 24px;
+      font-size: 12px;
+      border-width: 2.5px;
+      border-radius: 7px;
+    }
+    .track-label {
+      font-size: 0.68rem;
+    }
+    .step-track::before {
+      top: 14px;
+    }
+    .main-grid {
+      grid-template-columns: 0.82fr 1.18fr;
+      gap: 8px;
+    }
+    .board-col {
+      display: contents;
+    }
+    .card {
+      box-shadow: 0 3px 0 var(--ink);
+    }
+    .board-card {
+      grid-column: 1;
+      grid-row: 1;
+      order: initial;
+      padding: 6px;
+    }
+    .task-card {
+      grid-column: 2;
+      grid-row: 1;
+      order: initial;
+      padding: 6px 10px;
+      gap: 8px;
+    }
+    .step-pill {
+      padding: 2px 8px;
+      font-size: 0.68rem;
+    }
+    .task-counter {
+      font-size: 0.78rem;
+    }
+    .question-text {
+      font-size: 19px;
+      line-height: 1.12;
+    }
+    .definition-line {
+      font-size: 14px;
+      line-height: 1.18;
+    }
+    .route-row {
+      gap: 3px;
+    }
+    .route-chip {
+      min-width: 24px;
+      padding: 1px 5px;
+      font-size: 0.74rem;
+      border-width: 2px;
+    }
+    .route-arrow {
+      font-size: 0.72rem;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 4px 12px;
+      font-size: 15px;
+      box-shadow: 0 3px 0 var(--ink);
+    }
+    .feedback-box {
+      padding: 5px 9px;
+      gap: 2px;
+    }
+    .fb-status, .fb-reason {
+      font-size: 0.80rem;
+      line-height: 1.18;
+    }
+    #feedbackWrap .btn.primary {
+      margin-top: 4px !important;
+    }
+    .card-footer-row {
+      margin-top: 0;
+    }
+    .reset-link {
+      min-height: 44px;
+      padding: 4px 8px;
+    }
+    .edge-strip {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      order: initial;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top-header">
+    <h1 class="app-title">From lists to graphs</h1>
+    <nav class="step-track" aria-label="Steps">
+      <button type="button" class="track-step current" data-step="1" aria-current="step">
+        <span class="track-box">1</span>
+        <span class="track-label">Neighbours</span>
+      </button>
+      <button type="button" class="track-step" data-step="2">
+        <span class="track-box">2</span>
+        <span class="track-label">Paths</span>
+      </button>
+      <button type="button" class="track-step" data-step="3">
+        <span class="track-box">3</span>
+        <span class="track-label">Cycles</span>
+      </button>
+      <button type="button" class="track-step" data-step="4">
+        <span class="track-box">4</span>
+        <span class="track-label">Undirected</span>
+      </button>
+    </nav>
+  </header>
+
+  <div class="main-grid">
+    <div class="board-col">
+      <section class="card board-card" aria-label="Graph board">
+        <div class="board-stage">
+          <svg id="boardSvg" class="board-svg" viewBox="0 0 358 200" aria-hidden="true">
+            <g id="layerBaseEdges"></g>
+            <g id="layerHighlightEdges"></g>
+            <g id="layerVertices"></g>
+            <g id="layerHopBadges"></g>
+          </svg>
+          <div id="vertexHitLayer" class="vertex-hit-layer"></div>
+        </div>
+      </section>
+
+      <aside class="card edge-strip" aria-label="Vertices and edges">
+        <div id="vertexSetLine" class="set-line"></div>
+        <div id="edgeSetLine" class="set-line"></div>
+        <div id="missingLine" class="missing-line" hidden></div>
+        <p class="edge-caption">Edges are pairs: a relation on V.</p>
+      </aside>
+    </div>
+
+    <section class="card task-card" aria-label="Current task">
+      <div class="task-header">
+        <span id="stepPill" class="step-pill">STEP 1 · NEIGHBOURS</span>
+        <span id="taskCounter" class="task-counter">Task 1 of 3</span>
+      </div>
+
+      <p id="definitionLine" class="definition-line"></p>
+
+      <div id="modeSwitchArea" hidden>
+        <div class="segmented" role="group" aria-label="Graph mode">
+          <button type="button" id="btnModeDir" class="seg-btn active">Directed</button>
+          <button type="button" id="btnModeUndir" class="seg-btn">Undirected</button>
+        </div>
+      </div>
+
+      <h2 id="questionText" class="question-text"></h2>
+
+      <div id="routeRow" class="route-row" hidden></div>
+
+      <div id="taskBodyArea" class="action-area"></div>
+
+      <p id="hintLine" class="hint-line" hidden></p>
+
+      <div id="feedbackWrap" aria-live="polite"></div>
+
+      <div class="card-footer-row">
+        <button type="button" id="btnResetStep" class="reset-link">Reset this step</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  // =========================================================================
+  // Single source of truth (Example 5.3) — kept identical to verified model
+  // =========================================================================
+  const V = ["v1", "v2", "v3", "v4"];
+  const E = [["v1", "v2"], ["v2", "v2"], ["v2", "v3"], ["v3", "v1"], ["v3", "v4"]];
+  let directed = true;
+
+  function hasEdge(u, v, dir = directed) {
+    if (dir) {
+      return E.some(([a, b]) => a === u && b === v);
+    }
+    if (u === v) return false; // loops set aside in undirected mode
+    return E.some(([a, b]) => (a === u && b === v) || (a === v && b === u));
+  }
+
+  function findEdgeIndex(u, v, dir = directed) {
+    if (dir) {
+      return E.findIndex(([a, b]) => a === u && b === v);
+    }
+    if (u === v) return -1;
+    return E.findIndex(([a, b]) => (a === u && b === v) || (a === v && b === u));
+  }
+
+  function getNeighbours(u, dir = directed) {
+    return V.filter((v) => hasEdge(u, v, dir));
+  }
+
+  function _minCyclicRotation(arr) {
+    const n = arr.length;
+    if (n === 0) return "";
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      const rot = [];
+      for (let j = 0; j < n; j++) rot.push(arr[(i + j) % n]);
+      const key = rot.join(",");
+      if (best === null || key < best) best = key;
+    }
+    return best;
+  }
+
+  function canonicalCycleKey(seq, dir = directed) {
+    if (seq.length < 2 || seq[0] !== seq[seq.length - 1]) return "";
+    const core = seq.slice(0, -1);
+    const fwd = _minCyclicRotation(core);
+    if (dir) return fwd;
+    const rev = _minCyclicRotation([...core].reverse());
+    return fwd < rev ? fwd : rev;
+  }
+
+  function analyzeSequence(seq, dir = directed) {
+    const n = seq.length;
+    if (n === 0) {
+      return {
+        isPath: false,
+        length: 0,
+        hops: [],
+        firstInvalidIndex: -1,
+        missingEdge: null,
+        isClosed: false,
+        isSimple: false,
+        repeatedVertex: null,
+        reusedUndirectedEdge: false,
+        reusedEdgePair: null,
+        isCycle: false,
+        cycleKey: "",
+      };
+    }
+
+    const hops = [];
+    for (let i = 0; i < n - 1; i++) {
+      const u = seq[i];
+      const v = seq[i + 1];
+      const ok = hasEdge(u, v, dir);
+      const eIdx = ok ? findEdgeIndex(u, v, dir) : -1;
+      hops.push({ index: i, u, v, valid: ok, edgeIndex: eIdx });
+      if (!ok) {
+        return {
+          isPath: false,
+          length: i,
+          hops,
+          firstInvalidIndex: i,
+          missingEdge: [u, v],
+          isClosed: false,
+          isSimple: false,
+          repeatedVertex: null,
+          reusedUndirectedEdge: false,
+          reusedEdgePair: null,
+          isCycle: false,
+          cycleKey: "",
+        };
+      }
+    }
+
+    const length = n - 1;
+    const isClosed = n >= 2 && seq[0] === seq[n - 1];
+
+    // Simple: no vertex repeats, except x1 = xn allowed
+    const checkSlice = isClosed ? seq.slice(0, -1) : seq;
+    const seen = new Set();
+    let repeatedVertex = null;
+    for (const v of checkSlice) {
+      if (seen.has(v)) {
+        repeatedVertex = v;
+        break;
+      }
+      seen.add(v);
+    }
+    const isSimple = repeatedVertex === null;
+
+    // Undirected cycle must not reuse an edge {a, b} = {b, a}
+    let reusedUndirectedEdge = false;
+    let reusedEdgePair = null;
+    if (!dir) {
+      const usedEdges = new Set();
+      for (const h of hops) {
+        const pairKey = h.u < h.v ? `${h.u}|${h.v}` : `${h.v}|${h.u}`;
+        if (usedEdges.has(pairKey)) {
+          reusedUndirectedEdge = true;
+          reusedEdgePair = [h.u, h.v];
+          break;
+        }
+        usedEdges.add(pairKey);
+      }
+    }
+
+    const isCycle = isClosed && isSimple && (dir || !reusedUndirectedEdge);
+    const cycleKey = isCycle ? canonicalCycleKey(seq, dir) : "";
+
+    return {
+      isPath: true,
+      length,
+      hops,
+      firstInvalidIndex: -1,
+      missingEdge: null,
+      isClosed,
+      isSimple,
+      repeatedVertex,
+      reusedUndirectedEdge,
+      reusedEdgePair,
+      isCycle,
+      cycleKey,
+    };
+  }
+
+  // Expose pure model for verification
+  window.__graphApi = {
+    V,
+    E,
+    get directed() { return directed; },
+    hasEdge,
+    getNeighbours,
+    analyzeSequence,
+    canonicalCycleKey,
+  };
+
+  // =========================================================================
+  // Board Geometry (358 x 200 mockup coordinates)
+  // =========================================================================
+  const VB_W = 358;
+  const VB_H = 200;
+  const POS = {
+    v1: { x: 40,  y: 130 },
+    v2: { x: 133, y: 130 },
+    v3: { x: 226, y: 130 },
+    v4: { x: 319, y: 130 },
+  };
+  const VERTEX_R = 23;
+
+  const PAL = {
+    ink: "#2E3A59",
+    white: "#FFFFFF",
+    blue: "#3A86FF",
+    mint: "#2EC4B6",
+    purple: "#8338EC",
+    pink: "#FF006E",
+    pinkText: "#C2005A",
+    gold: "#FFBE0B",
+    aside: "#A39A85",
+  };
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, String(v));
+    }
+    return el;
+  }
+
+  function makeArrowhead(tipX, tipY, dirX, dirY, color, size = 10) {
+    const len = Math.hypot(dirX, dirY) || 1;
+    const ux = dirX / len;
+    const uy = dirY / len;
+    const px = -uy;
+    const py = ux;
+    const bx = tipX - ux * size;
+    const by = tipY - uy * size;
+    const hw = size * 0.48;
+    const p1 = `${tipX.toFixed(1)},${tipY.toFixed(1)}`;
+    const p2 = `${(bx + px * hw).toFixed(1)},${(by + py * hw).toFixed(1)}`;
+    const p3 = `${(bx - px * hw).toFixed(1)},${(by - py * hw).toFixed(1)}`;
+    return svgEl("polygon", { points: `${p1} ${p2} ${p3}`, fill: color });
+  }
+
+  function getEdgeGeom(u, v) {
+    if (u === v && u === "v2") {
+      // Loop on v2: M 122 111 C 104 60, 162 60, 144 111
+      return {
+        d: "M 122 111 C 104 60, 162 60, 144 111",
+        tipX: 144,
+        tipY: 111,
+        dirX: 144 - 162,
+        dirY: 111 - 60,
+        midX: 133,
+        midY: 73,
+        isLoop: true,
+      };
+    }
+
+    if ((u === "v3" && v === "v1") || (u === "v1" && v === "v3")) {
+      // Arc v3 -> v1: M 212 112 Q 133 -10 60 103 with arrowhead at (54, 112)
+      if (u === "v3" && v === "v1") {
+        return {
+          d: "M 212 112 Q 133 -10 60 103",
+          tipX: 54,
+          tipY: 112,
+          dirX: 54 - 60,
+          dirY: 112 - 103,
+          midX: 133,
+          midY: 48,
+          isArc: true,
+        };
+      }
+      return {
+        d: "M 54 112 Q 133 -10 212 112",
+        tipX: 212,
+        tipY: 112,
+        dirX: 212 - 133,
+        dirY: 112 - (-10),
+        midX: 133,
+        midY: 48,
+        isArc: true,
+      };
+    }
+
+    // Straight edges in the row
+    const a = POS[u];
+    const b = POS[v];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const pad = VERTEX_R + 2;
+    const sx = a.x + ux * pad;
+    const sy = a.y + uy * pad;
+    const ex = b.x - ux * pad;
+    const ey = b.y - uy * pad;
+    return {
+      d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+      tipX: ex,
+      tipY: ey,
+      dirX: ux,
+      dirY: uy,
+      midX: (sx + ex) / 2,
+      midY: (sy + ey) / 2,
+      isStraight: true,
+    };
+  }
+
+  function getMissingEdgeGeom(u, v) {
+    if (u === v) {
+      const c = POS[u];
+      const x1 = c.x - 11;
+      const x2 = c.x + 11;
+      const yBase = c.y - 19;
+      return {
+        d: `M ${x1} ${yBase} C ${c.x - 29} ${c.y - 70}, ${c.x + 29} ${c.y - 70}, ${x2} ${yBase}`,
+        tipX: x2,
+        tipY: yBase,
+        dirX: -18,
+        dirY: 51,
+        lblX: c.x,
+        lblY: c.y - 72,
+      };
+    }
+
+    const i1 = V.indexOf(u);
+    const i2 = V.indexOf(v);
+    const span = Math.abs(i1 - i2);
+
+    // Exact mockup curve for (v1, v3)
+    if (u === "v1" && v === "v3") {
+      return {
+        d: "M 56 148 Q 133 200 204 154",
+        tipX: 210,
+        tipY: 148,
+        dirX: 210 - 204,
+        dirY: 148 - 154,
+        lblX: 133,
+        lblY: 175,
+      };
+    }
+
+    const a = POS[u];
+    const b = POS[v];
+    const sign = b.x > a.x ? 1 : -1;
+    const sx = a.x + sign * 16;
+    const sy = a.y + 18;
+    const ex = b.x - sign * 22;
+    const ey = b.y + 24;
+    const tipX = b.x - sign * 16;
+    const tipY = b.y + 18;
+    const ctrlX = (a.x + b.x) / 2;
+    const ctrlY = span === 1 ? 182 : (span === 2 ? 200 : 206);
+    const lblY = span === 1 ? 170 : (span === 2 ? 175 : 179);
+
+    return {
+      d: `M ${sx} ${sy} Q ${ctrlX} ${ctrlY} ${ex} ${ey}`,
+      tipX,
+      tipY,
+      dirX: tipX - ex,
+      dirY: tipY - ey,
+      lblX: ctrlX,
+      lblY,
+    };
+  }
+
+  // =========================================================================
+  // Step & Task Definitions (exact copy from Section 4)
+  // =========================================================================
+  const STEP_META = {
+    1: {
+      pill: "STEP 1 · NEIGHBOURS",
+      label: "Neighbours",
+      def: "If an edge goes from u to v, then v is a <strong>neighbour</strong> of u.",
+      totalTasks: 3,
+    },
+    2: {
+      pill: "STEP 2 · PATHS",
+      label: "Paths",
+      def: "A <strong>path</strong> follows edges in their direction. Its <strong>length</strong> is the number of edges.",
+      totalTasks: 4,
+    },
+    3: {
+      pill: "STEP 3 · CYCLES",
+      label: "Cycles",
+      def: "A path is <strong>simple</strong> if no vertex repeats (the last may equal the first). A simple path that ends where it started is a <strong>cycle</strong>.",
+      totalTasks: 2,
+    },
+    4: {
+      pill: "STEP 4 · UNDIRECTED",
+      label: "Undirected",
+      def: "In an <strong>undirected</strong> graph, (u, v) = (v, u): every edge works both ways.",
+      totalTasks: 5,
+    },
+  };
+
+  function makeInitialStepStates() {
+    return {
+      1: {
+        finished: false,
+        task: 1, // 1..3
+        t1: { phase: "predict", choice: null },
+        t2: { phase: "predict", choice: null },
+        t3: { visited: new Set(), selected: null, feedback: null },
+      },
+      2: {
+        finished: false,
+        task: 1, // 1..4
+        t1: { phase: "predict", choice: null, walked: 0 },
+        t2: { phase: "predict", choice: null, walked: 0 },
+        t3: { phase: "predict", choice: null, walked: 0 },
+        t4: { seq: [], checked: false, hasCheckedOnce: false, result: null },
+      },
+      3: {
+        finished: false,
+        task: 1, // 1..2
+        t1: { seq: [], checked: false, foundLoop: false, foundCycle3: false, result: null },
+        t2: { phase: "predict", choice: null, walked: 0 },
+      },
+      4: {
+        finished: false,
+        directed: true,
+        task: 1, // 1..5
+        t1: { switched: false },
+        t2: { phase: "predict", choice: null, walked: 0 },
+        t3: { selected: new Set(), checked: false, right: false },
+        t4: { phase: "predict", choice: null, walked: 0 },
+        t5: { seq: [], checked: false, foundUndirCycle: false, result: null },
+      },
+    };
+  }
+
+  let currentStep = 1;
+  let steps = makeInitialStepStates();
+  let hintMsg = "";
+  let animTimers = [];
+  let isAnimating = false;
+  let shouldScrollFeedback = false;
+
+  // DOM refs
+  const boardSvg = document.getElementById("boardSvg");
+  const layerBaseEdges = document.getElementById("layerBaseEdges");
+  const layerHighlightEdges = document.getElementById("layerHighlightEdges");
+  const layerVertices = document.getElementById("layerVertices");
+  const layerHopBadges = document.getElementById("layerHopBadges");
+  const vertexHitLayer = document.getElementById("vertexHitLayer");
+  const vertexSetLine = document.getElementById("vertexSetLine");
+  const edgeSetLine = document.getElementById("edgeSetLine");
+  const missingLine = document.getElementById("missingLine");
+  const stepPill = document.getElementById("stepPill");
+  const taskCounter = document.getElementById("taskCounter");
+  const definitionLine = document.getElementById("definitionLine");
+  const modeSwitchArea = document.getElementById("modeSwitchArea");
+  const btnModeDir = document.getElementById("btnModeDir");
+  const btnModeUndir = document.getElementById("btnModeUndir");
+  const questionText = document.getElementById("questionText");
+  const routeRow = document.getElementById("routeRow");
+  const taskBodyArea = document.getElementById("taskBodyArea");
+  const hintLine = document.getElementById("hintLine");
+  const feedbackWrap = document.getElementById("feedbackWrap");
+  const btnResetStep = document.getElementById("btnResetStep");
+  const trackButtons = Array.from(document.querySelectorAll(".track-step"));
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function clearAnimTimers() {
+    for (const id of animTimers) clearTimeout(id);
+    animTimers = [];
+    isAnimating = false;
+  }
+
+  function setHint(msg) {
+    hintMsg = msg;
+    hintLine.textContent = msg;
+    hintLine.hidden = !msg;
+  }
+
+  function scrollFeedbackIfNeeded() {
+    if (!shouldScrollFeedback) return;
+    shouldScrollFeedback = false;
+    const firstEl = feedbackWrap.firstElementChild;
+    const lastEl = feedbackWrap.lastElementChild;
+    if (!firstEl || !lastEl) return;
+
+    const top = firstEl.getBoundingClientRect().top;
+    const bottom = lastEl.getBoundingClientRect().bottom;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const behavior = prefersReducedMotion() ? "auto" : "smooth";
+
+    if (bottom - top > vh) {
+      window.scrollBy({ top, behavior });
+    } else if (bottom > vh) {
+      window.scrollBy({ top: bottom - (vh - 12), behavior });
+    } else if (top < 0) {
+      window.scrollBy({ top: top - 12, behavior });
+    }
+  }
+
+  function pulseVertex(v) {
+    if (prefersReducedMotion()) return;
+    const p = POS[v];
+    const ring = svgEl("circle", {
+      cx: p.x,
+      cy: p.y,
+      r: VERTEX_R,
+      class: "pulse-ring",
+    });
+    layerHopBadges.appendChild(ring);
+    setTimeout(() => {
+      if (ring.parentNode) ring.parentNode.removeChild(ring);
+    }, 450);
+  }
+
+  function triggerRouteShake() {
+    if (prefersReducedMotion()) return;
+    routeRow.classList.remove("shake");
+    void routeRow.offsetWidth;
+    routeRow.classList.add("shake");
+  }
+
+  // =========================================================================
+  // Guided Tasks Metadata
+  // =========================================================================
+  const GUIDED_ROUTES = {
+    "2-1": {
+      question: "Is (v3, v1) a path?",
+      choices: ["Path", "Not a path"],
+      expectedChoice: "Path",
+      route: ["v3", "v1"],
+      reason: "Path ✓ length 1. One edge: (v3, v1).",
+      nextLabel: "Continue →",
+    },
+    "2-2": {
+      question: "Is (v1, v3) a path?",
+      choices: ["Path", "Not a path"],
+      expectedChoice: "Not a path",
+      route: ["v1", "v3"],
+      reason: "Not a path ✗. (v1, v3) is not in E. Only (v3, v1) is: direction matters.",
+      nextLabel: "Continue →",
+    },
+    "2-3": {
+      question: "Is (v2, v2, v3, v1, v2, v3, v4) a path?",
+      choices: ["Path", "Not a path"],
+      expectedChoice: "Path",
+      route: ["v2", "v2", "v3", "v1", "v2", "v3", "v4"],
+      reason: "Path ✓ length 6. It visits v2 three times. A path may repeat vertices.",
+      nextLabel: "Continue →",
+    },
+    "3-2": {
+      question: "Is (v2, v2, v3, v1, v2) a cycle?",
+      choices: ["Cycle", "Not a cycle"],
+      expectedChoice: "Not a cycle",
+      route: ["v2", "v2", "v3", "v1", "v2"],
+      reason: "Path ✓ length 4, and it ends where it started, but v2 repeats in the middle. Not simple, so not a cycle.",
+      nextLabel: "Next step: Undirected →",
+    },
+    "4-2": {
+      question: "Is (v1, v3) a path now?",
+      choices: ["Path", "Not a path"],
+      expectedChoice: "Path",
+      route: ["v1", "v3"],
+      reason: "Path ✓ length 1. (v1, v3) = (v3, v1), which is in E.",
+      nextLabel: "Continue →",
+    },
+    "4-4": {
+      question: "Is (v1, v3, v1) a cycle?",
+      choices: ["Cycle", "Not a cycle"],
+      expectedChoice: "Not a cycle",
+      route: ["v1", "v3", "v1"],
+      reason: "Path ✓ length 2, but it uses the edge {v1, v3} twice. Not a cycle: in an undirected graph a cycle needs at least three vertices.",
+      nextLabel: "Continue →",
+    },
+  };
+
+  function getCurrentTaskData() {
+    const st = steps[currentStep];
+    return { st, task: st.task };
+  }
+
+  // =========================================================================
+  // Visual State Derived Strictly from Current Step/Task State
+  // =========================================================================
+  function computeBoardVisuals() {
+    const vis = {
+      tappedVertices: new Set(),
+      goldNextVertex: null,
+      goldRings: new Set(),
+      pinkDashedRing: null,
+      goldEdgeIndices: new Set(),
+      hops: [], // { u, v, color, hopNum, dashed, edgeIndex }
+      chipHl: new Map(), // edgeIndex -> "hl-gold" | "hl-mint" | "hl-purple"
+      missingEdge: null,
+    };
+
+    if (currentStep === 1) {
+      const s1 = steps[1];
+      if (s1.task === 1 || s1.task === 2) {
+        const tObj = s1.task === 1 ? s1.t1 : s1.t2;
+        const targetV = s1.task === 1 ? "v2" : "v3";
+        if (tObj.phase === "walk") {
+          vis.goldNextVertex = targetV;
+        } else if (tObj.phase === "result") {
+          vis.tappedVertices.add(targetV);
+          for (const n of getNeighbours(targetV, true)) {
+            vis.goldRings.add(n);
+          }
+          E.forEach(([a, b], idx) => {
+            if (a === targetV) {
+              vis.goldEdgeIndices.add(idx);
+              vis.chipHl.set(idx, "hl-gold");
+            }
+          });
+        }
+      } else if (s1.task === 3 && s1.t3.selected) {
+        const sel = s1.t3.selected;
+        vis.tappedVertices.add(sel);
+        for (const n of getNeighbours(sel, true)) {
+          vis.goldRings.add(n);
+        }
+        E.forEach(([a, b], idx) => {
+          if (a === sel) {
+            vis.goldEdgeIndices.add(idx);
+            vis.chipHl.set(idx, "hl-gold");
+          }
+        });
+      }
+      return vis;
+    }
+
+    // Step 4 blocked in Directed mode during tasks 2..5
+    if (currentStep === 4 && steps[4].task >= 2 && directed) {
+      return vis;
+    }
+
+    // Step 4 Task 3 neighbour predict
+    if (currentStep === 4 && steps[4].task === 3) {
+      const t3 = steps[4].t3;
+      if (t3.checked) {
+        vis.tappedVertices.add("v3");
+        for (const n of getNeighbours("v3", false)) {
+          vis.goldRings.add(n);
+        }
+        E.forEach(([a, b], idx) => {
+          if ((a === "v3" || b === "v3") && a !== b) {
+            vis.goldEdgeIndices.add(idx);
+            vis.chipHl.set(idx, "hl-gold");
+          }
+        });
+      }
+      return vis;
+    }
+
+    // Guided Walk tasks (2-1, 2-2, 2-3, 3-2, 4-2, 4-4)
+    const gKey = `${currentStep}-${steps[currentStep].task}`;
+    if (GUIDED_ROUTES[gKey]) {
+      const cfg = GUIDED_ROUTES[gKey];
+      const stObj = steps[currentStep][`t${steps[currentStep].task}`];
+      const walkedCount = stObj.walked;
+      const walkedSeq = cfg.route.slice(0, walkedCount);
+      for (const v of walkedSeq) vis.tappedVertices.add(v);
+
+      if (stObj.phase === "walk" && walkedCount < cfg.route.length) {
+        vis.goldNextVertex = cfg.route[walkedCount];
+      }
+
+      const res = analyzeSequence(walkedSeq, directed);
+      for (const h of res.hops) {
+        if (h.valid) {
+          vis.hops.push({
+            u: h.u,
+            v: h.v,
+            edgeIndex: h.edgeIndex,
+            color: PAL.mint,
+            hopNum: h.index + 1,
+            dashed: false,
+          });
+          vis.chipHl.set(h.edgeIndex, "hl-mint");
+        } else {
+          vis.hops.push({
+            u: h.u,
+            v: h.v,
+            edgeIndex: -1,
+            color: PAL.pink,
+            hopNum: null,
+            dashed: true,
+          });
+          vis.missingEdge = [h.u, h.v];
+        }
+      }
+      if (gKey === "3-2" && stObj.phase === "result" && res.repeatedVertex) {
+        vis.pinkDashedRing = res.repeatedVertex;
+      }
+      return vis;
+    }
+
+    // Search & Free tasks (2-4, 3-1, 4-5)
+    let freeObj = null;
+    if (currentStep === 2 && steps[2].task === 4) freeObj = steps[2].t4;
+    if (currentStep === 3 && steps[3].task === 1) freeObj = steps[3].t1;
+    if (currentStep === 4 && steps[4].task === 5) freeObj = steps[4].t5;
+
+    if (freeObj) {
+      for (const v of freeObj.seq) vis.tappedVertices.add(v);
+      const shownHops = freeObj._animHops || (freeObj.checked && freeObj.result ? freeObj.result._drawHops : []);
+      if (shownHops && shownHops.length > 0) {
+        const isCycle = freeObj.checked && freeObj.result && freeObj.result.isCycle;
+        for (const h of shownHops) {
+          vis.hops.push(h);
+          if (!h.dashed && h.edgeIndex >= 0) {
+            vis.chipHl.set(h.edgeIndex, isCycle ? "hl-purple" : "hl-mint");
+          }
+          if (h.dashed) {
+            vis.missingEdge = [h.u, h.v];
+          }
+        }
+        if (freeObj.checked && freeObj.result && freeObj.result.repeatedVertex) {
+          vis.pinkDashedRing = freeObj.result.repeatedVertex;
+        }
+      }
+    }
+
+    return vis;
+  }
+
+  // =========================================================================
+  // Render Board SVG & Transparent Hit Buttons
+  // =========================================================================
+  function renderBaseBoard() {
+    boardSvg.classList.toggle("undirected", !directed);
+    layerBaseEdges.innerHTML = "";
+
+    E.forEach(([u, v]) => {
+      const g = getEdgeGeom(u, v);
+      if (g.isLoop) {
+        layerBaseEdges.appendChild(svgEl("path", {
+          d: g.d,
+          fill: "none",
+          stroke: PAL.gold,
+          "stroke-opacity": "0.48",
+          "stroke-width": "11",
+          "stroke-linecap": "round",
+          class: "base-loop-halo",
+        }));
+      }
+      layerBaseEdges.appendChild(svgEl("path", {
+        d: g.d,
+        fill: "none",
+        stroke: PAL.ink,
+        "stroke-width": "4.5",
+        "stroke-linecap": "round",
+        class: g.isLoop ? "base-loop" : "",
+      }));
+      const tip = makeArrowhead(g.tipX, g.tipY, g.dirX, g.dirY, PAL.ink, 10.5);
+      tip.classList.add("arrowhead");
+      layerBaseEdges.appendChild(tip);
+    });
+  }
+
+  function computeHopBadgePos(u, v, edgeReuseCount) {
+    const g = getEdgeGeom(u, v);
+    const key = u < v ? `${u}|${v}` : `${v}|${u}`;
+    const seen = edgeReuseCount.get(key) || 0;
+    edgeReuseCount.set(key, seen + 1);
+
+    if (g.isArc) {
+      if (seen === 0) return { x: 173, y: 66 };
+      if (seen === 1) return { x: 97, y: 61 };
+      return { x: 133, y: 48 - (seen - 1) * 28 };
+    }
+    if (g.isLoop) {
+      return { x: 133, y: 73 - seen * 28 };
+    }
+    return { x: g.midX, y: g.midY - seen * 28 };
+  }
+
+  window.__badgeCheck = function () {
+    const cases = [
+      { name: "directed (v2,v2,v3,v1,v2,v3,v4)", seq: ["v2", "v2", "v3", "v1", "v2", "v3", "v4"], dir: true },
+      { name: "undirected (v1,v3,v1)", seq: ["v1", "v3", "v1"], dir: false },
+      { name: "directed (v2,v3,v1,v2)", seq: ["v2", "v3", "v1", "v2"], dir: true },
+    ];
+    const clashes = [];
+    for (const c of cases) {
+      const res = analyzeSequence(c.seq, c.dir);
+      const counts = new Map();
+      const centers = res.hops.filter((h) => h.valid).map((h) => {
+        const pos = computeHopBadgePos(h.u, h.v, counts);
+        return { hop: h.index + 1, ...pos };
+      });
+      for (let i = 0; i < centers.length; i++) {
+        for (let j = i + 1; j < centers.length; j++) {
+          const d = Math.hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y);
+          if (d < 28 - 1e-9) {
+            clashes.push({ case: c.name, hopA: centers[i].hop, hopB: centers[j].hop, dist: d });
+          }
+        }
+      }
+    }
+    return clashes;
+  };
+
+  function renderBoardInteractive(vis) {
+    layerHighlightEdges.innerHTML = "";
+    layerVertices.innerHTML = "";
+    layerHopBadges.innerHTML = "";
+
+    // Gold outgoing edges (Step 1 & Step 4 Task 3)
+    for (const eIdx of vis.goldEdgeIndices) {
+      const [u, v] = E[eIdx];
+      const g = getEdgeGeom(u, v);
+      layerHighlightEdges.appendChild(svgEl("path", {
+        d: g.d,
+        fill: "none",
+        stroke: PAL.gold,
+        "stroke-width": "6.5",
+        "stroke-linecap": "round",
+      }));
+      if (directed) {
+        layerHighlightEdges.appendChild(makeArrowhead(g.tipX, g.tipY, g.dirX, g.dirY, PAL.gold, 11.5));
+      }
+    }
+
+    // Path / Cycle / Missing hops
+    const edgeReuseCount = new Map();
+    for (const h of vis.hops) {
+      if (h.dashed) {
+        const mg = getMissingEdgeGeom(h.u, h.v);
+        layerHighlightEdges.appendChild(svgEl("path", {
+          d: mg.d,
+          fill: "none",
+          stroke: PAL.pink,
+          "stroke-width": "4",
+          "stroke-dasharray": "7 5",
+          "stroke-linecap": "round",
+        }));
+        layerHighlightEdges.appendChild(makeArrowhead(mg.tipX, mg.tipY, mg.dirX, mg.dirY, PAL.pink, 10));
+
+        const rect = svgEl("rect", {
+          x: mg.lblX - 32,
+          y: mg.lblY - 10.5,
+          width: 64,
+          height: 21,
+          rx: 7,
+          fill: PAL.white,
+          stroke: PAL.pink,
+          "stroke-width": "2",
+        });
+        const txt = svgEl("text", {
+          x: mg.lblX,
+          y: mg.lblY + 4.5,
+          "text-anchor": "middle",
+          fill: PAL.pinkText,
+          "font-size": "14",
+          "font-weight": "900",
+        });
+        txt.textContent = "no edge";
+        layerHopBadges.appendChild(rect);
+        layerHopBadges.appendChild(txt);
+        continue;
+      }
+
+      const g = getEdgeGeom(h.u, h.v);
+      layerHighlightEdges.appendChild(svgEl("path", {
+        d: g.d,
+        fill: "none",
+        stroke: h.color,
+        "stroke-width": "6",
+        "stroke-linecap": "round",
+      }));
+      if (directed) {
+        layerHighlightEdges.appendChild(makeArrowhead(g.tipX, g.tipY, g.dirX, g.dirY, h.color, 11.5));
+      }
+
+      if (h.hopNum != null) {
+        const pos = computeHopBadgePos(h.u, h.v, edgeReuseCount);
+        const bx = pos.x;
+        const by = pos.y;
+
+        layerHopBadges.appendChild(svgEl("circle", {
+          cx: bx,
+          cy: by,
+          r: 13,
+          fill: PAL.mint,
+          stroke: PAL.ink,
+          "stroke-width": "2.5",
+        }));
+        const num = svgEl("text", {
+          x: bx,
+          y: by + 5,
+          "text-anchor": "middle",
+          fill: PAL.ink,
+          "font-size": "15",
+          "font-weight": "900",
+        });
+        num.textContent = String(h.hopNum);
+        layerHopBadges.appendChild(num);
+      }
+    }
+
+    // Vertex pieces (with 3px navy shadow disc below)
+    V.forEach((v) => {
+      const p = POS[v];
+      const isTapped = vis.tappedVertices.has(v);
+
+      if (vis.goldNextVertex === v || vis.goldRings.has(v)) {
+        layerVertices.appendChild(svgEl("circle", {
+          cx: p.x,
+          cy: p.y,
+          r: VERTEX_R + 7,
+          fill: "none",
+          stroke: PAL.gold,
+          "stroke-width": "5",
+        }));
+      }
+
+      if (vis.pinkDashedRing === v) {
+        layerVertices.appendChild(svgEl("circle", {
+          cx: p.x,
+          cy: p.y,
+          r: VERTEX_R + 7,
+          fill: "none",
+          stroke: PAL.pink,
+          "stroke-width": "4.5",
+          "stroke-dasharray": "5 4",
+        }));
+      }
+
+      // 3px shadow disc below piece
+      layerVertices.appendChild(svgEl("circle", {
+        cx: p.x,
+        cy: p.y + 3,
+        r: VERTEX_R,
+        fill: PAL.ink,
+      }));
+
+      // Piece body
+      layerVertices.appendChild(svgEl("circle", {
+        cx: p.x,
+        cy: p.y,
+        r: VERTEX_R,
+        fill: isTapped ? PAL.ink : PAL.blue,
+        stroke: PAL.ink,
+        "stroke-width": "3",
+      }));
+
+      const lbl = svgEl("text", {
+        x: p.x,
+        y: p.y + 6,
+        "text-anchor": "middle",
+        fill: PAL.white,
+        "font-size": "18",
+        "font-weight": "900",
+      });
+      lbl.textContent = v;
+      layerVertices.appendChild(lbl);
+    });
+  }
+
+  function initHitButtons() {
+    vertexHitLayer.innerHTML = "";
+    V.forEach((v) => {
+      const p = POS[v];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "vertex-btn";
+      btn.style.left = `${(p.x / VB_W) * 100}%`;
+      btn.style.top = `${(p.y / VB_H) * 100}%`;
+      btn.setAttribute("aria-label", `vertex ${v}`);
+      btn.dataset.vertex = v;
+      btn.addEventListener("click", () => handleBoardVertexTap(v));
+      vertexHitLayer.appendChild(btn);
+    });
+  }
+
+  // =========================================================================
+  // Edge Strip
+  // =========================================================================
+  function renderEdgeStrip(vis) {
+    vertexSetLine.textContent = `V = {${V.join(", ")}}`;
+
+    edgeSetLine.innerHTML = "";
+    const open = document.createElement("span");
+    open.textContent = "E = {";
+    edgeSetLine.appendChild(open);
+
+    E.forEach(([u, v], idx) => {
+      const chip = document.createElement("span");
+      chip.className = "pair-chip";
+      if (!directed && u === v) {
+        chip.classList.add("loop-aside");
+        chip.textContent = `(${u}, ${v})`;
+      } else if (!directed) {
+        chip.textContent = `(${u}, ${v}) = (${v}, ${u})`;
+      } else {
+        chip.textContent = `(${u}, ${v})`;
+      }
+
+      const hlClass = vis.chipHl.get(idx);
+      if (hlClass && !(!directed && u === v)) {
+        chip.classList.add(hlClass);
+      }
+      edgeSetLine.appendChild(chip);
+    });
+
+    const close = document.createElement("span");
+    close.textContent = "}";
+    edgeSetLine.appendChild(close);
+
+    missingLine.innerHTML = "";
+    if (vis.missingEdge) {
+      missingLine.hidden = false;
+      const [mu, mv] = vis.missingEdge;
+      const mChip = document.createElement("span");
+      mChip.className = "pair-chip missing";
+      mChip.textContent = `(${mu}, ${mv}) ∉ E`;
+      missingLine.appendChild(mChip);
+    } else {
+      missingLine.hidden = true;
+    }
+  }
+
+  // =========================================================================
+  // Task Interaction Handlers
+  // =========================================================================
+  function handleBoardVertexTap(v) {
+    if (isAnimating) return;
+
+    // Step 4 blocked if switched back to Directed during Tasks 2..5
+    if (currentStep === 4 && steps[4].task >= 2 && directed) {
+      setHint("Switch back to Undirected to continue.");
+      return;
+    }
+
+    // Step 1
+    if (currentStep === 1) {
+      const s1 = steps[1];
+      if (s1.task === 1 || s1.task === 2) {
+        const tObj = s1.task === 1 ? s1.t1 : s1.t2;
+        const expectedV = s1.task === 1 ? "v2" : "v3";
+        if (tObj.phase === "predict") {
+          setHint("First choose Yes or No.");
+          return;
+        }
+        if (tObj.phase === "walk") {
+          if (v !== expectedV) {
+            setHint(`Tap ${expectedV} to check its neighbours.`);
+            return;
+          }
+          pulseVertex(v);
+          setHint("");
+          tObj.phase = "result";
+          shouldScrollFeedback = true;
+          renderAll();
+        }
+        return;
+      }
+      if (s1.task === 3) {
+        pulseVertex(v);
+        setHint("");
+        s1.t3.visited.add(v);
+        s1.t3.selected = v;
+        if (s1.t3.visited.size === V.length) {
+          s1.finished = true;
+        }
+        shouldScrollFeedback = true;
+        renderAll();
+      }
+      return;
+    }
+
+    // Step 4 Task 1 (flip switch) or Task 3 (checkboxes)
+    if (currentStep === 4 && steps[4].task === 1) {
+      setHint("Flip the switch to Undirected.");
+      return;
+    }
+    if (currentStep === 4 && steps[4].task === 3) {
+      setHint("Choose v3's neighbours below, then press Check.");
+      return;
+    }
+
+    // Guided Walk Tasks (2-1, 2-2, 2-3, 3-2, 4-2, 4-4)
+    const gKey = `${currentStep}-${steps[currentStep].task}`;
+    if (GUIDED_ROUTES[gKey]) {
+      const cfg = GUIDED_ROUTES[gKey];
+      const stObj = steps[currentStep][`t${steps[currentStep].task}`];
+      if (stObj.phase === "predict") {
+        setHint(`First choose ${cfg.choices[0]} or ${cfg.choices[1]}.`);
+        return;
+      }
+      if (stObj.phase === "walk") {
+        const expected = cfg.route[stObj.walked];
+        if (v !== expected) {
+          triggerRouteShake();
+          setHint(`Next on the route is ${expected}.`);
+          return;
+        }
+        pulseVertex(v);
+        setHint("");
+        stObj.walked += 1;
+
+        const walkedSeq = cfg.route.slice(0, stObj.walked);
+        const res = analyzeSequence(walkedSeq, directed);
+        if (!res.isPath || stObj.walked === cfg.route.length) {
+          stObj.phase = "result";
+          if (gKey === "3-2") steps[3].finished = true;
+          shouldScrollFeedback = true;
+        }
+        renderAll();
+      }
+      return;
+    }
+
+    // Search & Free Tasks (2-4, 3-1, 4-5)
+    let freeObj = null;
+    if (currentStep === 2 && steps[2].task === 4) freeObj = steps[2].t4;
+    if (currentStep === 3 && steps[3].task === 1) freeObj = steps[3].t1;
+    if (currentStep === 4 && steps[4].task === 5) freeObj = steps[4].t5;
+
+    if (freeObj) {
+      pulseVertex(v);
+      setHint("");
+      // After a Check, the next tap on the board starts a new sequence
+      if (freeObj.checked) {
+        freeObj.seq = [v];
+        freeObj.checked = false;
+        freeObj.result = null;
+        freeObj._animHops = null;
+        if (currentStep === 4 && steps[4].task === 5) {
+          freeObj.foundUndirCycle = false;
+        }
+      } else {
+        freeObj.seq.push(v);
+      }
+      renderAll();
+    }
+  }
+
+  function runFreeCheck(freeObj, mode) {
+    clearAnimTimers();
+    const seq = [...freeObj.seq];
+    const res = analyzeSequence(seq, directed);
+
+    const drawHops = [];
+    for (const h of res.hops) {
+      if (h.valid) {
+        drawHops.push({
+          u: h.u,
+          v: h.v,
+          edgeIndex: h.edgeIndex,
+          color: res.isCycle ? PAL.purple : PAL.mint,
+          hopNum: h.index + 1,
+          dashed: false,
+        });
+      } else {
+        drawHops.push({
+          u: h.u,
+          v: h.v,
+          edgeIndex: -1,
+          color: PAL.pink,
+          hopNum: null,
+          dashed: true,
+        });
+        break;
+      }
+    }
+
+    const computeFeedback = () => {
+      freeObj.checked = true;
+      freeObj._animHops = null;
+
+      if (!res.isPath) {
+        const [a, b] = res.missingEdge;
+        if (!directed && a === b) {
+          return {
+            boxClass: "pink",
+            status: `Not a path ✗. (${a}, ${b}) is a loop, and loops are set aside in undirected mode.`,
+            isCycle: false,
+            repeatedVertex: null,
+            _drawHops: drawHops,
+          };
+        }
+        const rev = directed && hasEdge(b, a, true)
+          ? ` Only (${b}, ${a}) is: direction matters.`
+          : "";
+        return {
+          boxClass: "pink",
+          status: `Not a path ✗. (${a}, ${b}) is not in E.${rev}`,
+          isCycle: false,
+          repeatedVertex: null,
+          _drawHops: drawHops,
+        };
+      }
+
+      if (mode === "2-4") {
+        steps[2].finished = true;
+        freeObj.hasCheckedOnce = true;
+        const msg = res.length === 0
+          ? "Path ✓ length 0 (no edges)."
+          : `Path ✓ length ${res.length}.`;
+        return {
+          boxClass: "mint",
+          status: msg,
+          isCycle: false,
+          repeatedVertex: null,
+          _drawHops: drawHops,
+        };
+      }
+
+      if (mode === "3-1") {
+        if (!res.isClosed) {
+          return {
+            boxClass: "mint",
+            status: `Path ✓ length ${res.length}, but it doesn't end where it started, so not a cycle.`,
+            isCycle: false,
+            repeatedVertex: null,
+            _drawHops: drawHops,
+          };
+        }
+        if (!res.isSimple) {
+          return {
+            boxClass: "pink",
+            status: `Ends where it started, but ${res.repeatedVertex} repeats in the middle. Not simple, so not a cycle.`,
+            isCycle: false,
+            repeatedVertex: res.repeatedVertex,
+            _drawHops: drawHops,
+          };
+        }
+        // Valid cycle in Step 3 Task 1
+        const isLoop = res.length === 1;
+        const already = isLoop ? freeObj.foundLoop : freeObj.foundCycle3;
+        const otherOpen = isLoop ? !freeObj.foundCycle3 : !freeObj.foundLoop;
+
+        if (already && otherOpen) {
+          return {
+            boxClass: "cycle",
+            status: "Already found. Look for the other one.",
+            isCycle: true,
+            repeatedVertex: null,
+            _drawHops: drawHops,
+          };
+        }
+
+        if (isLoop) {
+          freeObj.foundLoop = true;
+          return {
+            boxClass: "cycle",
+            status: "Cycle ✓ length 1: (v2, v2), a loop.",
+            isCycle: true,
+            repeatedVertex: null,
+            _drawHops: drawHops,
+          };
+        }
+
+        freeObj.foundCycle3 = true;
+        const msg = seq.join(",") === "v1,v2,v3,v1"
+          ? "Cycle ✓ length 3: (v1, v2, v3, v1)."
+          : `Cycle ✓, the same cycle as (v1, v2, v3, v1), started at ${seq[0]}.`;
+        return {
+          boxClass: "cycle",
+          status: msg,
+          isCycle: true,
+          repeatedVertex: null,
+          _drawHops: drawHops,
+        };
+      }
+
+      if (mode === "4-5") {
+        if (!res.isClosed) {
+          return {
+            boxClass: "mint",
+            status: `Path ✓ length ${res.length}, but it doesn't end where it started, so not a cycle.`,
+            isCycle: false,
+            repeatedVertex: null,
+            _drawHops: drawHops,
+          };
+        }
+        if (!res.isSimple) {
+          return {
+            boxClass: "pink",
+            status: `Ends where it started, but ${res.repeatedVertex} repeats in the middle. Not simple, so not a cycle.`,
+            isCycle: false,
+            repeatedVertex: res.repeatedVertex,
+            _drawHops: drawHops,
+          };
+        }
+        if (res.reusedUndirectedEdge) {
+          const [a, b] = res.reusedEdgePair;
+          const pair = a < b ? `{${a}, ${b}}` : `{${b}, ${a}}`;
+          return {
+            boxClass: "pink",
+            status: `Path ✓ length ${res.length}, but it uses the edge ${pair} twice. Not a cycle.`,
+            isCycle: false,
+            repeatedVertex: null,
+            _drawHops: drawHops,
+          };
+        }
+        // Undirected 3-cycle!
+        freeObj.foundUndirCycle = true;
+        steps[4].finished = true;
+        return {
+          boxClass: "cycle",
+          status: "Cycle ✓ length 3. In an undirected graph, a cycle can be walked both ways.",
+          isCycle: true,
+          repeatedVertex: null,
+          _drawHops: drawHops,
+        };
+      }
+    };
+
+    if (drawHops.length === 0 || prefersReducedMotion()) {
+      freeObj.result = computeFeedback();
+      shouldScrollFeedback = true;
+      renderAll();
+      return;
+    }
+
+    isAnimating = true;
+    freeObj._animHops = [];
+    renderAll();
+
+    drawHops.forEach((h, idx) => {
+      const tId = setTimeout(() => {
+        freeObj._animHops.push({
+          ...h,
+          // Draw valid hops mint during step-by-step, then purple if cycle at end
+          color: h.dashed ? PAL.pink : PAL.mint,
+        });
+        if (idx === drawHops.length - 1) {
+          isAnimating = false;
+          freeObj.result = computeFeedback();
+          shouldScrollFeedback = true;
+        }
+        renderAll();
+      }, idx * 400);
+      animTimers.push(tId);
+    });
+  }
+
+  // =========================================================================
+  // Render Track & Task Card
+  // =========================================================================
+  function renderTrack() {
+    trackButtons.forEach((btn) => {
+      const s = Number(btn.dataset.step);
+      const st = steps[s];
+      const box = btn.querySelector(".track-box");
+      btn.classList.toggle("current", s === currentStep);
+      btn.classList.toggle("done", st.finished && s !== currentStep);
+
+      if (s === currentStep) {
+        btn.setAttribute("aria-current", "step");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
+
+      if (st.finished && s !== currentStep) {
+        box.textContent = "✓";
+      } else {
+        box.textContent = String(s);
+      }
+    });
+  }
+
+  function makeFeedbackNode({ boxClass, statusLine, reasonLine, btnLabel, onBtnClick }) {
+    const box = document.createElement("div");
+    box.className = `feedback-box ${boxClass}`;
+
+    if (statusLine) {
+      const p1 = document.createElement("p");
+      p1.className = "fb-status";
+      p1.textContent = statusLine;
+      box.appendChild(p1);
+    }
+
+    if (reasonLine) {
+      const p2 = document.createElement("p");
+      p2.className = "fb-reason";
+      p2.textContent = reasonLine;
+      box.appendChild(p2);
+    }
+
+    if (btnLabel && onBtnClick) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn primary full";
+      btn.textContent = btnLabel;
+      btn.style.marginTop = "8px";
+      btn.addEventListener("click", onBtnClick);
+      const wrap = document.createDocumentFragment();
+      wrap.appendChild(box);
+      wrap.appendChild(btn);
+      return wrap;
+    }
+
+    return box;
+  }
+
+  function renderGuidedTask(cfg, stObj, onNext) {
+    questionText.textContent = cfg.question;
+
+    // Route chips
+    routeRow.hidden = false;
+    routeRow.innerHTML = "";
+    cfg.route.forEach((v, idx) => {
+      if (idx > 0) {
+        const arr = document.createElement("span");
+        arr.className = "route-arrow";
+        arr.textContent = "→";
+        routeRow.appendChild(arr);
+      }
+      const chip = document.createElement("span");
+      chip.className = "route-chip";
+      if (idx < stObj.walked) {
+        chip.classList.add("tapped");
+      } else if (stObj.phase === "walk" && idx === stObj.walked) {
+        chip.classList.add("next-tap");
+      }
+      chip.textContent = v;
+      routeRow.appendChild(chip);
+    });
+
+    if (stObj.phase === "predict") {
+      const row = document.createElement("div");
+      row.className = "btn-row";
+      cfg.choices.forEach((c) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn choice";
+        b.textContent = c;
+        b.addEventListener("click", () => {
+          setHint("");
+          stObj.choice = c;
+          stObj.phase = "walk";
+          renderAll();
+        });
+        row.appendChild(b);
+      });
+      taskBodyArea.appendChild(row);
+    } else if (stObj.phase === "walk") {
+      const pill = document.createElement("span");
+      pill.className = "you-said-pill";
+      pill.textContent = `You said: ${stObj.choice}`;
+      taskBodyArea.appendChild(pill);
+
+      const wp = document.createElement("p");
+      wp.className = "walk-prompt";
+      wp.textContent = `Now walk it on the board: tap ${cfg.route.slice(stObj.walked).join(", then ")}.`;
+      taskBodyArea.appendChild(wp);
+    } else if (stObj.phase === "result") {
+      const right = stObj.choice === cfg.expectedChoice;
+      const gKey = `${currentStep}-${steps[currentStep].task}`;
+      const boxClass = gKey === "3-2" && right ? "right" : (right ? "right" : "wrong");
+      const fbNode = makeFeedbackNode({
+        boxClass,
+        statusLine: right ? "✓ Your prediction was right." : "✗ Your prediction was wrong.",
+        reasonLine: cfg.reason,
+        btnLabel: cfg.nextLabel,
+        onBtnClick: onNext,
+      });
+      feedbackWrap.appendChild(fbNode);
+    }
+  }
+
+  function renderSequenceBuilder(freeObj, minVertices, mode, extraBottomBtn = null) {
+    const wrap = document.createElement("div");
+    wrap.className = "seq-row-wrap";
+
+    const box = document.createElement("div");
+    box.className = "seq-chips-box";
+    if (freeObj.seq.length === 0) {
+      const ph = document.createElement("span");
+      ph.className = "seq-placeholder";
+      ph.textContent = "Tap vertices on the board.";
+      box.appendChild(ph);
+    } else {
+      freeObj.seq.forEach((v, i) => {
+        if (i > 0) {
+          const arr = document.createElement("span");
+          arr.className = "route-arrow";
+          arr.textContent = "→";
+          box.appendChild(arr);
+        }
+        const chip = document.createElement("span");
+        chip.className = "route-chip tapped";
+        chip.textContent = v;
+        box.appendChild(chip);
+      });
+    }
+    wrap.appendChild(box);
+
+    const row = document.createElement("div");
+    row.className = "btn-row";
+
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "btn";
+    undoBtn.textContent = "Undo";
+    undoBtn.disabled = freeObj.seq.length === 0 || isAnimating;
+    undoBtn.addEventListener("click", () => {
+      if (isAnimating || freeObj.seq.length === 0) return;
+      freeObj.seq.pop();
+      freeObj.checked = false;
+      freeObj.result = null;
+      freeObj._animHops = null;
+      if (mode === "4-5") freeObj.foundUndirCycle = false;
+      setHint("");
+      renderAll();
+    });
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "btn";
+    clearBtn.textContent = "Clear";
+    clearBtn.disabled = freeObj.seq.length === 0 || isAnimating;
+    clearBtn.addEventListener("click", () => {
+      if (isAnimating) return;
+      freeObj.seq = [];
+      freeObj.checked = false;
+      freeObj.result = null;
+      freeObj._animHops = null;
+      if (mode === "4-5") freeObj.foundUndirCycle = false;
+      setHint("");
+      renderAll();
+    });
+
+    // Keep at most ONE primary (gold) button visible at a time
+    const hasPrimaryBottom = extraBottomBtn && extraBottomBtn.isPrimary;
+    const chkBtn = document.createElement("button");
+    chkBtn.type = "button";
+    chkBtn.className = hasPrimaryBottom ? "btn" : "btn primary";
+    chkBtn.textContent = "Check";
+    chkBtn.disabled = freeObj.seq.length < minVertices || isAnimating;
+    chkBtn.addEventListener("click", () => {
+      if (isAnimating || freeObj.seq.length < minVertices) return;
+      setHint("");
+      runFreeCheck(freeObj, mode);
+    });
+
+    row.appendChild(undoBtn);
+    row.appendChild(clearBtn);
+    row.appendChild(chkBtn);
+    wrap.appendChild(row);
+    taskBodyArea.appendChild(wrap);
+  }
+
+  function renderTaskCard() {
+    const meta = STEP_META[currentStep];
+    const st = steps[currentStep];
+
+    stepPill.textContent = meta.pill;
+    taskCounter.textContent = `Task ${st.task} of ${meta.totalTasks}`;
+    definitionLine.innerHTML = meta.def;
+
+    modeSwitchArea.hidden = currentStep !== 4;
+    if (currentStep === 4) {
+      btnModeDir.classList.toggle("active", directed);
+      btnModeUndir.classList.toggle("active", !directed);
+    }
+
+    routeRow.hidden = true;
+    routeRow.innerHTML = "";
+    taskBodyArea.innerHTML = "";
+    feedbackWrap.innerHTML = "";
+
+    // =====================================================================
+    // STEP 1: NEIGHBOURS
+    // =====================================================================
+    if (currentStep === 1) {
+      if (st.task === 1 || st.task === 2) {
+        const isT1 = st.task === 1;
+        const tObj = isT1 ? st.t1 : st.t2;
+        const targetV = isT1 ? "v2" : "v3";
+        const expected = isT1 ? "Yes" : "No";
+        questionText.textContent = isT1
+          ? "Is v3 a neighbour of v2?"
+          : "Is v2 a neighbour of v3?";
+
+        if (tObj.phase === "predict") {
+          const row = document.createElement("div");
+          row.className = "btn-row";
+          ["Yes", "No"].forEach((ans) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "btn choice";
+            b.textContent = ans;
+            b.addEventListener("click", () => {
+              setHint("");
+              tObj.choice = ans;
+              tObj.phase = "walk";
+              renderAll();
+            });
+            row.appendChild(b);
+          });
+          taskBodyArea.appendChild(row);
+        } else if (tObj.phase === "walk") {
+          const pill = document.createElement("span");
+          pill.className = "you-said-pill";
+          pill.textContent = `You said: ${tObj.choice}`;
+          taskBodyArea.appendChild(pill);
+
+          const wp = document.createElement("p");
+          wp.className = "walk-prompt";
+          wp.textContent = `Now check it on the board: tap ${targetV}.`;
+          taskBodyArea.appendChild(wp);
+        } else {
+          const right = tObj.choice === expected;
+          const reason = isT1
+            ? "Yes. (v2, v3) is in E, so v3 is a neighbour of v2."
+            : "No. v3's neighbours are v1 and v4. (v2, v3) makes v3 a neighbour of v2, but not the other way round: (v3, v2) is not in E.";
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: right ? "right" : "wrong",
+            statusLine: right ? "✓ Your prediction was right." : "✗ Your prediction was wrong.",
+            reasonLine: reason,
+            btnLabel: "Continue →",
+            onBtnClick: () => {
+              setHint("");
+              st.task += 1;
+              renderAll();
+            },
+          }));
+        }
+      } else {
+        // Task 3: explore
+        questionText.textContent = "Tap every vertex to see its neighbours.";
+        const toks = document.createElement("div");
+        toks.className = "explore-tokens";
+        V.forEach((v) => {
+          const done = st.t3.visited.has(v);
+          const span = document.createElement("span");
+          span.className = "mini-token" + (done ? " done" : "");
+          span.textContent = done ? `✓ ${v}` : v;
+          toks.appendChild(span);
+        });
+        taskBodyArea.appendChild(toks);
+
+        if (st.t3.selected) {
+          const sel = st.t3.selected;
+          let msg;
+          if (sel === "v1") msg = "Neighbours of v1: v2.";
+          else if (sel === "v2") msg = "Neighbours of v2: v2, v3. v2 is its own neighbour because of the loop (v2, v2).";
+          else if (sel === "v3") msg = "Neighbours of v3: v1, v4.";
+          else msg = "Neighbours of v4: none. Edges arrive at v4, but none start there.";
+
+          const allDone = st.t3.visited.size === V.length;
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: allDone ? "mint" : "info",
+            statusLine: msg,
+            reasonLine: allDone ? "A neighbour is the end of an edge that starts here." : "",
+            btnLabel: allDone ? "Next step: Paths →" : null,
+            onBtnClick: allDone ? () => goToStep(2) : null,
+          }));
+        }
+      }
+      return;
+    }
+
+    // =====================================================================
+    // STEP 2: PATHS
+    // =====================================================================
+    if (currentStep === 2) {
+      if (st.task <= 3) {
+        const key = `2-${st.task}`;
+        renderGuidedTask(GUIDED_ROUTES[key], st[`t${st.task}`], () => {
+          setHint("");
+          st.task += 1;
+          renderAll();
+        });
+      } else {
+        // Task 4: free
+        questionText.textContent = "Build your own route, then press Check.";
+        const t4 = st.t4;
+        const nextBtnIsPrimary = t4.checked && t4.result;
+        renderSequenceBuilder(t4, 1, "2-4", { isPrimary: nextBtnIsPrimary });
+
+        if (t4.checked && t4.result) {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: t4.result.boxClass,
+            statusLine: t4.result.status,
+            reasonLine: "",
+            btnLabel: "Next step: Cycles →",
+            onBtnClick: () => {
+              st.finished = true;
+              goToStep(3);
+            },
+          }));
+        } else {
+          const nextBtn = document.createElement("button");
+          nextBtn.type = "button";
+          nextBtn.className = "btn full";
+          nextBtn.textContent = "Next step: Cycles →";
+          nextBtn.addEventListener("click", () => {
+            st.finished = true;
+            goToStep(3);
+          });
+          taskBodyArea.appendChild(nextBtn);
+        }
+      }
+      return;
+    }
+
+    // =====================================================================
+    // STEP 3: CYCLES
+    // =====================================================================
+    if (currentStep === 3) {
+      if (st.task === 1) {
+        const t1 = st.t1;
+        questionText.textContent = "Find the two cycles in this graph.";
+
+        const slots = document.createElement("div");
+        slots.className = "cycle-slots";
+
+        const sLoop = document.createElement("div");
+        sLoop.className = "cycle-slot" + (t1.foundLoop ? " found" : "");
+        sLoop.textContent = t1.foundLoop
+          ? "✓ a loop (a cycle of length 1)"
+          : "☐ a loop (a cycle of length 1)";
+        slots.appendChild(sLoop);
+
+        const sC3 = document.createElement("div");
+        sC3.className = "cycle-slot" + (t1.foundCycle3 ? " found" : "");
+        sC3.textContent = t1.foundCycle3
+          ? "✓ a cycle of length 3"
+          : "☐ a cycle of length 3";
+        slots.appendChild(sC3);
+
+        taskBodyArea.appendChild(slots);
+
+        const bothFound = t1.foundLoop && t1.foundCycle3;
+        renderSequenceBuilder(t1, 2, "3-1", bothFound ? { isPrimary: true } : null);
+
+        if (t1.checked && t1.result) {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: t1.result.boxClass,
+            statusLine: t1.result.status,
+            reasonLine: bothFound ? "These are the two cycles the handout lists for this graph." : "",
+            btnLabel: bothFound ? "Continue →" : null,
+            onBtnClick: bothFound ? () => {
+              setHint("");
+              st.task = 2;
+              renderAll();
+            } : null,
+          }));
+        } else if (bothFound) {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: "cycle",
+            statusLine: "These are the two cycles the handout lists for this graph.",
+            reasonLine: "",
+            btnLabel: "Continue →",
+            onBtnClick: () => {
+              setHint("");
+              st.task = 2;
+              renderAll();
+            },
+          }));
+        }
+      } else {
+        renderGuidedTask(GUIDED_ROUTES["3-2"], st.t2, () => {
+          st.finished = true;
+          goToStep(4);
+        });
+      }
+      return;
+    }
+
+    // =====================================================================
+    // STEP 4: UNDIRECTED
+    // =====================================================================
+    if (currentStep === 4) {
+      if (st.task === 1) {
+        questionText.textContent = "Flip the switch to Undirected. What changes?";
+        if (st.t1.switched) {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: "mint",
+            statusLine: "Every edge now works both ways.",
+            reasonLine: "Undirected graphs usually don't allow loops, so (v2, v2) is set aside.",
+            btnLabel: "Continue →",
+            onBtnClick: () => {
+              setHint("");
+              st.task = 2;
+              renderAll();
+            },
+          }));
+        }
+        return;
+      }
+
+      // Blocked if student switched back to Directed during Tasks 2..5
+      if (directed) {
+        questionText.textContent = "Switch back to Undirected to continue.";
+        return;
+      }
+
+      if (st.task === 2 || st.task === 4) {
+        const key = `4-${st.task}`;
+        renderGuidedTask(GUIDED_ROUTES[key], st[`t${st.task}`], () => {
+          setHint("");
+          st.task += 1;
+          renderAll();
+        });
+      } else if (st.task === 3) {
+        const t3 = st.t3;
+        questionText.textContent = "Who are v3's neighbours now?";
+
+        const chipRow = document.createElement("div");
+        chipRow.className = "toggle-chips";
+        V.forEach((v) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "nbr-chip" + (t3.selected.has(v) ? " selected" : "");
+          btn.textContent = v;
+          btn.setAttribute("aria-pressed", String(t3.selected.has(v)));
+          btn.disabled = t3.checked;
+          btn.addEventListener("click", () => {
+            if (t3.checked) return;
+            if (t3.selected.has(v)) t3.selected.delete(v);
+            else t3.selected.add(v);
+            renderAll();
+          });
+          chipRow.appendChild(btn);
+        });
+        taskBodyArea.appendChild(chipRow);
+
+        if (!t3.checked) {
+          const chk = document.createElement("button");
+          chk.type = "button";
+          chk.className = "btn primary";
+          chk.textContent = "Check";
+          chk.addEventListener("click", () => {
+            const expected = getNeighbours("v3", false);
+            const picked = V.filter((v) => t3.selected.has(v));
+            t3.right = picked.length === expected.length && picked.every((v, i) => v === expected[i]);
+            t3.checked = true;
+            shouldScrollFeedback = true;
+            renderAll();
+          });
+          taskBodyArea.appendChild(chk);
+        } else {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: t3.right ? "right" : "wrong",
+            statusLine: t3.right ? "✓ Your prediction was right." : "✗ Your prediction was wrong.",
+            reasonLine: "v1, v2 and v4. In directed mode v3 had only v1 and v4; (v2, v3) now works both ways.",
+            btnLabel: "Continue →",
+            onBtnClick: () => {
+              setHint("");
+              st.task = 4;
+              renderAll();
+            },
+          }));
+        }
+      } else if (st.task === 5) {
+        const t5 = st.t5;
+        questionText.textContent = "In Step 3 you walked (v1, v2, v3, v1). Now walk the triangle the other way round, then press Check.";
+        renderSequenceBuilder(t5, 2, "4-5", t5.foundUndirCycle ? { isPrimary: true } : null);
+
+        if (t5.foundUndirCycle) {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: "cycle",
+            statusLine: t5.result ? t5.result.status : "Cycle ✓ length 3. In an undirected graph, a cycle can be walked both ways.",
+            reasonLine: "Done! A graph is a set of vertices V plus a set of edges E: a relation on V.",
+            btnLabel: "Start again",
+            onBtnClick: resetAllSteps,
+          }));
+        } else if (t5.checked && t5.result) {
+          feedbackWrap.appendChild(makeFeedbackNode({
+            boxClass: t5.result.boxClass,
+            statusLine: t5.result.status,
+            reasonLine: "",
+          }));
+        }
+      }
+    }
+  }
+
+  function renderAll() {
+    const vis = computeBoardVisuals();
+    renderBaseBoard();
+    renderBoardInteractive(vis);
+    renderEdgeStrip(vis);
+    renderTrack();
+    renderTaskCard();
+    taskBodyArea.hidden = taskBodyArea.children.length === 0;
+    scrollFeedbackIfNeeded();
+  }
+
+  // =========================================================================
+  // Navigation & Reset
+  // =========================================================================
+  function goToStep(stepNum) {
+    clearAnimTimers();
+    setHint("");
+    currentStep = stepNum;
+    if (stepNum <= 3) {
+      directed = true;
+    } else {
+      directed = steps[4].directed;
+    }
+    renderAll();
+  }
+
+  function resetCurrentStep() {
+    clearAnimTimers();
+    setHint("");
+    const fresh = makeInitialStepStates()[currentStep];
+    steps[currentStep] = fresh;
+    if (currentStep === 4) {
+      directed = true;
+      steps[4].directed = true;
+    } else {
+      directed = true;
+    }
+    renderAll();
+  }
+
+  function resetAllSteps() {
+    clearAnimTimers();
+    setHint("");
+    steps = makeInitialStepStates();
+    directed = true;
+    currentStep = 1;
+    renderAll();
+  }
+
+  trackButtons.forEach((btn) => {
+    btn.addEventListener("click", () => goToStep(Number(btn.dataset.step)));
+  });
+
+  btnResetStep.addEventListener("click", resetCurrentStep);
+
+  btnModeDir.addEventListener("click", () => {
+    if (currentStep !== 4 || directed) return;
+    clearAnimTimers();
+    setHint("");
+    directed = true;
+    steps[4].directed = true;
+    renderAll();
+  });
+
+  btnModeUndir.addEventListener("click", () => {
+    if (currentStep !== 4 || !directed) return;
+    clearAnimTimers();
+    setHint("");
+    directed = false;
+    steps[4].directed = false;
+    if (steps[4].task === 1) {
+      steps[4].t1.switched = true;
+      shouldScrollFeedback = true;
+    }
+    renderAll();
+  });
+
+  initHitButtons();
+  goToStep(1);
+})();
+</script>
+</body>
+</html>
