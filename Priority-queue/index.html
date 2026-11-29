@@ -1,0 +1,3239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Priority queue: most urgent goes first.</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #F5F2FB;
+      --surface: #FFFFFF;
+      --border: #DDD6EE;
+      --ink: #23213A;
+      --muted: #5E5A78;
+      --violet: #5B3FD1;
+      --violet-hover: #4A31B8;
+      --violet-tint: #EFEBFD;
+      --ember: #C2410C;
+      --ember-tint: #FDE3D6;
+      --gold: #F2C14E;
+      --green: #1F8A5B;
+      --rose: #BE185D;
+      --rejected: #A8A3BD;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      background-color: var(--bg);
+      color: var(--ink);
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--violet);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 5px var(--surface);
+    }
+
+    /* Header */
+    .page-header {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .page-header h1 {
+      margin: 0;
+      font-size: clamp(1.2rem, 2.8vw, 1.55rem);
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    .page-subtitle {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    /* Tabs */
+    .tablist {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      padding: 2px 0;
+      max-width: 100%;
+    }
+
+    .tab-btn {
+      flex: 1 0 auto;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 14px;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+    }
+
+    .tab-btn:hover {
+      border-color: var(--violet);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--violet);
+      border-color: var(--violet);
+      color: var(--surface);
+    }
+
+    /* Java setup / code panels */
+    .java-setup {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .java-setup-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .code-block {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      line-height: 1.45;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Step progress bar */
+    .step-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .step-indicator {
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--ink);
+    }
+
+    .step-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+      transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, opacity 180ms ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--violet);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--violet);
+      border-color: var(--violet);
+      color: var(--surface);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--violet-hover);
+      border-color: var(--violet-hover);
+    }
+
+    .btn-ember {
+      background: var(--ember);
+      border-color: var(--ember);
+      color: var(--surface);
+    }
+
+    .btn-ember:hover:not(:disabled) {
+      background: #A63609;
+      border-color: #A63609;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+
+    .btn-choice {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      color: var(--ink);
+    }
+
+    .btn-choice[aria-pressed="true"] {
+      background: var(--violet);
+      border-color: var(--violet);
+      color: var(--surface);
+    }
+
+    .btn-sm {
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+
+    /* Main workspace layout (per tab) */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .instruction-box {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-left: 6px solid var(--violet);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    /* Room & timeline */
+    .room-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .room-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .room-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--ink);
+    }
+
+    .size-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 2px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .timeline-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .timeline-label {
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .timeline-chip {
+      font-family: var(--mono);
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-weight: 700;
+    }
+
+    .timeline-chip.is-left {
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+
+    .room-cards {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 10px;
+      min-height: 126px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 2px dashed var(--border);
+    }
+
+    .room-empty {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 102px;
+      color: var(--muted);
+      font-weight: 600;
+      text-align: center;
+      padding: 8px;
+    }
+
+    /* Patient cards */
+    .patient-card {
+      width: 104px;
+      min-width: 96px;
+      min-height: 112px;
+      padding: 10px 8px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      text-align: center;
+      font-family: var(--sans);
+      transition: transform 280ms ease, border-color 220ms ease, background-color 220ms ease, opacity 280ms ease;
+    }
+
+    button.patient-card {
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button.patient-card:hover:not(:disabled) {
+      border-color: var(--violet);
+    }
+
+    .patient-card.is-selectable {
+      border-color: var(--violet);
+      box-shadow: 0 2px 6px rgba(35, 33, 58, 0.08);
+    }
+
+    .patient-card.is-selected {
+      border-color: var(--violet);
+      border-width: 3px;
+      background: var(--violet-tint);
+    }
+
+    .patient-card.is-ember {
+      background: var(--ember-tint);
+      border-color: var(--ember);
+      border-width: 3px;
+    }
+
+    .patient-card.is-ember .prio-badge {
+      background: var(--ember);
+      border-color: var(--ember);
+      color: var(--surface);
+    }
+
+    .patient-name {
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    .prio-badge {
+      min-width: 44px;
+      height: 40px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 2px solid var(--violet);
+      color: var(--ink);
+      font-size: 1.35rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .arrived-tag {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .card-state-tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--violet);
+      color: var(--surface);
+    }
+
+    .patient-card.is-ember .card-state-tag {
+      background: var(--ember);
+      color: var(--surface);
+    }
+
+    @keyframes cardEnter {
+      from {
+        opacity: 0;
+        transform: translateX(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @keyframes cardLeave {
+      from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      to {
+        opacity: 0;
+        transform: translateY(-22px) scale(0.95);
+      }
+    }
+
+    .anim-enter {
+      animation: cardEnter 300ms ease-out forwards;
+    }
+
+    .anim-leave {
+      animation: cardLeave 320ms ease-in forwards;
+      pointer-events: none;
+    }
+
+    /* Controls / Prediction / Java line / Feedback */
+    .controls-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .predict-box {
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .predict-prompt {
+      font-weight: 700;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
+
+    .java-line-panel {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .java-line-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .java-line-code {
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Feedback banner (never colour alone) */
+    .feedback-box {
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      color: var(--ink);
+    }
+
+    .feedback-box.is-correct {
+      border-color: var(--green);
+      border-left-width: 6px;
+    }
+
+    .feedback-box.is-wrong {
+      border-color: var(--rose);
+      border-left-width: 6px;
+    }
+
+    .feedback-box.is-allowed {
+      background: var(--gold);
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .feedback-box.is-info {
+      border-color: var(--violet);
+      border-left-width: 6px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.88rem;
+      border: 2px solid transparent;
+    }
+
+    .status-pill.correct {
+      background: var(--surface);
+      border-color: var(--green);
+      color: var(--ink);
+    }
+
+    .status-pill.wrong {
+      background: var(--rose);
+      border-color: var(--rose);
+      color: var(--surface);
+    }
+
+    .status-pill.allowed {
+      background: var(--gold);
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .status-pill.info {
+      background: var(--violet);
+      border-color: var(--violet);
+      color: var(--surface);
+    }
+
+    /* Step 2 outcomes & fix card */
+    .outcomes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+
+    .outcome-card {
+      border-radius: 12px;
+      border: 2px solid var(--ink);
+      background: var(--gold);
+      color: var(--ink);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .outcome-card .outcome-tag {
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+
+    .fix-card {
+      border: 2px solid var(--violet);
+      border-radius: 12px;
+      background: var(--surface);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toggle-btn {
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 2px solid var(--violet);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      touch-action: manipulation;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      align-self: flex-start;
+    }
+
+    .toggle-btn[aria-pressed="true"] {
+      background: var(--violet);
+      color: var(--surface);
+    }
+
+    .toggle-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 2px solid currentColor;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    /* Collapsible honesty card */
+    details.honesty-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 4px 14px 12px;
+    }
+
+    details.honesty-card summary {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--ink);
+      list-style: none;
+      padding: 8px 0;
+      touch-action: manipulation;
+    }
+
+    details.honesty-card summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .honesty-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+
+    .window-output {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Tab 2 prediction slots & summary */
+    .pred-slots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pred-slot {
+      min-width: 72px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 2px dashed var(--border);
+      background: var(--surface);
+      font-weight: 700;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pred-slot.filled {
+      border-style: solid;
+      border-color: var(--violet);
+      background: var(--violet-tint);
+      color: var(--ink);
+    }
+
+    .rule-editor {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .rule-item {
+      flex: 1 1 140px;
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stepper-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stepper-val {
+      min-width: 28px;
+      text-align: center;
+      font-family: var(--mono);
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .summary-card {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Tab 3: Keep k biggest */
+    .code-trace {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+    }
+
+    .code-line {
+      padding: 3px 8px;
+      border-radius: 6px;
+      border-left: 4px solid transparent;
+      white-space: pre-wrap;
+      word-break: break-word;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--ink);
+    }
+
+    .code-line.is-active {
+      background: var(--ember-tint);
+      border-left-color: var(--ember);
+      font-weight: 700;
+    }
+
+    .code-active-tag {
+      color: var(--ink);
+      font-size: 0.76rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .stream-row, .kept-slots, .rejected-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .num-tile {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 280ms ease, background-color 220ms ease, border-color 220ms ease;
+    }
+
+    button.num-tile {
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button.num-tile:hover:not(:disabled) {
+      border-color: var(--violet);
+    }
+
+    .num-tile.is-done {
+      opacity: 0.45;
+      background: var(--bg);
+    }
+
+    .num-tile.is-current {
+      border-color: var(--violet);
+      border-width: 3px;
+      background: var(--violet-tint);
+    }
+
+    .num-tile.is-kept {
+      border-color: var(--violet);
+      background: var(--surface);
+    }
+
+    .num-tile.is-ember {
+      background: var(--ember-tint);
+      border-color: var(--ember);
+      border-width: 3px;
+    }
+
+    .num-tile.is-selected {
+      background: var(--violet);
+      border-color: var(--violet);
+      color: var(--surface);
+    }
+
+    .num-tile.is-rejected {
+      background: var(--rejected);
+      border-color: var(--ink);
+      color: var(--ink);
+    }
+
+    .slot-empty {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 2px dashed var(--border);
+      background: var(--bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .setup-toggle-btn, .code-trace-toggle {
+      display: none;
+    }
+
+    .tab-row {
+      display: flex;
+      flex-direction: column;
+    }
+
+    #step-slot {
+      display: none;
+    }
+
+    .tap-hint {
+      font-size: 0.82rem;
+      color: var(--violet);
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .tile-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .tile-subtag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--violet);
+      line-height: 1.1;
+    }
+
+    .small-note {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .footer-line {
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 600;
+      padding: 6px 8px 10px;
+      margin: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Responsive layout: stack order guaranteed in column flex */
+    @media (max-width: 559px) {
+      body {
+        padding: 10px;
+      }
+      .panel, .page-header, .step-bar {
+        padding: 10px 12px;
+      }
+      .tablist {
+        gap: 6px;
+      }
+      .tab-btn {
+        flex: 1 1 0;
+        padding: 8px 6px;
+        font-size: 0.82rem;
+        white-space: normal;
+        line-height: 1.15;
+      }
+      .java-setup .code-block {
+        font-size: 0.74rem;
+      }
+      .patient-card {
+        width: 92px;
+        min-width: 88px;
+        min-height: 106px;
+        padding: 8px 6px;
+      }
+    }
+
+    /* Phone landscape: readable minimums (14/13/12px), >=4px spacing, accessible panels + #step-slot */
+    @media (max-height: 500px) and (orientation: landscape) {
+      body {
+        padding: 4px 8px;
+      }
+      .app {
+        gap: 4px;
+      }
+      .page-header {
+        display: none;
+      }
+      .tab-row {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .tablist {
+        gap: 4px;
+        flex-wrap: nowrap;
+      }
+      .tab-btn {
+        padding: 6px 8px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      #step-slot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+      }
+      .step-bar {
+        width: auto;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin-top: 0 !important;
+      }
+      .step-bar .step-indicator {
+        display: none;
+      }
+      .step-nav {
+        gap: 4px;
+        flex-wrap: nowrap;
+      }
+      .btn, .step-nav .btn-sm {
+        padding: 6px 8px;
+        font-size: 13px;
+      }
+      section[role="tabpanel"]:not(.hidden) {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .java-setup-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .setup-toggle-btn, .code-trace-toggle {
+        display: inline-flex;
+        align-self: flex-start;
+      }
+      .java-setup-wrap:not(.is-open) .java-setup {
+        display: none;
+      }
+      .java-setup {
+        padding: 4px 8px;
+      }
+      .java-setup-label {
+        font-size: 12px;
+        margin-bottom: 4px;
+      }
+      .java-setup .java-setup-label {
+        display: none;
+      }
+      .java-setup .code-block {
+        font-size: 12px;
+        line-height: 1.25;
+      }
+      .workspace.has-landscape-split {
+        margin-top: 0 !important;
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+        gap: 4px 8px;
+        align-items: start;
+      }
+      .workspace.has-landscape-split .instruction-box {
+        grid-column: 1 / -1;
+        padding: 4px 8px;
+        font-size: 14px;
+        line-height: 1.2;
+      }
+      .instruction-box[data-step]::before {
+        content: attr(data-step) " · ";
+        color: var(--violet);
+        font-weight: 800;
+      }
+      .workspace.has-landscape-split .room-panel {
+        grid-column: 1;
+        padding: 4px 6px;
+        gap: 4px;
+      }
+      .room-header {
+        justify-content: flex-start;
+        gap: 4px;
+      }
+      .room-title {
+        display: none;
+      }
+      .size-badge {
+        padding: 2px 8px;
+        font-size: 12px;
+      }
+      .timeline-strip {
+        min-height: 24px;
+        padding: 4px;
+        gap: 4px;
+        font-size: 12px;
+      }
+      #panel-1 .timeline-label,
+      #panel-2 .timeline-label {
+        display: none;
+      }
+      .timeline-label {
+        font-size: 12px;
+      }
+      .timeline-chip {
+        padding: 2px 4px;
+        font-size: 12px;
+      }
+      .small-note {
+        font-size: 12px;
+        line-height: 1.2;
+      }
+      .workspace.has-landscape-split .controls-stack {
+        grid-column: 2;
+        gap: 4px;
+      }
+      .workspace.has-landscape-split .controls-stack > .action-row {
+        order: -2;
+      }
+      .workspace.has-landscape-split .controls-stack #t3-predict-box {
+        order: -1;
+      }
+      .predict-box, .java-line-panel, .feedback-box, .fix-card {
+        padding: 4px 8px;
+      }
+      .java-line-label, .java-line-code, .predict-prompt {
+        font-size: 12px;
+      }
+      .room-cards {
+        min-height: 70px;
+        padding: 4px;
+        gap: 4px;
+      }
+      .room-empty {
+        min-height: 62px;
+        font-size: 13px;
+      }
+      .patient-card {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 60px;
+        max-width: 88px;
+        min-height: 70px;
+        padding: 4px;
+        gap: 4px;
+      }
+      .patient-name {
+        font-size: 14px;
+      }
+      .prio-badge {
+        height: 24px;
+        min-width: 34px;
+        font-size: 14px;
+      }
+      .arrived-tag {
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .code-trace {
+        padding: 4px 6px;
+        font-size: 12px;
+        gap: 4px;
+      }
+      .stream-row, .rejected-row, .kept-slots {
+        gap: 4px;
+      }
+      .num-tile {
+        font-size: 14px;
+      }
+      .stream-row .num-tile, .rejected-row .num-tile {
+        min-width: 28px;
+        min-height: 28px;
+        padding: 4px;
+        font-size: 14px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="page-header">
+      <h1>Priority queue: most urgent goes first.</h1>
+      <p class="page-subtitle">Smallest priority number leaves first, regardless of arrival order.</p>
+    </header>
+
+    <div class="tab-row">
+      <nav class="tablist" role="tablist" aria-label="Priority queue lessons">
+        <button class="tab-btn" id="tab-btn-1" role="tab" aria-selected="true" aria-controls="panel-1" tabindex="0">1. Clinic</button>
+        <button class="tab-btn" id="tab-btn-2" role="tab" aria-selected="false" aria-controls="panel-2" tabindex="-1">2. Queue &amp; Stack</button>
+        <button class="tab-btn" id="tab-btn-3" role="tab" aria-selected="false" aria-controls="panel-3" tabindex="-1">3. Keep k biggest</button>
+      </nav>
+      <div id="step-slot"></div>
+    </div>
+
+    <!-- TAB 1: CLINIC -->
+    <section id="panel-1" role="tabpanel" aria-labelledby="tab-btn-1">
+      <div class="java-setup-wrap" id="setup-wrap-1">
+        <button type="button" class="btn btn-secondary btn-sm setup-toggle-btn" id="setup-toggle-1" aria-expanded="false">Show Java setup</button>
+        <div class="java-setup">
+          <div class="java-setup-label">Java setup</div>
+          <pre class="code-block">record Patient(String name, int priority, int arrival) {}
+PriorityQueue&lt;Patient&gt; room =
+    new PriorityQueue&lt;&gt;(Comparator.comparingInt(Patient::priority));</pre>
+        </div>
+      </div>
+
+      <div class="step-bar" id="t1-step-bar" role="region" aria-controls="panel-1" aria-label="Clinic step controls" style="margin-top: 10px;">
+        <span class="step-indicator" id="t1-step-label">Step 1 of 3</span>
+        <div class="step-nav">
+          <button type="button" class="btn btn-secondary btn-sm" id="t1-back">Back</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="t1-reset">Reset step</button>
+          <button type="button" class="btn btn-primary btn-sm" id="t1-next">Next step</button>
+        </div>
+      </div>
+
+      <div class="workspace has-landscape-split" style="margin-top: 10px;" id="t1-workspace">
+        <div class="instruction-box" id="t1-instruction" data-step="Step 1 of 3"></div>
+
+        <div class="panel room-panel">
+          <div class="room-header">
+            <span class="room-title" id="t1-room-title">Clinic waiting room</span>
+            <span class="size-badge" id="t1-size-badge">size: 0</span>
+          </div>
+          <div class="timeline-strip" id="t1-timeline" aria-label="Arrival timeline"></div>
+          <div class="room-cards" id="t1-room"></div>
+          <p class="small-note" id="t1-note-line"></p>
+        </div>
+
+        <div class="controls-stack" id="t1-controls">
+          <div class="predict-box hidden" id="t1-predict-box"></div>
+          <div class="action-row" id="t1-actions"></div>
+          <div class="outcomes-grid hidden" id="t1-outcomes"></div>
+          <div class="fix-card hidden" id="t1-fix-card"></div>
+          <div class="java-line-panel">
+            <span class="java-line-label">Last Java line</span>
+            <code class="java-line-code" id="t1-java-line">// Ready</code>
+          </div>
+          <div class="feedback-box hidden" id="t1-feedback" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <details class="honesty-card" style="margin-top: 12px;" id="t1-honesty">
+        <summary>
+          <span>Inside the hidden storage (optional peek)</span>
+          <span id="t1-honesty-state" style="color: var(--muted); font-size: 0.88rem;">Show</span>
+        </summary>
+        <div class="honesty-body">
+          <p style="margin: 0;">The storage is hidden. Java keeps it in a clever arrangement called a heap, which makes <code>add</code> and <code>poll</code> <code>O(log n)</code>. That comes on a later page.</p>
+          <div class="action-row">
+            <button type="button" class="btn btn-primary" id="btn-window-peek">Peek through the window</button>
+          </div>
+          <div class="window-output hidden" id="window-output">
+            <code class="java-line-code" id="window-print"></code>
+            <code class="java-line-code" id="window-poll"></code>
+            <p class="small-note" style="color: var(--ink);">Printing or for-each shows the hidden storage. Only poll gives priority order.</p>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- TAB 2: QUEUE AND STACK -->
+    <section id="panel-2" role="tabpanel" aria-labelledby="tab-btn-2" class="hidden">
+      <div class="java-setup-wrap" id="setup-wrap-2">
+        <button type="button" class="btn btn-secondary btn-sm setup-toggle-btn" id="setup-toggle-2" aria-expanded="false">Show Java setup</button>
+        <div class="java-setup">
+          <div class="java-setup-label">Java setup</div>
+          <pre class="code-block">record Patient(String name, int priority, int arrival) {}
+PriorityQueue&lt;Patient&gt; room =
+    new PriorityQueue&lt;&gt;(Comparator.comparingInt(Patient::priority));</pre>
+        </div>
+      </div>
+
+      <div class="step-bar" id="t2-step-bar" role="region" aria-controls="panel-2" aria-label="Queue and Stack round controls" style="margin-top: 10px;">
+        <span class="step-indicator" id="t2-step-label">Round 1 of 3</span>
+        <div class="step-nav">
+          <button type="button" class="btn btn-secondary btn-sm" id="t2-back">Back</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="t2-reset">Reset step</button>
+          <button type="button" class="btn btn-primary btn-sm" id="t2-next">Next step</button>
+        </div>
+      </div>
+
+      <div class="workspace has-landscape-split" style="margin-top: 10px;" id="t2-workspace">
+        <div class="instruction-box" id="t2-instruction" data-step="Round 1 of 3"></div>
+
+        <div class="panel room-panel">
+          <div class="room-header">
+            <span class="room-title">Clinic waiting room</span>
+            <span class="size-badge" id="t2-size-badge">size: 3</span>
+          </div>
+          <div class="timeline-strip" id="t2-timeline"></div>
+          <div class="room-cards" id="t2-room"></div>
+          <div id="t2-rule-area" class="hidden"></div>
+        </div>
+
+        <div class="controls-stack">
+          <div class="predict-box" id="t2-predict-box"></div>
+          <div class="action-row" id="t2-actions"></div>
+          <div class="java-line-panel">
+            <span class="java-line-label">Last Java line</span>
+            <code class="java-line-code" id="t2-java-line">// Build your predicted poll order, then run.</code>
+          </div>
+          <div class="feedback-box hidden" id="t2-feedback" aria-live="polite"></div>
+          <div class="summary-grid hidden" id="t2-summary"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KEEP THE K BIGGEST -->
+    <section id="panel-3" role="tabpanel" aria-labelledby="tab-btn-3" class="hidden">
+      <div class="step-bar" id="t3-step-bar" role="region" aria-controls="panel-3" aria-label="Keep k biggest step controls">
+        <span class="step-indicator" id="t3-step-label">Example 4.13 (k = 3)</span>
+        <div class="step-nav">
+          <button type="button" class="btn btn-secondary btn-sm" id="t3-reset">Reset step</button>
+        </div>
+      </div>
+
+      <div class="workspace has-landscape-split" style="margin-top: 10px;" id="t3-workspace">
+        <div class="instruction-box" id="t3-instruction" data-step="Example 4.13 (k = 3)"></div>
+
+        <div class="panel room-panel">
+          <div class="room-header">
+            <span class="room-title">Stream and min-queue (smallest leaves first)</span>
+            <span class="size-badge" id="t3-size-badge">size: 0 (k = 3)</span>
+          </div>
+          <div class="timeline-strip" id="t3-stream-wrap">
+            <span class="timeline-label">Stream:</span>
+            <div class="stream-row" id="t3-stream"></div>
+          </div>
+          <div>
+            <div class="java-setup-label">Kept box (add, and if size &gt; k, poll)</div>
+            <div class="kept-slots" id="t3-kept"></div>
+            <div class="tap-hint hidden" id="t3-tap-hint">Tap a kept tile to predict.</div>
+          </div>
+          <div>
+            <div class="java-setup-label">Rejected tray (polled out)</div>
+            <div class="rejected-row" id="t3-rejected"></div>
+          </div>
+        </div>
+
+        <div class="controls-stack">
+          <div class="code-trace" id="t3-code-trace" aria-label="Java code execution trace"></div>
+          <button type="button" class="btn btn-secondary btn-sm code-trace-toggle" id="t3-code-toggle" aria-expanded="false">Show all code</button>
+          <div class="predict-box hidden" id="t3-predict-box"></div>
+          <div class="action-row" id="t3-actions"></div>
+          <div class="java-line-panel">
+            <span class="java-line-label">Last Java line</span>
+            <code class="java-line-code" id="t3-java-line">PriorityQueue&lt;Integer&gt; pq = new PriorityQueue&lt;&gt;();</code>
+          </div>
+          <div class="feedback-box hidden" id="t3-feedback" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-line">
+      add and poll are fast because of a heap. You'll meet it later.
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const prefersReducedMotion = () =>
+        window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const animDelay = (ms) => (prefersReducedMotion() ? 10 : ms);
+
+      /**
+       * Exact Java 21 OpenJDK binary min-heap PriorityQueue implementation.
+       * Uses siftUpComparable / siftDownComparable logic faithfully.
+       */
+      class JavaPriorityQueue {
+        constructor(comparator = (a, b) => (a < b ? -1 : a > b ? 1 : 0)) {
+          this.queue = [];
+          this.comparator = comparator;
+        }
+
+        size() {
+          return this.queue.length;
+        }
+
+        isEmpty() {
+          return this.queue.length === 0;
+        }
+
+        peek() {
+          return this.queue.length === 0 ? null : this.queue[0];
+        }
+
+        add(e) {
+          if (e === null || e === undefined) {
+            throw new Error("NullPointerException");
+          }
+          const i = this.queue.length;
+          this.queue.push(e);
+          this._siftUp(i, e);
+          return true;
+        }
+
+        poll() {
+          const n = this.queue.length;
+          if (n === 0) return null;
+          const result = this.queue[0];
+          const x = this.queue.pop();
+          if (n > 1) {
+            this._siftDown(0, x);
+          }
+          return result;
+        }
+
+        _siftUp(k, x) {
+          const es = this.queue;
+          while (k > 0) {
+            const parent = (k - 1) >>> 1;
+            const e = es[parent];
+            if (this.comparator(x, e) >= 0) break;
+            es[k] = e;
+            k = parent;
+          }
+          es[k] = x;
+        }
+
+        _siftDown(k, x) {
+          const es = this.queue;
+          const n = es.length;
+          const half = n >>> 1;
+          while (k < half) {
+            let child = (k << 1) + 1;
+            let c = es[child];
+            const right = child + 1;
+            if (right < n && this.comparator(c, es[right]) > 0) {
+              child = right;
+              c = es[right];
+            }
+            if (this.comparator(x, c) <= 0) break;
+            es[k] = c;
+            k = child;
+          }
+          es[k] = x;
+        }
+
+        toArray() {
+          return this.queue.slice();
+        }
+
+        toJavaString() {
+          return "[" + this.queue.join(", ") + "]";
+        }
+      }
+
+      const cmpPriorityOnly = (a, b) => a.priority - b.priority;
+      const cmpPriorityThenArrival = (a, b) =>
+        a.priority !== b.priority ? a.priority - b.priority : a.arrival - b.arrival;
+
+      // ---------------------------------------------------------------------
+      // Helper DOM utilities
+      // ---------------------------------------------------------------------
+      function el(tag, attrs = {}, children = []) {
+        const node = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (k === "className") node.className = v;
+          else if (k === "textContent") node.textContent = v;
+          else if (k === "disabled") node.disabled = Boolean(v);
+          else if (k.startsWith("on") && typeof v === "function") {
+            node.addEventListener(k.slice(2).toLowerCase(), v);
+          } else {
+            node.setAttribute(k, v);
+          }
+        }
+        for (const c of children) {
+          if (c !== null && c !== undefined) {
+            node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+          }
+        }
+        return node;
+      }
+
+      function renderTimeline(container, allArrivals, activeArrivals) {
+        container.innerHTML = "";
+        container.appendChild(el("span", { className: "timeline-label", textContent: "Arrived:" }));
+        if (allArrivals.length === 0) {
+          container.appendChild(el("span", { textContent: "Nobody yet" }));
+          return;
+        }
+        const activeSet = new Set(activeArrivals.map((p) => p.arrival));
+        allArrivals.forEach((p, idx) => {
+          if (idx > 0) container.appendChild(el("span", { textContent: "→", "aria-hidden": "true" }));
+          const chip = el("span", {
+            className: "timeline-chip" + (activeSet.has(p.arrival) ? "" : " is-left"),
+            textContent: `#${p.arrival} ${p.name}`
+          });
+          container.appendChild(chip);
+        });
+      }
+
+      function fmtMinus(val) {
+        return String(val).replace(/-/g, "\u2212");
+      }
+
+      function ordinal(n) {
+        const mod100 = n % 100;
+        if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+        const mod10 = n % 10;
+        if (mod10 === 1) return `${n}st`;
+        if (mod10 === 2) return `${n}nd`;
+        if (mod10 === 3) return `${n}rd`;
+        return `${n}th`;
+      }
+
+      function createPatientCard(patient, opts = {}) {
+        const {
+          selectable = false,
+          selected = false,
+          ember = false,
+          entering = false,
+          leaving = false,
+          onClick = null,
+          stateLabel = null
+        } = opts;
+
+        const tag = selectable ? "button" : "div";
+        const cls = [
+          "patient-card",
+          selectable ? "is-selectable" : "",
+          selected ? "is-selected" : "",
+          ember ? "is-ember" : "",
+          entering ? "anim-enter" : "",
+          leaving ? "anim-leave" : ""
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        const attrs = { className: cls };
+        if (selectable) {
+          attrs.type = "button";
+          attrs["aria-pressed"] = String(Boolean(selected));
+          attrs["aria-label"] = `${patient.name}, priority ${fmtMinus(patient.priority)}, arrived #${patient.arrival}`;
+          if (onClick) attrs.onClick = onClick;
+        }
+
+        const children = [
+          el("span", { className: "patient-name", textContent: patient.name }),
+          el("span", { className: "prio-badge", textContent: fmtMinus(patient.priority) }),
+          el("span", { className: "arrived-tag", textContent: `arrived #${patient.arrival}` })
+        ];
+
+        if (stateLabel) {
+          children.push(el("span", { className: "card-state-tag", textContent: stateLabel }));
+        } else if (selected) {
+          children.push(el("span", { className: "card-state-tag", textContent: "Selected" }));
+        }
+
+        return el(tag, attrs, children);
+      }
+
+      function showFeedback(box, kind, pillText, message) {
+        box.className = `feedback-box is-${kind}`;
+        box.innerHTML = "";
+        box.appendChild(el("span", { className: `status-pill ${kind}`, textContent: pillText }));
+        box.appendChild(el("span", { textContent: message }));
+      }
+
+      function hideFeedback(box) {
+        box.className = "feedback-box hidden";
+        box.innerHTML = "";
+      }
+
+      // ---------------------------------------------------------------------
+      // Tabs
+      // ---------------------------------------------------------------------
+      const tabBtns = [
+        document.getElementById("tab-btn-1"),
+        document.getElementById("tab-btn-2"),
+        document.getElementById("tab-btn-3")
+      ];
+      const tabPanels = [
+        document.getElementById("panel-1"),
+        document.getElementById("panel-2"),
+        document.getElementById("panel-3")
+      ];
+      const stepBars = [
+        document.getElementById("t1-step-bar"),
+        document.getElementById("t2-step-bar"),
+        document.getElementById("t3-step-bar")
+      ];
+      const tabWorkspaces = [
+        document.getElementById("t1-workspace"),
+        document.getElementById("t2-workspace"),
+        document.getElementById("t3-workspace")
+      ];
+      const stepSlot = document.getElementById("step-slot");
+      const landscapeMQ = window.matchMedia("(max-height: 500px) and (orientation: landscape)");
+      let activeTabIdx = 0;
+
+      function syncStepBars() {
+        stepBars.forEach((bar, i) => {
+          if (landscapeMQ.matches && i === activeTabIdx) {
+            if (bar.parentElement !== stepSlot) stepSlot.appendChild(bar);
+          } else {
+            const panel = tabPanels[i];
+            const ws = tabWorkspaces[i];
+            if (bar.parentElement !== panel) panel.insertBefore(bar, ws);
+          }
+        });
+      }
+
+      function activateTab(index, opts = {}) {
+        activeTabIdx = index;
+        tabBtns.forEach((btn, i) => {
+          const active = i === index;
+          btn.setAttribute("aria-selected", String(active));
+          btn.tabIndex = active ? 0 : -1;
+          tabPanels[i].classList.toggle("hidden", !active);
+        });
+        syncStepBars();
+        if (opts.scrollAndFocus) {
+          const behavior = prefersReducedMotion() ? "auto" : "smooth";
+          tabBtns[index].scrollIntoView({ block: "start", behavior });
+          tabBtns[index].focus({ preventScroll: true });
+        }
+      }
+
+      landscapeMQ.addEventListener("change", () => {
+        syncStepBars();
+        if (typeof renderTab3 === "function") renderTab3();
+      });
+      syncStepBars();
+
+      tabBtns.forEach((btn, i) => {
+        btn.addEventListener("click", () => activateTab(i));
+        btn.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            const next = (i + 1) % tabBtns.length;
+            tabBtns[next].focus();
+            activateTab(next);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            const prev = (i - 1 + tabBtns.length) % tabBtns.length;
+            tabBtns[prev].focus();
+            activateTab(prev);
+          }
+        });
+      });
+
+      // Landscape Java setup toggles
+      function wireSetupToggle(toggleId, wrapId) {
+        const btn = document.getElementById(toggleId);
+        const wrap = document.getElementById(wrapId);
+        if (!btn || !wrap) return;
+        btn.addEventListener("click", () => {
+          const open = wrap.classList.toggle("is-open");
+          btn.setAttribute("aria-expanded", String(open));
+          btn.textContent = open ? "Hide Java setup" : "Show Java setup";
+        });
+      }
+      wireSetupToggle("setup-toggle-1", "setup-wrap-1");
+      wireSetupToggle("setup-toggle-2", "setup-wrap-2");
+
+      // ---------------------------------------------------------------------
+      // TAB 1: CLINIC
+      // ---------------------------------------------------------------------
+      const T1 = {
+        step: 1,
+        busy: false,
+        s1: null,
+        s2: null,
+        s3: null
+      };
+
+      const t1Els = {
+        stepLabel: document.getElementById("t1-step-label"),
+        back: document.getElementById("t1-back"),
+        reset: document.getElementById("t1-reset"),
+        next: document.getElementById("t1-next"),
+        instruction: document.getElementById("t1-instruction"),
+        sizeBadge: document.getElementById("t1-size-badge"),
+        timeline: document.getElementById("t1-timeline"),
+        room: document.getElementById("t1-room"),
+        noteLine: document.getElementById("t1-note-line"),
+        predictBox: document.getElementById("t1-predict-box"),
+        actions: document.getElementById("t1-actions"),
+        outcomes: document.getElementById("t1-outcomes"),
+        fixCard: document.getElementById("t1-fix-card"),
+        javaLine: document.getElementById("t1-java-line"),
+        feedback: document.getElementById("t1-feedback")
+      };
+
+      function initStep1() {
+        T1.s1 = {
+          queueToArrive: [
+            { name: "Ada", priority: 3, arrival: 1 },
+            { name: "Ben", priority: 1, arrival: 2 },
+            { name: "Cleo", priority: 2, arrival: 3 }
+          ],
+          arrived: [],
+          pq: new JavaPriorityQueue(cmpPriorityOnly),
+          selectedName: null,
+          firstPollDone: false,
+          emptyPolled: false,
+          enteringArrival: null,
+          leavingArrival: null,
+          javaLine: "// Tap 'Add next patient' to admit Ada (3).",
+          feedback: null
+        };
+      }
+
+      function initStep2() {
+        const patients = [
+          { name: "Dev", priority: 2, arrival: 1 },
+          { name: "Eli", priority: 2, arrival: 2 },
+          { name: "Fay", priority: 4, arrival: 3 }
+        ];
+        const pq = new JavaPriorityQueue(cmpPriorityOnly);
+        patients.forEach((p) => pq.add(p));
+        T1.s2 = {
+          all: patients,
+          pq,
+          prediction: null,
+          firstRevealDone: false,
+          polledThisMode: false,
+          replayedThisMode: false,
+          fixUnlocked: false,
+          tieBreakerOn: false,
+          outcomes: [],
+          leavingArrival: null,
+          noteLine: "",
+          javaLine: "// Pick a prediction, then run poll().",
+          feedback: null
+        };
+      }
+
+      function initStep3() {
+        const patients = [
+          { name: "Gus", priority: 1, arrival: 1 },
+          { name: "Hal", priority: 3, arrival: 2 },
+          { name: "Ivy", priority: 2, arrival: 3 }
+        ];
+        const pq = new JavaPriorityQueue(cmpPriorityOnly);
+        patients.forEach((p) => pq.add(p));
+        T1.s3 = {
+          all: patients.slice(),
+          pq,
+          peekCount: 0,
+          polledOnce: false,
+          dupsAdded: false,
+          peekHighlightArrival: null,
+          enteringArrivals: new Set(),
+          leavingArrival: null,
+          javaLine: "// Try peek() three times first.",
+          feedback: null
+        };
+      }
+
+      initStep1();
+      initStep2();
+      initStep3();
+
+      function renderTab1() {
+        const stepStr = `Step ${T1.step} of 3`;
+        t1Els.stepLabel.textContent = stepStr;
+        t1Els.instruction.dataset.step = stepStr;
+        t1Els.back.disabled = T1.step === 1 || T1.busy;
+        t1Els.reset.disabled = T1.busy;
+
+        t1Els.predictBox.classList.add("hidden");
+        t1Els.predictBox.innerHTML = "";
+        t1Els.actions.innerHTML = "";
+        t1Els.outcomes.classList.add("hidden");
+        t1Els.outcomes.innerHTML = "";
+        t1Els.fixCard.classList.add("hidden");
+        t1Els.fixCard.innerHTML = "";
+        t1Els.noteLine.textContent = "";
+
+        if (T1.step === 1) renderStep1();
+        else if (T1.step === 2) renderStep2();
+        else renderStep3();
+      }
+
+      function renderStep1() {
+        const s = T1.s1;
+        const inRoom = s.pq.toArray().sort((a, b) => a.arrival - b.arrival);
+        t1Els.sizeBadge.textContent = `size: ${s.pq.size()}`;
+        renderTimeline(t1Els.timeline, s.arrived, inRoom);
+
+        // Instruction
+        if (s.arrived.length < 3) {
+          t1Els.instruction.textContent = `Admit all 3 patients (${s.arrived.length}/3 added).`;
+        } else if (!s.firstPollDone) {
+          t1Els.instruction.textContent = "Tap the patient you think poll() calls first, then tap poll().";
+        } else if (!s.pq.isEmpty()) {
+          t1Els.instruction.textContent = "Call the remaining patients with poll().";
+        } else if (!s.emptyPolled) {
+          t1Els.instruction.textContent = "Room is empty. Tap poll() once more to see what an empty queue returns.";
+        } else {
+          t1Els.instruction.textContent = "Step 1 complete. Move to Step 2 when ready.";
+        }
+
+        // Room cards (clickable during prediction)
+        const canSelectCard = s.arrived.length === 3 && !s.firstPollDone && !T1.busy;
+        t1Els.room.innerHTML = "";
+        if (inRoom.length === 0) {
+          t1Els.room.appendChild(el("div", { className: "room-empty", textContent: "Waiting room is empty (size = 0)." }));
+        } else {
+          inRoom.forEach((p) => {
+            t1Els.room.appendChild(
+              createPatientCard(p, {
+                selectable: canSelectCard,
+                selected: canSelectCard && s.selectedName === p.name,
+                ember: s.leavingArrival === p.arrival,
+                entering: s.enteringArrival === p.arrival,
+                leaving: s.leavingArrival === p.arrival,
+                stateLabel: s.leavingArrival === p.arrival ? "Called!" : null,
+                onClick: () => {
+                  s.selectedName = p.name;
+                  renderTab1();
+                }
+              })
+            );
+          });
+        }
+
+        // Prediction prompt when 3 arrived and not polled yet
+        if (s.arrived.length === 3 && !s.firstPollDone) {
+          t1Els.predictBox.classList.remove("hidden");
+          t1Els.predictBox.appendChild(
+            el("div", {
+              className: "predict-prompt",
+              textContent: s.selectedName
+                ? `Who does poll() call first? Selected: ${s.selectedName}`
+                : "Who does poll() call first? (Tap a patient card above)"
+            })
+          );
+        }
+
+        // Action buttons (only what this step needs)
+        if (s.arrived.length < 3) {
+          const nextP = s.queueToArrive[s.arrived.length];
+          t1Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: T1.busy,
+              textContent: `Add next patient (${nextP.name}, ${nextP.priority})`,
+              onClick: () => {
+                if (T1.busy) return;
+                s.arrived.push(nextP);
+                s.pq.add(nextP);
+                s.enteringArrival = nextP.arrival;
+                s.javaLine = `room.add(new Patient("${nextP.name}", ${nextP.priority}, ${nextP.arrival}));`;
+                renderTab1();
+                setTimeout(() => {
+                  s.enteringArrival = null;
+                }, animDelay(320));
+              }
+            })
+          );
+        } else {
+          const pollLocked = !s.firstPollDone && !s.selectedName;
+          const pollDoneAll = s.pq.isEmpty() && s.emptyPolled;
+          t1Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-ember",
+              disabled: T1.busy || pollLocked || pollDoneAll,
+              textContent: "poll()",
+              onClick: () => {
+                if (T1.busy) return;
+                if (s.pq.isEmpty()) {
+                  const res = s.pq.poll();
+                  s.emptyPolled = true;
+                  s.javaLine = `room.poll(); // -> ${res}`;
+                  s.feedback = {
+                    kind: "info",
+                    pill: "Empty room",
+                    msg: "poll() on an empty PriorityQueue returns null."
+                  };
+                  renderTab1();
+                  return;
+                }
+                const target = s.pq.peek();
+                T1.busy = true;
+                s.leavingArrival = target.arrival;
+                renderTab1();
+                setTimeout(() => {
+                  const popped = s.pq.poll();
+                  s.leavingArrival = null;
+                  T1.busy = false;
+                  s.javaLine = `room.poll(); // -> ${popped.name} (${popped.priority})`;
+                  if (!s.firstPollDone) {
+                    s.firstPollDone = true;
+                    const correct = s.selectedName === popped.name;
+                    s.feedback = {
+                      kind: correct ? "correct" : "wrong",
+                      pill: correct ? "Correct" : "Not quite",
+                      msg: "Ben arrived second but is most urgent."
+                    };
+                  } else {
+                    s.feedback = {
+                      kind: "info",
+                      pill: "Called",
+                      msg: `${popped.name} (${popped.priority}) left the room.`
+                    };
+                  }
+                  renderTab1();
+                }, animDelay(330));
+              }
+            })
+          );
+        }
+
+        t1Els.javaLine.textContent = s.javaLine;
+        if (s.feedback) showFeedback(t1Els.feedback, s.feedback.kind, s.feedback.pill, s.feedback.msg);
+        else hideFeedback(t1Els.feedback);
+
+        t1Els.next.disabled = !s.emptyPolled || T1.busy;
+      }
+
+      function renderStep2() {
+        const s = T1.s2;
+        const inRoom = s.pq.toArray().sort((a, b) => a.arrival - b.arrival);
+        t1Els.sizeBadge.textContent = `size: ${s.pq.size()}`;
+        renderTimeline(t1Els.timeline, s.all, inRoom);
+
+        if (!s.tieBreakerOn) {
+          if (!s.polledThisMode) {
+            t1Els.instruction.textContent = "Dev (2) and Eli (2) tie. Predict who poll() calls first.";
+          } else if (!s.replayedThisMode) {
+            t1Els.instruction.textContent = "Tap Run again with another valid clinic.";
+          } else {
+            t1Els.instruction.textContent = "Both are allowed. Now turn on the arrival tie-breaker.";
+          }
+        } else {
+          if (!s.polledThisMode) {
+            t1Els.instruction.textContent = "Tie-breaker is on. Tap poll().";
+          } else if (!s.replayedThisMode) {
+            t1Els.instruction.textContent = "Tap Run again: Dev wins every time.";
+          } else {
+            t1Els.instruction.textContent = "Step 2 complete. Tap Next step.";
+          }
+        }
+
+        t1Els.room.innerHTML = "";
+        if (inRoom.length === 0) {
+          t1Els.room.appendChild(el("div", { className: "room-empty", textContent: "Waiting room is empty." }));
+        } else {
+          inRoom.forEach((p) => {
+            t1Els.room.appendChild(
+              createPatientCard(p, {
+                ember: s.leavingArrival === p.arrival,
+                leaving: s.leavingArrival === p.arrival,
+                stateLabel: s.leavingArrival === p.arrival ? "Called!" : null
+              })
+            );
+          });
+        }
+        t1Els.noteLine.textContent = s.noteLine || "";
+
+        // Prediction buttons
+        t1Els.predictBox.classList.remove("hidden");
+        t1Els.predictBox.appendChild(el("div", { className: "predict-prompt", textContent: "Who does poll() call first?" }));
+        const choicesRow = el("div", { className: "action-row" });
+        const options = [
+          { id: "dev", label: "Dev first" },
+          { id: "eli", label: "Eli first" },
+          { id: "either", label: "Either one is allowed" }
+        ];
+        options.forEach((opt) => {
+          choicesRow.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-choice btn-sm",
+              "aria-pressed": String(s.prediction === opt.id),
+              disabled: s.firstRevealDone || T1.busy,
+              textContent: opt.label,
+              onClick: () => {
+                s.prediction = opt.id;
+                renderTab1();
+              }
+            })
+          );
+        });
+        t1Els.predictBox.appendChild(choicesRow);
+
+        // Action buttons
+        const pollNeedsPredict = !s.firstRevealDone && !s.prediction;
+        t1Els.actions.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-ember",
+            disabled: pollNeedsPredict || s.polledThisMode || T1.busy,
+            textContent: "poll()",
+            onClick: () => {
+              if (T1.busy || pollNeedsPredict || s.polledThisMode) return;
+              const target = s.pq.peek();
+              T1.busy = true;
+              s.leavingArrival = target.arrival;
+              renderTab1();
+              setTimeout(() => {
+                const popped = s.pq.poll();
+                s.leavingArrival = null;
+                T1.busy = false;
+                s.polledThisMode = true;
+                s.javaLine = `room.poll(); // -> ${popped.name} (${popped.priority})`;
+                if (!s.firstRevealDone) {
+                  s.firstRevealDone = true;
+                  const correct = s.prediction === "either";
+                  s.outcomes = [
+                    {
+                      tag: "✓ Allowed",
+                      text: `Clinic run 1: ${popped.name} (${popped.priority}, arrived #${popped.arrival}) left first.`
+                    }
+                  ];
+                  s.feedback = {
+                    kind: correct ? "correct" : "wrong",
+                    pill: correct ? "Correct" : "Not quite",
+                    msg: "Java promises the most urgent, not who wins a tie."
+                  };
+                } else if (s.tieBreakerOn) {
+                  s.outcomes = [
+                    {
+                      tag: "✓ Tie-breaker ON",
+                      text: `Run 1: ${popped.name}`
+                    }
+                  ];
+                  s.feedback = {
+                    kind: "info",
+                    pill: "Tie-breaker ON",
+                    msg: `${popped.name} (#${popped.arrival}) was called first. Run again to try a different insertion order.`
+                  };
+                } else {
+                  s.outcomes = [
+                    {
+                      tag: "✓ Allowed",
+                      text: `Clinic run 1: ${popped.name} (${popped.priority}, arrived #${popped.arrival}) left first.`
+                    }
+                  ];
+                  s.feedback = {
+                    kind: "allowed",
+                    pill: "✓ Allowed",
+                    msg: "Without an arrival tie-breaker, either tied patient can be called first."
+                  };
+                }
+                renderTab1();
+              }, animDelay(330));
+            }
+          })
+        );
+
+        if (s.polledThisMode && !s.replayedThisMode) {
+          t1Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: T1.busy,
+              textContent: "Run again with another valid clinic",
+              onClick: () => {
+                if (T1.busy) return;
+                const cmp = s.tieBreakerOn ? cmpPriorityThenArrival : cmpPriorityOnly;
+                const pqAlt = new JavaPriorityQueue(cmp);
+                if (s.tieBreakerOn) {
+                  // Reverse insertion order proves comparator still puts Dev (#1) first
+                  [s.all[2], s.all[1], s.all[0]].forEach((p) => pqAlt.add(p));
+                } else {
+                  // Eli, Dev, Fay places Eli at min-heap root — valid clinic for same priorities
+                  [s.all[1], s.all[0], s.all[2]].forEach((p) => pqAlt.add(p));
+                }
+                T1.busy = true;
+                s.pq = pqAlt;
+                s.leavingArrival = null;
+                s.noteLine = "Replaying with the same three patients";
+                renderTab1();
+
+                setTimeout(() => {
+                  s.leavingArrival = pqAlt.peek().arrival;
+                  renderTab1();
+                  setTimeout(() => {
+                    const out = s.pq.poll();
+                    s.leavingArrival = null;
+                    s.noteLine = "";
+                    T1.busy = false;
+                    s.replayedThisMode = true;
+                    s.javaLine = `room.poll(); // -> ${out.name} (${out.priority})`;
+                    if (s.tieBreakerOn) {
+                      s.outcomes = [
+                        { tag: "✓ Tie-breaker ON", text: "Run 1: Dev" },
+                        { tag: "✓ Tie-breaker ON", text: `Run 2: ${out.name} — still first` }
+                      ];
+                      s.feedback = {
+                        kind: "correct",
+                        pill: "Consistent",
+                        msg: "With thenComparingInt(Patient::arrival), earlier arrival #1 always wins ties."
+                      };
+                    } else {
+                      s.fixUnlocked = true;
+                      s.outcomes = [
+                        {
+                          tag: "✓ Allowed",
+                          text: "Clinic run 1: Dev (2, arrived #1) left first."
+                        },
+                        {
+                          tag: "✓ Allowed",
+                          text: `Clinic run 2: ${out.name} (${out.priority}, arrived #${out.arrival}) left first.`
+                        }
+                      ];
+                      s.feedback = {
+                        kind: "allowed",
+                        pill: "✓ Allowed",
+                        msg: "Both orders satisfy min-priority (2). Java does not promise tie order."
+                      };
+                    }
+                    renderTab1();
+                  }, animDelay(330));
+                }, animDelay(220));
+              }
+            })
+          );
+        }
+
+        if (s.outcomes.length > 0) {
+          t1Els.outcomes.classList.remove("hidden");
+          s.outcomes.forEach((o) => {
+            t1Els.outcomes.appendChild(
+              el("div", { className: "outcome-card" }, [
+                el("span", { className: "outcome-tag", textContent: o.tag }),
+                el("span", { textContent: o.text })
+              ])
+            );
+          });
+        }
+
+        if (s.fixUnlocked) {
+          t1Els.fixCard.classList.remove("hidden");
+          t1Els.fixCard.appendChild(
+            el("div", {
+              style: "font-weight: 700;",
+              textContent: "Need first-come among ties? Add a tie-breaker."
+            })
+          );
+          t1Els.fixCard.appendChild(
+            el("pre", {
+              className: "code-block",
+              textContent: "Comparator.comparingInt(Patient::priority).thenComparingInt(Patient::arrival)"
+            })
+          );
+          t1Els.fixCard.appendChild(
+            el(
+              "button",
+              {
+                type: "button",
+                className: "toggle-btn",
+                "aria-pressed": String(s.tieBreakerOn),
+                disabled: T1.busy,
+                onClick: () => {
+                  if (T1.busy) return;
+                  s.tieBreakerOn = !s.tieBreakerOn;
+                  const cmp = s.tieBreakerOn ? cmpPriorityThenArrival : cmpPriorityOnly;
+                  s.pq = new JavaPriorityQueue(cmp);
+                  s.all.forEach((p) => s.pq.add(p));
+                  s.outcomes = [];
+                  s.leavingArrival = null;
+                  s.polledThisMode = false;
+                  s.replayedThisMode = false;
+                  s.noteLine = "";
+                  s.feedback = null;
+                  s.javaLine = s.tieBreakerOn
+                    ? "new PriorityQueue<>(cmp); // comparator: priority, then arrival"
+                    : "new PriorityQueue<>(cmp); // comparator: priority only";
+                  renderTab1();
+                }
+              },
+              [
+                el("span", { className: "toggle-dot", textContent: s.tieBreakerOn ? "✓" : "" }),
+                el("span", { textContent: "Use the arrival tie-breaker" })
+              ]
+            )
+          );
+          t1Els.fixCard.appendChild(
+            el("p", {
+              className: "small-note",
+              textContent: "The next tab uses the same idea: arrival as the priority."
+            })
+          );
+        }
+
+        t1Els.javaLine.textContent = s.javaLine;
+        if (s.feedback) showFeedback(t1Els.feedback, s.feedback.kind, s.feedback.pill, s.feedback.msg);
+        else hideFeedback(t1Els.feedback);
+
+        t1Els.next.disabled = !s.firstRevealDone || T1.busy;
+      }
+
+      function renderStep3() {
+        const s = T1.s3;
+        const inRoom = s.pq.toArray().sort((a, b) => a.arrival - b.arrival);
+        t1Els.sizeBadge.textContent = `size: ${s.pq.size()}`;
+        renderTimeline(t1Els.timeline, s.all, inRoom);
+
+        if (s.peekCount < 3) {
+          t1Els.instruction.textContent = `Tap peek() three times (${s.peekCount}/3). Watch Gus and the size.`;
+        } else if (!s.polledOnce) {
+          t1Els.instruction.textContent = "Now tap poll() to remove the most urgent patient.";
+        } else if (!s.dupsAdded) {
+          t1Els.instruction.textContent = "Now add two patients with the same priority: Jo (1) and Kim (1).";
+        } else {
+          t1Els.instruction.textContent = "Both Jo (1) and Kim (1) stay in the room. Duplicates are allowed.";
+        }
+
+        t1Els.room.innerHTML = "";
+        inRoom.forEach((p) => {
+          const isPeek = s.peekHighlightArrival === p.arrival;
+          const isLeaving = s.leavingArrival === p.arrival;
+          const isEntering = s.enteringArrivals.has(p.arrival);
+          t1Els.room.appendChild(
+            createPatientCard(p, {
+              ember: isPeek || isLeaving,
+              entering: isEntering,
+              leaving: isLeaving,
+              stateLabel: isPeek ? "peek()" : isLeaving ? "poll()" : null
+            })
+          );
+        });
+
+        t1Els.noteLine.textContent =
+          "Empty room: peek() and poll() return null. (element() and remove() throw an exception.)";
+
+        // Action buttons
+        const peekDisabled = T1.busy || s.peekCount >= 3;
+        t1Els.actions.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-primary",
+            disabled: peekDisabled,
+            textContent: `peek() (${Math.min(s.peekCount, 3)}/3)`,
+            onClick: () => {
+              if (T1.busy || s.peekCount >= 3) return;
+              const head = s.pq.peek();
+              s.peekCount += 1;
+              s.peekHighlightArrival = head.arrival;
+              s.javaLine = `room.peek(); // -> ${head.name} (${head.priority})`;
+              s.feedback = {
+                kind: "info",
+                pill: `Peek ${s.peekCount}/3`,
+                msg: `${head.name} (${head.priority}) is next, and size stays ${s.pq.size()}.`
+              };
+              renderTab1();
+            }
+          })
+        );
+
+        t1Els.actions.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-ember",
+            disabled: T1.busy || s.peekCount < 3 || s.polledOnce,
+            textContent: "poll()",
+            onClick: () => {
+              if (T1.busy || s.peekCount < 3 || s.polledOnce) return;
+              const target = s.pq.peek();
+              s.peekHighlightArrival = null;
+              s.leavingArrival = target.arrival;
+              T1.busy = true;
+              renderTab1();
+              setTimeout(() => {
+                const popped = s.pq.poll();
+                s.leavingArrival = null;
+                s.polledOnce = true;
+                T1.busy = false;
+                s.javaLine = `room.poll(); // -> ${popped.name} (${popped.priority})`;
+                s.feedback = {
+                  kind: "correct",
+                  pill: "Removed",
+                  msg: "peek only looks. poll removes."
+                };
+                renderTab1();
+              }, animDelay(330));
+            }
+          })
+        );
+
+        t1Els.actions.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-primary",
+            disabled: T1.busy || !s.polledOnce || s.dupsAdded,
+            textContent: "Add Jo (1) and Kim (1)",
+            onClick: () => {
+              if (T1.busy || !s.polledOnce || s.dupsAdded) return;
+              const jo = { name: "Jo", priority: 1, arrival: 4 };
+              const kim = { name: "Kim", priority: 1, arrival: 5 };
+              T1.busy = true;
+              s.all.push(jo);
+              s.pq.add(jo);
+              s.enteringArrivals.add(jo.arrival);
+              s.javaLine = 'room.add(new Patient("Jo", 1, 4)); // size -> 3';
+              renderTab1();
+              setTimeout(() => {
+                s.enteringArrivals.delete(jo.arrival);
+                s.all.push(kim);
+                s.pq.add(kim);
+                s.enteringArrivals.add(kim.arrival);
+                s.dupsAdded = true;
+                T1.busy = false;
+                s.javaLine = 'room.add(new Patient("Jo", 1, 4));\nroom.add(new Patient("Kim", 1, 5)); // size -> 4';
+                s.feedback = {
+                  kind: "correct",
+                  pill: "Size 2 → 3 → 4",
+                  msg: "Duplicates are allowed: unlike a set, nothing is rejected."
+                };
+                renderTab1();
+                setTimeout(() => {
+                  s.enteringArrivals.delete(kim.arrival);
+                }, animDelay(320));
+              }, animDelay(340));
+            }
+          })
+        );
+
+        if (s.dupsAdded) {
+          t1Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: T1.busy,
+              textContent: "Go to Tab 2: Queue & Stack",
+              onClick: () => activateTab(1, { scrollAndFocus: true })
+            })
+          );
+        }
+
+        t1Els.javaLine.textContent = s.javaLine;
+        if (s.feedback) showFeedback(t1Els.feedback, s.feedback.kind, s.feedback.pill, s.feedback.msg);
+        else hideFeedback(t1Els.feedback);
+
+        t1Els.next.disabled = true;
+      }
+
+      t1Els.back.addEventListener("click", () => {
+        if (T1.busy || T1.step <= 1) return;
+        T1.step -= 1;
+        renderTab1();
+      });
+
+      t1Els.next.addEventListener("click", () => {
+        if (T1.busy || T1.step >= 3) return;
+        T1.step += 1;
+        renderTab1();
+      });
+
+      t1Els.reset.addEventListener("click", () => {
+        if (T1.busy) return;
+        if (T1.step === 1) initStep1();
+        else if (T1.step === 2) initStep2();
+        else initStep3();
+        renderTab1();
+      });
+
+      // Honesty card toggle label ("Show" / "Hide") and window peek
+      const honestyCard = document.getElementById("t1-honesty");
+      const honestyState = document.getElementById("t1-honesty-state");
+      honestyCard.addEventListener("toggle", () => {
+        honestyState.textContent = honestyCard.open ? "Hide" : "Show";
+      });
+
+      document.getElementById("btn-window-peek").addEventListener("click", () => {
+        const pq = new JavaPriorityQueue((a, b) => a - b);
+        [5, 1, 4, 2, 3].forEach((x) => pq.add(x));
+        const printed = pq.toJavaString();
+        const polled = [];
+        while (!pq.isEmpty()) polled.push(pq.poll());
+        document.getElementById("window-print").textContent =
+          `// Added 5, 1, 4, 2, 3\nSystem.out.println(pq); // -> ${printed}`;
+        document.getElementById("window-poll").textContent =
+          `// Repeated poll():\n${polled.join(", ")}`;
+        document.getElementById("window-output").classList.remove("hidden");
+      });
+
+      // ---------------------------------------------------------------------
+      // TAB 2: QUEUE AND STACK ARE SPECIAL CASES
+      // ---------------------------------------------------------------------
+      const T2 = {
+        round: 1,
+        busy: false,
+        r1Done: false,
+        r2Done: false,
+        r1Order: [],
+        r2Order: [],
+        customPrios: { A: 2, B: -1, C: 2 },
+        states: {}
+      };
+
+      function makeRoundState(roundNum) {
+        let items;
+        if (roundNum === 1) {
+          items = [
+            { name: "A", priority: 1, arrival: 1 },
+            { name: "B", priority: 2, arrival: 2 },
+            { name: "C", priority: 3, arrival: 3 }
+          ];
+        } else if (roundNum === 2) {
+          items = [
+            { name: "A", priority: -1, arrival: 1 },
+            { name: "B", priority: -2, arrival: 2 },
+            { name: "C", priority: -3, arrival: 3 }
+          ];
+        } else {
+          items = [
+            { name: "A", priority: T2.customPrios.A, arrival: 1 },
+            { name: "B", priority: T2.customPrios.B, arrival: 2 },
+            { name: "C", priority: T2.customPrios.C, arrival: 3 }
+          ];
+        }
+        const pq = new JavaPriorityQueue(cmpPriorityOnly);
+        items.forEach((p) => pq.add(p));
+        return {
+          all: items,
+          pq,
+          predicted: [],
+          revealed: false,
+          resultOrder: [],
+          leavingArrival: null,
+          javaLine: "// Tap A, B, C to build your predicted poll order.",
+          feedback: null
+        };
+      }
+
+      T2.states[1] = makeRoundState(1);
+      T2.states[2] = makeRoundState(2);
+      T2.states[3] = makeRoundState(3);
+
+      const t2Els = {
+        stepLabel: document.getElementById("t2-step-label"),
+        back: document.getElementById("t2-back"),
+        reset: document.getElementById("t2-reset"),
+        next: document.getElementById("t2-next"),
+        instruction: document.getElementById("t2-instruction"),
+        sizeBadge: document.getElementById("t2-size-badge"),
+        timeline: document.getElementById("t2-timeline"),
+        room: document.getElementById("t2-room"),
+        ruleArea: document.getElementById("t2-rule-area"),
+        predictBox: document.getElementById("t2-predict-box"),
+        actions: document.getElementById("t2-actions"),
+        javaLine: document.getElementById("t2-java-line"),
+        feedback: document.getElementById("t2-feedback"),
+        summary: document.getElementById("t2-summary")
+      };
+
+      function renderTab2() {
+        const s = T2.states[T2.round];
+        const stepStr = `Round ${T2.round} of 3`;
+        t2Els.stepLabel.textContent = stepStr;
+        t2Els.instruction.dataset.step = stepStr;
+        t2Els.back.disabled = T2.round === 1 || T2.busy;
+        t2Els.reset.disabled = T2.busy;
+
+        const inRoom = s.pq.toArray().sort((a, b) => a.arrival - b.arrival);
+        t2Els.sizeBadge.textContent = `size: ${s.pq.size()}`;
+        renderTimeline(t2Els.timeline, s.all, inRoom);
+
+        if (T2.round === 1) {
+          t2Els.instruction.textContent = "Round 1: Priority = arrival number (A=1, B=2, C=3). Predict the poll order.";
+        } else if (T2.round === 2) {
+          t2Els.instruction.textContent = "Round 2: Priority = −arrival number (A=−1, B=−2, C=−3). Predict the poll order.";
+        } else {
+          t2Els.instruction.textContent = "Round 3 (Your rule): Set priorities (−3 to 3), predict the poll order, and run.";
+        }
+
+        t2Els.room.innerHTML = "";
+        if (inRoom.length === 0) {
+          t2Els.room.appendChild(
+            el("div", {
+              className: "room-empty",
+              textContent: `Polled order: ${s.resultOrder.map((p) => `${p.name} (${fmtMinus(p.priority)})`).join(" → ")}`
+            })
+          );
+        } else {
+          inRoom.forEach((p) => {
+            t2Els.room.appendChild(
+              createPatientCard(p, {
+                ember: s.leavingArrival === p.arrival,
+                leaving: s.leavingArrival === p.arrival,
+                stateLabel: s.leavingArrival === p.arrival ? "poll()" : null
+              })
+            );
+          });
+        }
+
+        // Round 3 rule editor
+        if (T2.round === 3) {
+          t2Els.ruleArea.classList.remove("hidden");
+          t2Els.ruleArea.innerHTML = "";
+          t2Els.ruleArea.appendChild(
+            el("div", {
+              className: "java-setup-label",
+              textContent: "Your priority rule (−3 to 3)"
+            })
+          );
+          const editor = el("div", { className: "rule-editor" });
+          ["A", "B", "C"].forEach((name) => {
+            const val = T2.customPrios[name];
+            editor.appendChild(
+              el("div", { className: "rule-item" }, [
+                el("strong", { textContent: name }),
+                el("div", { className: "stepper-group" }, [
+                  el("button", {
+                    type: "button",
+                    className: "btn btn-secondary btn-sm",
+                    "aria-label": `Decrease ${name} priority`,
+                    disabled: T2.busy || s.revealed || val <= -3,
+                    textContent: "−",
+                    onClick: () => {
+                      T2.customPrios[name] -= 1;
+                      T2.states[3] = makeRoundState(3);
+                      renderTab2();
+                    }
+                  }),
+                  el("span", { className: "stepper-val", textContent: fmtMinus(val) }),
+                  el("button", {
+                    type: "button",
+                    className: "btn btn-secondary btn-sm",
+                    "aria-label": `Increase ${name} priority`,
+                    disabled: T2.busy || s.revealed || val >= 3,
+                    textContent: "+",
+                    onClick: () => {
+                      T2.customPrios[name] += 1;
+                      T2.states[3] = makeRoundState(3);
+                      renderTab2();
+                    }
+                  })
+                ])
+              ])
+            );
+          });
+          t2Els.ruleArea.appendChild(editor);
+        } else {
+          t2Els.ruleArea.classList.add("hidden");
+          t2Els.ruleArea.innerHTML = "";
+        }
+
+        // Prediction builder
+        t2Els.predictBox.innerHTML = "";
+        t2Els.predictBox.appendChild(
+          el("div", { className: "predict-prompt", textContent: "Predict poll order (tap A, B, C in sequence):" })
+        );
+        const slotsRow = el("div", { className: "pred-slots" });
+        for (let i = 0; i < 3; i++) {
+          const val = s.predicted[i];
+          slotsRow.appendChild(
+            el("span", {
+              className: "pred-slot" + (val ? " filled" : ""),
+              textContent: val ? `${i + 1}. ${val}` : `${i + 1}. ?`
+            })
+          );
+        }
+        t2Els.predictBox.appendChild(slotsRow);
+
+        const pickRow = el("div", { className: "action-row" });
+        ["A", "B", "C"].forEach((name) => {
+          const used = s.predicted.includes(name);
+          pickRow.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-choice btn-sm",
+              "aria-pressed": String(used),
+              disabled: T2.busy || s.revealed || used,
+              textContent: name,
+              onClick: () => {
+                if (s.predicted.length < 3 && !used) {
+                  s.predicted.push(name);
+                  renderTab2();
+                }
+              }
+            })
+          );
+        });
+        pickRow.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-secondary btn-sm",
+            disabled: T2.busy || s.revealed || s.predicted.length === 0,
+            textContent: "Undo",
+            onClick: () => {
+              s.predicted.pop();
+              renderTab2();
+            }
+          })
+        );
+        pickRow.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-secondary btn-sm",
+            disabled: T2.busy || s.revealed || s.predicted.length === 0,
+            textContent: "Clear",
+            onClick: () => {
+              s.predicted = [];
+              renderTab2();
+            }
+          })
+        );
+        t2Els.predictBox.appendChild(pickRow);
+
+        // Run button
+        t2Els.actions.innerHTML = "";
+        t2Els.actions.appendChild(
+          el("button", {
+            type: "button",
+            className: "btn btn-ember",
+            disabled: T2.busy || s.revealed || s.predicted.length < 3,
+            textContent: "Run poll() × 3",
+            onClick: () => runTab2Reveal(T2.round)
+          })
+        );
+        if (T2.round === 3 && s.revealed) {
+          t2Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: T2.busy,
+              textContent: "Go to Tab 3: Keep k biggest",
+              onClick: () => activateTab(2, { scrollAndFocus: true })
+            })
+          );
+        }
+
+        t2Els.javaLine.textContent = s.javaLine;
+        if (s.feedback) showFeedback(t2Els.feedback, s.feedback.kind, s.feedback.pill, s.feedback.msg);
+        else hideFeedback(t2Els.feedback);
+
+        // Side-by-side summary after Round 2
+        if (T2.r2Done && T2.round >= 2) {
+          t2Els.summary.classList.remove("hidden");
+          t2Els.summary.innerHTML = "";
+          t2Els.summary.appendChild(
+            el("div", { className: "summary-card" }, [
+              el("strong", { textContent: "Round 1: Priority = arrival" }),
+              el("span", { textContent: `Order: ${T2.r1Order.join(", ") || "A, B, C"}` }),
+              el("span", { className: "status-pill info", textContent: "Queue (FIFO)" })
+            ])
+          );
+          t2Els.summary.appendChild(
+            el("div", { className: "summary-card" }, [
+              el("strong", { textContent: "Round 2: Priority = −arrival" }),
+              el("span", { textContent: `Order: ${T2.r2Order.join(", ")}` }),
+              el("span", { className: "status-pill info", textContent: "Stack (LIFO)" })
+            ])
+          );
+          t2Els.summary.appendChild(
+            el("div", {
+              style: "grid-column: 1 / -1; font-weight: 700; color: var(--ink);",
+              textContent: "Same structure. The rule decides the behaviour."
+            })
+          );
+        } else {
+          t2Els.summary.classList.add("hidden");
+          t2Els.summary.innerHTML = "";
+        }
+
+        t2Els.next.disabled = T2.round >= 3 || !s.revealed || T2.busy;
+      }
+
+      function runTab2Reveal(roundNum) {
+        const s = T2.states[roundNum];
+        if (T2.busy || s.revealed || s.predicted.length < 3) return;
+        T2.busy = true;
+        s.resultOrder = [];
+
+        function stepPoll() {
+          if (s.pq.isEmpty()) {
+            T2.busy = false;
+            s.revealed = true;
+            const actualNames = s.resultOrder.map((p) => p.name);
+            const exactMatch = s.predicted.join(",") === actualNames.join(",");
+            s.javaLine = `// Polled: ${s.resultOrder.map((p) => `${p.name} (${p.priority})`).join(", ")}`;
+
+            if (roundNum === 1) {
+              T2.r1Done = true;
+              T2.r1Order = actualNames;
+              s.feedback = {
+                kind: exactMatch ? "correct" : "wrong",
+                pill: exactMatch ? "Correct — Queue (FIFO)" : "Not quite — Queue (FIFO)",
+                msg: "This is a queue (FIFO): smallest arrival leaves first."
+              };
+            } else if (roundNum === 2) {
+              T2.r2Done = true;
+              T2.r2Order = actualNames;
+              s.feedback = {
+                kind: exactMatch ? "correct" : "wrong",
+                pill: exactMatch ? "Correct — Stack (LIFO)" : "Not quite — Stack (LIFO)",
+                msg: "This is a stack (LIFO). −3 is the smallest, so C leaves first."
+              };
+            } else {
+              // Check if non-decreasing priority order (valid tie-order)
+              const byName = Object.fromEntries(s.all.map((p) => [p.name, p.priority]));
+              const predPrios = s.predicted.map((n) => byName[n]);
+              const isValidMinOrder = predPrios[0] <= predPrios[1] && predPrios[1] <= predPrios[2];
+              if (exactMatch) {
+                s.feedback = {
+                  kind: "correct",
+                  pill: "Correct",
+                  msg: `Poll order ${actualNames.join(", ")} matches your rule.`
+                };
+              } else if (isValidMinOrder) {
+                s.feedback = {
+                  kind: "allowed",
+                  pill: "✓ Allowed",
+                  msg: `Your prediction (${s.predicted.join(", ")}) is also valid because of equal priorities; this run gave ${actualNames.join(", ")}.`
+                };
+              } else {
+                s.feedback = {
+                  kind: "wrong",
+                  pill: "Not quite",
+                  msg: `Smallest priority leaves first, giving ${actualNames.join(", ")}.`
+                };
+              }
+            }
+            renderTab2();
+            return;
+          }
+
+          const head = s.pq.peek();
+          s.leavingArrival = head.arrival;
+          s.javaLine = `room.poll(); // -> ${head.name} (${head.priority})`;
+          renderTab2();
+
+          setTimeout(() => {
+            const popped = s.pq.poll();
+            s.resultOrder.push(popped);
+            s.leavingArrival = null;
+            renderTab2();
+            setTimeout(stepPoll, animDelay(180));
+          }, animDelay(320));
+        }
+
+        stepPoll();
+      }
+
+      t2Els.back.addEventListener("click", () => {
+        if (T2.busy || T2.round <= 1) return;
+        T2.round -= 1;
+        renderTab2();
+      });
+
+      t2Els.next.addEventListener("click", () => {
+        if (T2.busy || T2.round >= 3) return;
+        T2.round += 1;
+        renderTab2();
+      });
+
+      t2Els.reset.addEventListener("click", () => {
+        if (T2.busy) return;
+        if (T2.round === 1) T2.r1Done = false;
+        if (T2.round === 2) T2.r2Done = false;
+        T2.states[T2.round] = makeRoundState(T2.round);
+        renderTab2();
+      });
+
+      // ---------------------------------------------------------------------
+      // TAB 3: KEEP THE K BIGGEST (EXAMPLE 4.13)
+      // ---------------------------------------------------------------------
+      const STREAM = [5, 1, 8, 3, 9, 2, 7, 6];
+      const CODE_LINES = [
+        "PriorityQueue<Integer> pq = new PriorityQueue<>();",
+        "for (int x : data) {",
+        "    pq.add(x);",
+        "    if (pq.size() > k) pq.poll();   // throw out the smallest",
+        "}",
+        "return pq.peek();                    // the kth largest"
+      ];
+
+      const T3 = {
+        k: 3,
+        idx: 0,
+        phase: "ready", // 'ready' | 'need_poll_predict' | 'poll_ready' | 'need_peek_predict' | 'peek_ready' | 'done'
+        pq: new JavaPriorityQueue((a, b) => a - b),
+        keptArrivals: [],
+        rejected: [],
+        activeLine: 0,
+        prediction: null,
+        emberVal: null,
+        hintShown: false,
+        showAllCode: false,
+        busy: false,
+        javaLine: "PriorityQueue<Integer> pq = new PriorityQueue<>();",
+        feedback: null
+      };
+
+      const t3Els = {
+        stepLabel: document.getElementById("t3-step-label"),
+        reset: document.getElementById("t3-reset"),
+        instruction: document.getElementById("t3-instruction"),
+        sizeBadge: document.getElementById("t3-size-badge"),
+        stream: document.getElementById("t3-stream"),
+        kept: document.getElementById("t3-kept"),
+        tapHint: document.getElementById("t3-tap-hint"),
+        rejected: document.getElementById("t3-rejected"),
+        codeTrace: document.getElementById("t3-code-trace"),
+        codeToggle: document.getElementById("t3-code-toggle"),
+        predictBox: document.getElementById("t3-predict-box"),
+        actions: document.getElementById("t3-actions"),
+        javaLine: document.getElementById("t3-java-line"),
+        feedback: document.getElementById("t3-feedback")
+      };
+
+      function resetTab3(kVal) {
+        T3.k = kVal;
+        T3.idx = 0;
+        T3.phase = "ready";
+        T3.pq = new JavaPriorityQueue((a, b) => a - b);
+        T3.keptArrivals = [];
+        T3.rejected = [];
+        T3.activeLine = 0;
+        T3.prediction = null;
+        T3.emberVal = null;
+        T3.busy = false;
+        T3.javaLine = "PriorityQueue<Integer> pq = new PriorityQueue<>();";
+        T3.feedback = null;
+        renderTab3();
+      }
+
+      function removeKeptArrival(val) {
+        const idx = T3.keptArrivals.indexOf(val);
+        if (idx >= 0) T3.keptArrivals.splice(idx, 1);
+      }
+
+      function isPollPredictionMoment() {
+        if (T3.k === 3) {
+          // When 3 arrives (idx 4 after increment, val 3) or when 2 arrives (idx 6 after increment, val 2)
+          return T3.idx === 4 || T3.idx === 6;
+        }
+        // For k = 2: when 8 arrives (idx 3) or when 3 arrives (idx 4)
+        return T3.idx === 3 || T3.idx === 4;
+      }
+
+      function renderTab3() {
+        const stepStr = `Example 4.13 (k = ${T3.k})`;
+        t3Els.stepLabel.textContent = stepStr;
+        t3Els.instruction.dataset.step = stepStr;
+        t3Els.sizeBadge.textContent = `size: ${T3.pq.size()} (k = ${T3.k})`;
+
+        // Instruction
+        if (T3.phase === "ready") {
+          const nextVal = STREAM[T3.idx];
+          t3Els.instruction.textContent =
+            T3.idx === 0
+              ? `Goal: keep the ${T3.k} biggest numbers. Tap "Next number" to add ${nextVal}.`
+              : `Tap "Next number" to add ${nextVal}, and if size > ${T3.k}, poll the smallest.`;
+        } else if (T3.phase === "need_poll_predict" || T3.phase === "poll_ready") {
+          t3Els.instruction.textContent = `size is ${T3.pq.size()} (> ${T3.k}). Predict which number leaves, then run poll().`;
+        } else if (T3.phase === "need_peek_predict" || T3.phase === "peek_ready") {
+          t3Els.instruction.textContent = `All numbers processed. Predict what pq.peek() returns, then run peek().`;
+        } else {
+          t3Els.instruction.textContent = `Done! The ${ordinal(T3.k)} largest value is ${T3.pq.peek()}.`;
+        }
+
+        // Stream row
+        t3Els.stream.innerHTML = "";
+        STREAM.forEach((v, i) => {
+          let cls = "num-tile";
+          if (i < T3.idx - (T3.phase === "need_poll_predict" || T3.phase === "poll_ready" ? 1 : 0)) {
+            cls += " is-done";
+          } else if (
+            (T3.phase === "need_poll_predict" || T3.phase === "poll_ready") &&
+            i === T3.idx - 1
+          ) {
+            cls += " is-current";
+          } else if (T3.phase === "ready" && i === T3.idx) {
+            cls += " is-current";
+          } else if (T3.phase !== "ready" && i < T3.idx) {
+            cls += " is-done";
+          }
+          t3Els.stream.appendChild(el("span", { className: cls, textContent: String(v) }));
+        });
+
+        // Kept box rendered in arrival order (same way the clinic orders by arrival)
+        const keptVals = T3.keptArrivals;
+        const canTapKept = T3.phase === "need_poll_predict" || T3.phase === "poll_ready" || T3.phase === "need_peek_predict" || T3.phase === "peek_ready";
+        if (canTapKept && !T3.hintShown && T3.prediction === null) {
+          t3Els.tapHint.classList.remove("hidden");
+        } else {
+          t3Els.tapHint.classList.add("hidden");
+        }
+        t3Els.kept.innerHTML = "";
+        for (let i = 0; i < T3.k + 1; i++) {
+          if (i < keptVals.length) {
+            const val = keptVals[i];
+            const isSelected = T3.prediction === val;
+            const isEmber = T3.emberVal === val;
+            const cls = [
+              "num-tile",
+              "is-kept",
+              isEmber ? "is-ember" : "",
+              isSelected ? "is-selected" : ""
+            ]
+              .filter(Boolean)
+              .join(" ");
+            if (canTapKept) {
+              const btn = el("button", {
+                type: "button",
+                className: cls,
+                "aria-pressed": String(isSelected),
+                "aria-label": `Predict ${val}`,
+                disabled: T3.busy,
+                textContent: String(val),
+                onClick: () => selectT3Prediction(val)
+              });
+              if (isSelected) {
+                t3Els.kept.appendChild(
+                  el("div", { className: "tile-wrap" }, [
+                    btn,
+                    el("span", { className: "tile-subtag", textContent: "Selected" })
+                  ])
+                );
+              } else {
+                t3Els.kept.appendChild(btn);
+              }
+            } else {
+              t3Els.kept.appendChild(el("span", { className: cls, textContent: String(val) }));
+            }
+          } else {
+            t3Els.kept.appendChild(
+              el("span", {
+                className: "slot-empty",
+                textContent: i === T3.k ? "+1" : "slot"
+              })
+            );
+          }
+        }
+
+        // Rejected tray
+        t3Els.rejected.innerHTML = "";
+        if (T3.rejected.length === 0) {
+          t3Els.rejected.appendChild(el("span", { className: "small-note", textContent: "None yet" }));
+        } else {
+          T3.rejected.forEach((v) => {
+            t3Els.rejected.appendChild(el("span", { className: "num-tile is-rejected", textContent: String(v) }));
+          });
+        }
+
+        // Code trace (in phone landscape, default to active line +/- 1 unless toggled)
+        t3Els.codeTrace.innerHTML = "";
+        const compactTrace = landscapeMQ.matches && !T3.showAllCode;
+        CODE_LINES.forEach((line, i) => {
+          if (compactTrace && Math.abs(i - T3.activeLine) > 1) return;
+          const active = i === T3.activeLine;
+          t3Els.codeTrace.appendChild(
+            el("div", { className: "code-line" + (active ? " is-active" : "") }, [
+              el("span", { textContent: line }),
+              active ? el("span", { className: "code-active-tag", textContent: "← active" }) : null
+            ])
+          );
+        });
+        if (t3Els.codeToggle) {
+          t3Els.codeToggle.setAttribute("aria-expanded", String(T3.showAllCode));
+          t3Els.codeToggle.textContent = T3.showAllCode ? "Hide full code" : "Show all code";
+        }
+
+        // Prediction prompt (tap kept tiles directly — no duplicate button row)
+        t3Els.predictBox.innerHTML = "";
+        if (canTapKept) {
+          t3Els.predictBox.classList.remove("hidden");
+          const isPoll = T3.phase === "need_poll_predict" || T3.phase === "poll_ready";
+          t3Els.predictBox.appendChild(
+            el("div", {
+              className: "predict-prompt",
+              textContent: isPoll
+                ? "Which number leaves? Tap a tile."
+                : "What does peek() return? Tap a tile."
+            })
+          );
+        } else {
+          t3Els.predictBox.classList.add("hidden");
+        }
+
+        // Primary action button
+        t3Els.actions.innerHTML = "";
+        if (T3.phase === "ready") {
+          t3Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: T3.busy,
+              textContent: "Next number",
+              onClick: handleTab3Next
+            })
+          );
+        } else if (T3.phase === "need_poll_predict" || T3.phase === "poll_ready") {
+          t3Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-ember",
+              disabled: T3.busy || T3.prediction === null,
+              textContent: "Run poll()",
+              onClick: handleTab3PollReveal
+            })
+          );
+        } else if (T3.phase === "need_peek_predict" || T3.phase === "peek_ready") {
+          t3Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-ember",
+              disabled: T3.busy || T3.prediction === null,
+              textContent: "Run peek()",
+              onClick: handleTab3PeekReveal
+            })
+          );
+        } else {
+          t3Els.actions.appendChild(
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              textContent: T3.k === 3 ? "Try k = 2" : "Back to k = 3",
+              onClick: () => resetTab3(T3.k === 3 ? 2 : 3)
+            })
+          );
+        }
+
+        t3Els.javaLine.textContent = T3.javaLine;
+        if (T3.feedback) showFeedback(t3Els.feedback, T3.feedback.kind, T3.feedback.pill, T3.feedback.msg);
+        else hideFeedback(t3Els.feedback);
+      }
+
+      function selectT3Prediction(val) {
+        if (T3.busy) return;
+        T3.hintShown = true;
+        T3.prediction = val;
+        if (T3.phase === "need_poll_predict") T3.phase = "poll_ready";
+        if (T3.phase === "need_peek_predict") T3.phase = "peek_ready";
+        renderTab3();
+      }
+
+      function handleTab3Next() {
+        if (T3.busy || T3.phase !== "ready") return;
+        const x = STREAM[T3.idx];
+        T3.idx += 1;
+        T3.pq.add(x);
+        T3.keptArrivals.push(x);
+        T3.activeLine = 2;
+        T3.javaLine = `pq.add(${x}); // size = ${T3.pq.size()}`;
+        T3.feedback = null;
+
+        if (T3.pq.size() > T3.k) {
+          if (isPollPredictionMoment()) {
+            T3.activeLine = 3;
+            T3.phase = "need_poll_predict";
+            T3.prediction = null;
+            renderTab3();
+            return;
+          }
+          // Non-prediction poll: animate add then poll
+          T3.busy = true;
+          renderTab3();
+          setTimeout(() => {
+            T3.activeLine = 3;
+            T3.emberVal = T3.pq.peek();
+            renderTab3();
+            setTimeout(() => {
+              const out = T3.pq.poll();
+              removeKeptArrival(out);
+              T3.rejected.push(out);
+              T3.emberVal = null;
+              T3.busy = false;
+              T3.javaLine = `pq.add(${x}); if (pq.size() > ${T3.k}) pq.poll(); // -> ${out} removed`;
+              if (T3.idx >= STREAM.length) {
+                T3.activeLine = 5;
+                T3.phase = "need_peek_predict";
+                T3.prediction = null;
+              }
+              renderTab3();
+            }, animDelay(280));
+          }, animDelay(240));
+          return;
+        }
+
+        if (T3.idx >= STREAM.length) {
+          T3.activeLine = 5;
+          T3.phase = "need_peek_predict";
+          T3.prediction = null;
+        }
+        renderTab3();
+      }
+
+      function handleTab3PollReveal() {
+        if (T3.busy || T3.prediction === null) return;
+        const expected = T3.pq.peek();
+        const correct = T3.prediction === expected;
+        T3.busy = true;
+        T3.emberVal = expected;
+        renderTab3();
+
+        setTimeout(() => {
+          const out = T3.pq.poll();
+          removeKeptArrival(out);
+          T3.rejected.push(out);
+          T3.emberVal = null;
+          T3.busy = false;
+          T3.javaLine = `pq.poll(); // -> ${out} removed, size = ${T3.pq.size()}`;
+
+          let msg;
+          if (T3.k === 3 && out === 1) {
+            msg = "A min-queue throws out the smallest, so the big ones survive.";
+          } else if (T3.k === 3 && out === 2) {
+            msg = "The newcomer can be the one thrown out.";
+          } else {
+            msg = `${out} is the smallest of the ${T3.k + 1} values, so it leaves.`;
+          }
+
+          T3.feedback = {
+            kind: correct ? "correct" : "wrong",
+            pill: correct ? "Correct" : "Not quite",
+            msg
+          };
+          T3.prediction = null;
+          if (T3.idx >= STREAM.length) {
+            T3.activeLine = 5;
+            T3.phase = "need_peek_predict";
+          } else {
+            T3.phase = "ready";
+          }
+          renderTab3();
+        }, animDelay(320));
+      }
+
+      function handleTab3PeekReveal() {
+        if (T3.busy || T3.prediction === null) return;
+        const head = T3.pq.peek();
+        const correct = T3.prediction === head;
+        T3.emberVal = head;
+        T3.activeLine = 5;
+        T3.phase = "done";
+        T3.javaLine = `return pq.peek(); // -> ${head}`;
+        const keptDesc = T3.pq
+          .toArray()
+          .sort((a, b) => a - b)
+          .join(", ");
+        T3.feedback = {
+          kind: correct ? "correct" : "wrong",
+          pill: correct ? "Correct" : "Not quite",
+          msg: `Kept: ${keptDesc}. The smallest of the k biggest is the kth largest.`
+        };
+        renderTab3();
+      }
+
+      t3Els.reset.addEventListener("click", () => {
+        if (!T3.busy) resetTab3(T3.k);
+      });
+
+      t3Els.codeToggle.addEventListener("click", () => {
+        T3.showAllCode = !T3.showAllCode;
+        renderTab3();
+      });
+
+      // Expose read-only test helper on window for headless verification
+      window.__pqVerify = {
+        JavaPriorityQueue,
+        testWindow() {
+          const pq = new JavaPriorityQueue((a, b) => a - b);
+          [5, 1, 4, 2, 3].forEach((x) => pq.add(x));
+          const arr = pq.toJavaString();
+          const out = [];
+          while (!pq.isEmpty()) out.push(pq.poll());
+          return { arr, out };
+        },
+        traceK(k) {
+          const pq = new JavaPriorityQueue((a, b) => a - b);
+          const steps = [];
+          for (const x of STREAM) {
+            pq.add(x);
+            let out = null;
+            if (pq.size() > k) out = pq.poll();
+            steps.push({ x, kept: pq.toArray().sort((a, b) => a - b), out });
+          }
+          return { steps, peek: pq.peek() };
+        }
+      };
+
+      // Initial render
+      renderTab1();
+      renderTab2();
+      renderTab3();
+    })();
+  </script>
+</body>
+</html>
