@@ -1,0 +1,4585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Three simple sorts — Data Structures and Algorithms I</title>
+  <style>
+    /* =====================================================================
+       ARCADE PALETTE (Locked: dark mode only; only these 9 hex colours)
+       #14111F  Page background (and dark ink on bright fills)
+       #221C33  Panel surface
+       #F3EEFF  Main ink
+       #A99CC7  Muted text, gridlines, sorted border
+       #FF5DA2  Bubble sort (pink)
+       #3DDBD9  Insertion sort (cyan)
+       #FFC53D  Selection sort (yellow)
+       #FFFFFF  Active comparison outline (3px) + glow
+       #2E2742  Sorted / final zone fill
+    ===================================================================== */
+    :root {
+      color-scheme: dark;
+      --bg: #14111F;
+      --panel: #221C33;
+      --ink: #F3EEFF;
+      --muted: #A99CC7;
+      --bubble: #FF5DA2;
+      --insertion: #3DDBD9;
+      --selection: #FFC53D;
+      --compare: #FFFFFF;
+      --sorted: #2E2742;
+
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      --slot-w: 44px;
+      --slot-gap: 8px;
+      --tile-h: 92px;
+      --radius: 10px;
+    }
+
+    @media (min-width: 560px) {
+      :root {
+        --slot-w: 56px;
+        --slot-gap: 10px;
+        --tile-h: 108px;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      padding: 6px 2px 16px;
+      min-height: 100vh;
+    }
+
+    @media (min-width: 560px) {
+      body {
+        padding: 12px 14px 24px;
+      }
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Visible focus ring for keyboard navigation */
+    :focus-visible {
+      outline: 3px solid var(--compare);
+      outline-offset: 2px;
+    }
+
+    /* =====================================================================
+       STEP BAR
+    ===================================================================== */
+    .step-bar {
+      background: var(--panel);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: var(--radius);
+      padding: 6px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .step-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-count {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    .step-short-mobile {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    @media (min-width: 720px) {
+      .step-short-mobile {
+        display: none;
+      }
+    }
+
+    .step-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+
+    .step-tab {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(169, 156, 199, 0.45);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      touch-action: manipulation;
+    }
+
+    .step-tab[aria-current="step"] {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .step-tab-label {
+      display: none;
+    }
+
+    @media (min-width: 720px) {
+      .step-tab-label {
+        display: inline;
+      }
+    }
+
+    /* =====================================================================
+       MAIN PANEL & LAYOUT
+    ===================================================================== */
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: var(--radius);
+      padding: 8px 3px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (min-width: 420px) {
+      .panel {
+        padding: 12px 14px;
+      }
+    }
+
+    #stepBody {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-header {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 0 4px;
+    }
+
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .algo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid currentColor;
+      background: var(--bg);
+    }
+
+    .algo-badge::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .badge-bubble { color: var(--bubble); }
+    .badge-insertion { color: var(--insertion); }
+    .badge-selection { color: var(--selection); }
+
+    .instruction {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.35;
+      min-height: 2.7em;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    @media (min-width: 560px) {
+      .instruction {
+        min-height: 1.35em;
+      }
+    }
+
+    .task-prefix {
+      font-weight: 800;
+    }
+
+    .task-prefix.theme-bubble { color: var(--bubble); }
+    .task-prefix.theme-insertion { color: var(--insertion); }
+    .task-prefix.theme-selection { color: var(--selection); }
+    .task-prefix.theme-ink { color: var(--ink); }
+
+    .rule-note {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .rule-label {
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    /* Two-column split for Steps 1–3 on desktop/tablet landscape */
+    .work-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      min-width: 0;
+    }
+
+    .work-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    @media (min-width: 860px) and (min-height: 500px) {
+      .work-grid.has-code {
+        grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+      }
+    }
+
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    /* =====================================================================
+       COUNTERS & CAPTION
+    ===================================================================== */
+    .counters-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 0 4px;
+    }
+
+    .counter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.45);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .counter-pill .counter-val {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 15px;
+    }
+
+    .counter-bubble { border-color: var(--bubble); }
+    .counter-bubble .counter-val { color: var(--bubble); }
+    .counter-insertion { border-color: var(--insertion); }
+    .counter-insertion .counter-val { color: var(--insertion); }
+    .counter-selection { border-color: var(--selection); }
+    .counter-selection .counter-val { color: var(--selection); }
+
+    .caption-box {
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.4);
+      border-left: 4px solid var(--muted);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      color: var(--ink);
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+    }
+
+    .caption-box.accent-bubble { border-left-color: var(--bubble); }
+    .caption-box.accent-insertion { border-left-color: var(--insertion); }
+    .caption-box.accent-selection { border-left-color: var(--selection); }
+
+    /* =====================================================================
+       ARRAY STAGE (Steps 1, 2, 3)
+    ===================================================================== */
+    .stage-box {
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: var(--radius);
+      padding: 10px 0 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+    }
+
+    @media (min-width: 420px) {
+      .stage-box {
+        padding: 12px 10px 10px;
+      }
+    }
+
+    /* Lifted element header for Step 2 */
+    .lifted-bar {
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .lifted-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--insertion);
+      font-family: var(--font-mono);
+    }
+
+    .lifted-tile {
+      width: var(--slot-w);
+      height: 50px;
+      border-radius: 8px;
+      background: var(--panel);
+      border: 2px solid var(--insertion);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 4px;
+      gap: 3px;
+      position: relative;
+    }
+
+    .lifted-tile.comparing {
+      outline: 3px solid var(--compare);
+      outline-offset: 1px;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+    }
+
+    /* Track holding the 6 slots (Steps 1 & 3) or active slots (Step 2) */
+    .array-stage-inner {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sorted-backdrop {
+      position: absolute;
+      top: -4px;
+      left: -4px;
+      height: calc(var(--tile-h) + 8px);
+      background: var(--sorted);
+      border: 1px solid var(--muted);
+      border-radius: 10px;
+      pointer-events: none;
+      transition: width 240ms ease, opacity 200ms ease;
+      z-index: 0;
+    }
+
+    .tiles-row {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      gap: var(--slot-gap);
+      height: var(--tile-h);
+      z-index: 1;
+      transition: padding-left 240ms ease;
+    }
+
+    .tile, .tile-btn {
+      width: var(--slot-w);
+      height: var(--tile-h);
+      border-radius: 8px;
+      background: var(--panel);
+      border: 1px solid rgba(169, 156, 199, 0.55);
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease;
+      user-select: none;
+    }
+
+    .tile-btn {
+      cursor: pointer;
+      color: var(--ink);
+      font-family: inherit;
+      touch-action: manipulation;
+    }
+
+    .tile-btn:disabled {
+      cursor: default;
+    }
+
+    .tile.in-sorted, .tile-btn.in-sorted {
+      background: var(--sorted);
+      border-color: var(--muted);
+    }
+
+    .tile.tappable-unsorted, .tile-btn.tappable-unsorted {
+      border: 2px solid var(--selection);
+      background: var(--panel);
+    }
+
+    .tile-btn.tappable-bubble {
+      border: 2px solid var(--bubble);
+      background: var(--panel);
+    }
+
+    .tile.is-empty-slot {
+      background: transparent;
+      border: 2px dashed var(--muted);
+      justify-content: center;
+    }
+
+    .empty-slot-text {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Active comparison: 3px white outline + glow ONLY on active pair */
+    .tile.comparing, .tile-btn.comparing {
+      outline: 3px solid var(--compare);
+      outline-offset: 1px;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+      z-index: 3;
+    }
+
+    .tile-num {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.1;
+    }
+
+    .tile-bar-track {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-top: 3px;
+    }
+
+    .tile-bar {
+      width: 72%;
+      border-radius: 4px 4px 2px 2px;
+      min-height: 8px;
+      transition: height 200ms ease;
+    }
+
+    .bar-bubble { background: var(--bubble); }
+    .bar-insertion { background: var(--insertion); }
+    .bar-selection { background: var(--selection); }
+
+    /* Markers row below tiles (i, j, j-1, min, sorted part) */
+    .markers-row {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--slot-gap);
+      min-height: 28px;
+      z-index: 1;
+    }
+
+    .marker-cell {
+      width: var(--slot-w);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-height: 24px;
+    }
+
+    .marker-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+
+    .tag-i { background: var(--sorted); color: var(--ink); border: 1px solid var(--muted); }
+    .tag-j { background: var(--compare); color: var(--bg); }
+    .tag-jprev { background: rgba(255, 255, 255, 0.2); color: var(--ink); border: 1px solid var(--compare); }
+    .tag-min { background: var(--selection); color: var(--bg); }
+    .tag-star { background: var(--bubble); color: var(--bg); }
+
+    .zone-labels-row {
+      display: flex;
+      width: 100%;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .zone-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+    }
+
+    .zone-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: var(--sorted);
+      border: 1px solid var(--muted);
+      display: inline-block;
+    }
+
+    /* Step 2 Gap Rail (always >= 44x44px buttons with 8px gap) */
+    .gap-rail {
+      display: flex;
+      align-items: center;
+      gap: var(--slot-gap);
+      min-height: 44px;
+      z-index: 2;
+    }
+
+    .gap-btn {
+      width: var(--slot-w);
+      min-width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      border: 2px dashed var(--insertion);
+      background: var(--panel);
+      color: var(--insertion);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      gap: 2px;
+      padding: 0;
+      touch-action: manipulation;
+    }
+
+    .gap-btn:hover:not(:disabled) {
+      background: var(--sorted);
+    }
+
+    .gap-btn.chosen-gap {
+      background: var(--insertion);
+      color: var(--bg);
+      border-style: solid;
+    }
+
+    .gap-btn.hinted-wrong {
+      border-color: var(--muted);
+      color: var(--muted);
+      background: var(--bg);
+    }
+
+    .gap-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .waiting-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 2px 6px;
+    }
+
+    .waiting-chip {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--panel);
+      border: 1px solid rgba(169, 156, 199, 0.45);
+      color: var(--ink);
+    }
+
+    /* =====================================================================
+       BUTTONS & TRANSPORT BAR
+    ===================================================================== */
+    .controls-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px;
+      min-height: 44px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid rgba(169, 156, 199, 0.55);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      touch-action: manipulation;
+    }
+
+    .btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    /* Exactly one primary action highlighted at a time (dark ink #14111F on light/accent fill) */
+    .btn.btn-primary {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .btn.btn-primary.theme-bubble {
+      background: var(--bubble);
+      color: var(--bg);
+      border-color: var(--bubble);
+    }
+
+    .btn.btn-primary.theme-insertion {
+      background: var(--insertion);
+      color: var(--bg);
+      border-color: var(--insertion);
+    }
+
+    .btn.btn-primary.theme-selection {
+      background: var(--selection);
+      color: var(--bg);
+      border-color: var(--selection);
+    }
+
+    /* =====================================================================
+       CODE PANEL
+    ===================================================================== */
+    .code-panel {
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .code-summary {
+      list-style: none;
+      min-height: 44px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--sorted);
+      border-bottom: 1px solid rgba(169, 156, 199, 0.25);
+      user-select: none;
+    }
+
+    .code-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .code-summary::after {
+      content: "▸";
+      font-size: 14px;
+    }
+
+    .code-panel[open] > .code-summary::after {
+      content: "▾";
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 8px 0;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+
+    .code-line {
+      display: block;
+      padding: 1px 10px 1px 8px;
+      border-left: 3px solid transparent;
+      white-space: pre;
+    }
+
+    .code-line.added-line {
+      border-left-color: var(--bubble);
+      background: rgba(255, 93, 162, 0.09);
+    }
+
+    .code-line.active-line {
+      background: rgba(255, 255, 255, 0.14);
+      border-left-color: var(--compare);
+      color: var(--compare);
+      font-weight: 700;
+    }
+
+    .code-line.active-bubble { border-left-color: var(--bubble); background: rgba(255, 93, 162, 0.22); }
+    .code-line.active-insertion { border-left-color: var(--insertion); background: rgba(61, 219, 217, 0.22); }
+    .code-line.active-selection { border-left-color: var(--selection); background: rgba(255, 197, 61, 0.22); }
+
+    /* =====================================================================
+       STEP 4: THE RACE
+    ===================================================================== */
+    .race-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 0 4px;
+    }
+
+    .input-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .preset-btn {
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(169, 156, 199, 0.45);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .preset-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .lanes-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 1024px) {
+      .lanes-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .lane-card {
+      background: var(--bg);
+      border: 2px solid rgba(169, 156, 199, 0.35);
+      border-radius: var(--radius);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .lane-card.lane-bubble { border-color: rgba(255, 93, 162, 0.65); }
+    .lane-card.lane-insertion { border-color: rgba(61, 219, 217, 0.65); }
+    .lane-card.lane-selection { border-color: rgba(255, 197, 61, 0.65); }
+    .lane-card.is-predicted { box-shadow: inset 0 0 0 2px var(--ink); }
+
+    .lane-predict-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(169, 156, 199, 0.45);
+      background: var(--panel);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      touch-action: manipulation;
+    }
+
+    .lane-predict-btn[aria-pressed="true"] {
+      background: var(--sorted);
+      border-color: var(--ink);
+    }
+
+    .lane-status-tag {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid rgba(169, 156, 199, 0.45);
+      white-space: nowrap;
+    }
+
+    .lane-status-tag.done {
+      background: var(--bg);
+      color: var(--muted);
+      border-color: var(--muted);
+    }
+
+    .lane-status-tag.fewest {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .lane-status-tag.predicted {
+      background: var(--sorted);
+      color: var(--ink);
+      border-color: var(--ink);
+    }
+
+    .lane-bars {
+      display: grid;
+      gap: 4px;
+      height: 62px;
+      align-items: end;
+      padding: 4px;
+      background: var(--panel);
+      border-radius: 8px;
+    }
+
+    .lane-tile {
+      height: 54px;
+      border-radius: 5px;
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 1px;
+      min-width: 0;
+    }
+
+    .lane-tile.in-sorted {
+      background: var(--sorted);
+      border-color: var(--muted);
+    }
+
+    .lane-tile.comparing {
+      outline: 3px solid var(--compare);
+      outline-offset: 0;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+      z-index: 2;
+    }
+
+    .lane-tile-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--ink);
+    }
+
+    .lane-tile-bar-wrap {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-top: 2px;
+    }
+
+    .lane-tile-bar {
+      width: 75%;
+      border-radius: 3px 3px 1px 1px;
+      min-height: 4px;
+    }
+
+    .lane-counters {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .lane-counters span {
+      font-family: var(--font-mono);
+    }
+
+    .switch-btn {
+      min-height: 44px;
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--bubble);
+      background: var(--panel);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      touch-action: manipulation;
+    }
+
+    .switch-pill {
+      flex-shrink: 0;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid var(--bubble);
+      background: var(--bg);
+      color: var(--bubble);
+    }
+
+    .switch-btn[aria-checked="true"] .switch-pill {
+      background: var(--bubble);
+      color: var(--bg);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: 8px;
+    }
+
+    .results-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+
+    .results-table th, .results-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(169, 156, 199, 0.2);
+      white-space: nowrap;
+    }
+
+    .results-table th {
+      background: var(--sorted);
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .results-table tr.active-row {
+      background: rgba(243, 238, 255, 0.08);
+    }
+
+    .col-bubble { color: var(--bubble); font-family: var(--font-mono); font-weight: 700; }
+    .col-insertion { color: var(--insertion); font-family: var(--font-mono); font-weight: 700; }
+    .col-selection { color: var(--selection); font-family: var(--font-mono); font-weight: 700; }
+
+    .race-notice {
+      margin: 0;
+      padding: 0 4px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* =====================================================================
+       STEP 5: WHY N^2 HURTS
+    ===================================================================== */
+    .s5-card {
+      background: var(--bg);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .s5-card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .s5-summary {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+      font-family: var(--font-mono);
+    }
+
+    .s5-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .s5-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .s5-bar-label {
+      width: 52px;
+      flex: 0 0 52px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .s5-bar-track {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 22px;
+    }
+
+    .s5-bar-fill {
+      height: 18px;
+      border-radius: 5px;
+      background: var(--bubble);
+      min-width: 4px;
+      transition: width 260ms ease;
+    }
+
+    .s5-bar-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--bubble);
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .s5-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .s5-prompt {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .s5-muted-note {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .controls-hint {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .s5-compare-box {
+      background: var(--panel);
+      border: 1px solid rgba(169, 156, 199, 0.35);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .s5-time-n2 {
+      margin: 0;
+      color: var(--bubble);
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .s5-time-nlogn {
+      margin: 0;
+      color: var(--selection);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .fig-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .fig-table th, .fig-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid rgba(169, 156, 199, 0.2);
+      text-align: left;
+    }
+
+    .fig-table th {
+      background: var(--sorted);
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    /* =====================================================================
+       FOOTER NAVIGATION
+    ===================================================================== */
+    .footer-nav {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(169, 156, 199, 0.25);
+    }
+
+    .footer-nav[hidden] {
+      display: none;
+    }
+
+    .footer-nav .btn {
+      white-space: nowrap;
+    }
+
+    .next-long {
+      display: none;
+    }
+
+    @media (min-width: 480px) {
+      .next-long {
+        display: inline;
+      }
+      .next-short {
+        display: none;
+      }
+    }
+
+    /* =====================================================================
+       PHONE LANDSCAPE COMPACT MODE (e.g. 667 x 375)
+       Keep main visual AND primary button visible without scrolling!
+    ===================================================================== */
+    @media (max-height: 460px) and (orientation: landscape) {
+      :root {
+        --tile-h: 44px;
+      }
+
+      body {
+        padding: 2px 6px 6px;
+      }
+
+      .app {
+        gap: 2px;
+      }
+
+      .step-bar {
+        padding: 2px 6px;
+        gap: 6px;
+      }
+
+      .step-tab {
+        min-height: 44px;
+        padding: 4px 8px;
+      }
+
+      .panel {
+        padding: 3px 6px;
+        gap: 4px;
+      }
+
+      #stepBody {
+        gap: 8px;
+      }
+
+      .step-header {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 10px;
+      }
+
+      .step-title {
+        font-size: 15px;
+      }
+
+      .instruction {
+        font-size: 13px;
+        line-height: 1.3;
+        min-height: 1.3em;
+      }
+
+      .rule-note {
+        display: block;
+        width: 100%;
+        font-size: 12px;
+        line-height: 1.25;
+      }
+
+      .stage-col {
+        gap: 4px;
+      }
+
+      .stage-box {
+        padding: 4px 6px;
+        gap: 2px;
+      }
+
+      .s2-meta-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .lifted-bar {
+        width: auto;
+        min-height: 32px;
+      }
+
+      .lifted-tile {
+        height: 32px;
+      }
+
+      .caption-box {
+        min-height: 24px;
+        padding: 2px 8px;
+        font-size: 12px;
+      }
+
+      .counters-row {
+        gap: 6px;
+      }
+
+      .counter-pill {
+        padding: 2px 8px;
+        font-size: 12px;
+      }
+
+      /* Step 4 compact 1-row presets & lanes */
+      .input-presets {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .preset-btn {
+        font-size: 11px;
+        padding: 3px 5px;
+        line-height: 1.15;
+      }
+
+      .lanes-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .lane-card {
+        padding: 3px;
+        gap: 3px;
+      }
+
+      .lane-predict-btn {
+        padding: 3px 6px;
+        font-size: 12px;
+      }
+
+      .lane-bars {
+        height: 32px;
+      }
+
+      .lane-tile {
+        height: 28px;
+      }
+
+      .lane-counters {
+        font-size: 11px;
+      }
+
+      .switch-btn {
+        padding: 3px 6px;
+        font-size: 11px;
+      }
+
+      .race-notice {
+        font-size: 12px;
+      }
+
+      /* Step 5 compact controls + linear chart */
+      .s5-card {
+        padding: 6px 10px;
+        gap: 6px;
+      }
+
+      .s5-card-title {
+        font-size: 14px;
+      }
+
+      .s5-summary {
+        font-size: 13px;
+      }
+
+      .s5-bars {
+        gap: 4px;
+      }
+
+      .s5-bar-track {
+        min-height: 16px;
+      }
+
+      .s5-bar-fill {
+        height: 14px;
+      }
+
+      .s5-time-n2 {
+        font-size: 15px;
+      }
+
+      .s5-time-nlogn {
+        font-size: 13px;
+      }
+
+      .s5-muted-note {
+        font-size: 11px;
+      }
+
+      .footer-nav {
+        padding-top: 4px;
+      }
+    }
+
+    /* =====================================================================
+       REDUCED MOTION
+    ===================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="app" id="appRoot">
+    <!-- Persistent Step Bar -->
+    <nav class="step-bar" aria-label="Lesson steps">
+      <div class="step-meta">
+        <span class="step-count" id="stepCountLabel">Step 1 of 5</span>
+        <span class="step-short-mobile" id="stepShortMobile">Bubble</span>
+      </div>
+      <div class="step-tabs" id="stepTabs" role="tablist" aria-label="Steps 1 to 5"></div>
+    </nav>
+
+    <!-- Main Content Panel -->
+    <section class="panel" aria-labelledby="stepTitle">
+      <header class="step-header">
+        <div class="title-row">
+          <h1 class="step-title" id="stepTitle">Bubble sort</h1>
+        </div>
+        <p class="instruction" id="stepInstruction" aria-live="polite"><span class="task-prefix" id="taskPrefix"></span><span id="taskBody"></span></p>
+        <p class="rule-note" id="stepRule"><strong class="rule-label">Rule: </strong><span id="ruleText"></span></p>
+      </header>
+
+      <!-- Dynamic Step Body -->
+      <div id="stepBody"></div>
+
+      <!-- Persistent Footer Navigation -->
+      <footer class="footer-nav" id="footerNav">
+        <button type="button" class="btn" id="nextBtn"><span class="next-long"></span><span class="next-short"></span></button>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ===================================================================
+         1. CONSTANTS, JAVA CODE & DATA
+      =================================================================== */
+      const INITIAL_ARRAY = [5, 1, 4, 2, 8, 3];
+      const STEP_PLAY_MS = 550;
+      const RACE_TICK_MS = 350;
+
+      const STEP_DEFS = [
+        {
+          id: 1,
+          shortName: "Bubble",
+          title: "Bubble sort",
+          rule: "walk from the right end and swap any neighbours in the wrong order. Each round carries the smallest remaining number to the front.",
+          nextLong: "Next: Insertion sort →",
+          nextShort: "Next: Insertion →"
+        },
+        {
+          id: 2,
+          shortName: "Insertion",
+          title: "Insertion sort",
+          rule: "pick up the next number and slide it left past every bigger number.",
+          nextLong: "Next: Selection sort →",
+          nextShort: "Next: Selection →"
+        },
+        {
+          id: 3,
+          shortName: "Selection",
+          title: "Selection sort",
+          rule: "find the smallest number in the unshaded part and swap it to the front of that part.",
+          nextLong: "Next: The race →",
+          nextShort: "Next: Race →"
+        },
+        {
+          id: 4,
+          shortName: "The race",
+          title: "The race",
+          rule: "count comparisons — the lane with the fewest did the least work.",
+          nextLong: "Next: Why n² hurts →",
+          nextShort: "Next: Why n² →"
+        },
+        {
+          id: 5,
+          shortName: "Why n² hurts",
+          title: "Why n² hurts",
+          rule: "double n, and the work grows about 4×."
+        }
+      ];
+
+      const JAVA_CODE = {
+        bubble: [
+          { text: "public static void bubbleSort(Comparable A[]) {" },
+          { text: "  for (int i = 0; i < A.length-1; i++) {" },
+          { text: "    for (int j = A.length-1; j > i; j--) {" },
+          { text: "      if (A[j-1].compareTo(A[j]) > 0) {" },
+          { text: "        Comparable tmp = A[j-1];" },
+          { text: "        A[j-1] = A[j];" },
+          { text: "        A[j] = tmp;" },
+          { text: "      }" },
+          { text: "    }" },
+          { text: "  }" },
+          { text: "}" }
+        ],
+        bubbleEarly: [
+          { text: "public static void bubbleSort(Comparable A[]) {" },
+          { text: "  for (int i = 0; i < A.length-1; i++) {" },
+          { text: "    boolean swapped = false;", added: true },
+          { text: "    for (int j = A.length-1; j > i; j--) {" },
+          { text: "      if (A[j-1].compareTo(A[j]) > 0) {" },
+          { text: "        Comparable tmp = A[j-1];" },
+          { text: "        A[j-1] = A[j];" },
+          { text: "        A[j] = tmp;" },
+          { text: "        swapped = true;", added: true },
+          { text: "      }" },
+          { text: "    }" },
+          { text: "    if (!swapped) break;", added: true },
+          { text: "  }" },
+          { text: "}" }
+        ],
+        insertion: [
+          { text: "public static void insertionSort(Comparable A[]) {" },
+          { text: "  for (int i = 1; i < A.length; i++) {" },
+          { text: "    Comparable x = A[i];" },
+          { text: "    int j = i - 1;" },
+          { text: "    while (j >= 0 && A[j].compareTo(x) > 0) {" },
+          { text: "      A[j+1] = A[j];      // shift right" },
+          { text: "      j--;" },
+          { text: "    }" },
+          { text: "    A[j+1] = x;" },
+          { text: "  }" },
+          { text: "}" }
+        ],
+        selection: [
+          { text: "public static void selectionSort(Comparable A[]) {" },
+          { text: "  for (int i = 0; i < A.length-1; i++) {" },
+          { text: "    int min = i;" },
+          { text: "    for (int j = i+1; j < A.length; j++)" },
+          { text: "      if (A[j].compareTo(A[min]) < 0) min = j;" },
+          { text: "    if (min != i) swap(A, i, min);" },
+          { text: "  }" },
+          { text: "}" }
+        ]
+      };
+
+      const FIGURE_6_1 = [
+        {
+          n: 10,
+          nLabel: "10",
+          nLogN: 40,
+          nLogNLabel: "40",
+          n2: 100,
+          n2Label: "100",
+          timeNLogN: "0.00004 s (40 µs)",
+          timeN2: "0.0001 s (100 µs)"
+        },
+        {
+          n: 1000,
+          nLabel: "1 000",
+          nLogN: 10000,
+          nLogNLabel: "10 000",
+          n2: 1000000,
+          n2Label: "1 000 000",
+          timeNLogN: "0.01 s",
+          timeN2: "1 s"
+        },
+        {
+          n: 1000000,
+          nLabel: "1 000 000",
+          nLogN: 20000000,
+          nLogNLabel: "20 000 000",
+          n2: 1000000000000,
+          n2Label: "1 000 000 000 000",
+          timeNLogN: "20 s",
+          timeN2: "about 11.6 days"
+        },
+        {
+          n: 1000000000,
+          nLabel: "1 000 000 000",
+          nLogN: 30000000000,
+          nLogNLabel: "30 000 000 000",
+          n2: 1e18,
+          n2Label: "10¹⁸",
+          timeNLogN: "about 8.3 hours",
+          timeN2: "about 31 700 years"
+        }
+      ];
+
+      /* ===================================================================
+         2. REAL ALGORITHM TRACE ENGINES (Java-faithful)
+      =================================================================== */
+      function makeItems(values) {
+        return values.map(function (v, idx) {
+          return { id: "el-" + idx, value: v };
+        });
+      }
+
+      function cloneItems(items) {
+        return items.map(function (it) { return it ? { id: it.id, value: it.value } : null; });
+      }
+
+      /**
+       * Counts out-of-order pairs (i < j with values[i] > values[j]).
+       */
+      function countInversions(values) {
+        var inv = 0;
+        for (var i = 0; i < values.length; i++) {
+          for (var j = i + 1; j < values.length; j++) {
+            if (values[i] > values[j]) inv++;
+          }
+        }
+        return inv;
+      }
+
+      /**
+       * Runs bubbleSort (inner loop from end toward i) and emits step frames, pass ranges, & race ticks.
+       */
+      function traceBubbleSort(values, opts) {
+        var earlyStop = Boolean(opts && opts.earlyStop);
+        var A = makeItems(values);
+        var n = A.length;
+        var comparisons = 0;
+        var moves = 0;
+        var passArrays = [];
+        var passes = [];
+        var frames = [];
+        var raceTicks = [];
+
+        var lineCompare = earlyStop ? 4 : 3;
+        var lineSwap = earlyStop ? [5, 6, 7] : [4, 5, 6];
+        var linePassEnd = earlyStop ? 11 : 1;
+
+        frames.push({
+          type: "init",
+          arr: cloneItems(A),
+          sortedCount: 0,
+          i: 0,
+          j: null,
+          comparePair: [],
+          comparisons: 0,
+          moves: 0,
+          lines: [0],
+          caption: "Round 1 of 5."
+        });
+
+        for (var i = 0; i < n - 1; i++) {
+          var preFrameIdx = frames.length - 1;
+          var arrBeforePass = cloneItems(A);
+          var minValInTail = A[i].value;
+          for (var k = i + 1; k < n; k++) {
+            if (A[k].value < minValInTail) minValInTail = A[k].value;
+          }
+          var startFrameIdx = frames.length;
+          var swapped = false;
+          for (var j = n - 1; j > i; j--) {
+            comparisons++;
+            var needSwap = A[j - 1].value > A[j].value;
+            frames.push({
+              type: "compare",
+              arr: cloneItems(A),
+              sortedCount: i,
+              i: i,
+              j: j,
+              comparePair: [j - 1, j],
+              comparisons: comparisons,
+              moves: moves,
+              lines: [lineCompare],
+              caption: "Compare " + A[j - 1].value + " and " + A[j].value + ": " +
+                (needSwap ? (A[j - 1].value + " > " + A[j].value + ", so swap them.") : (A[j - 1].value + " ≤ " + A[j].value + ", keep order."))
+            });
+
+            if (needSwap) {
+              var tmp = A[j - 1];
+              A[j - 1] = A[j];
+              A[j] = tmp;
+              moves++;
+              swapped = true;
+              frames.push({
+                type: "swap",
+                arr: cloneItems(A),
+                sortedCount: i,
+                i: i,
+                j: j,
+                comparePair: [j - 1, j],
+                comparisons: comparisons,
+                moves: moves,
+                lines: earlyStop ? lineSwap.concat([8]) : lineSwap,
+                caption: "Swapped! Smaller value " + A[j - 1].value + " moves left to position " + (j - 1) + "."
+              });
+            }
+
+            raceTicks.push({
+              arr: cloneItems(A),
+              sortedCount: (j === i + 1) ? (i + 1 === n - 1 ? n : i + 1) : i,
+              comparePair: [j - 1, j],
+              comparisons: comparisons,
+              moves: moves,
+              lines: needSwap ? lineSwap : [lineCompare],
+              done: false
+            });
+          }
+
+          passArrays.push(A.map(function (it) { return it.value; }));
+          var newSorted = (i === n - 2) || (earlyStop && !swapped) ? n : i + 1;
+
+          frames.push({
+            type: "passEnd",
+            arr: cloneItems(A),
+            sortedCount: newSorted,
+            i: i,
+            j: null,
+            comparePair: [],
+            comparisons: comparisons,
+            moves: moves,
+            lines: [linePassEnd],
+            caption: (earlyStop && !swapped)
+              ? "Round " + (i + 1) + " made no swaps — early stop ends here."
+              : "Round " + (i + 1) + " done: the smallest of the rest has reached position " + i + "."
+          });
+
+          passes.push({
+            i: i,
+            arrBefore: arrBeforePass,
+            minVal: minValInTail,
+            minId: A[i].id,
+            preFrameIdx: preFrameIdx,
+            startFrameIdx: startFrameIdx,
+            endFrameIdx: frames.length - 1
+          });
+
+          if (earlyStop && !swapped) {
+            if (raceTicks.length > 0) {
+              raceTicks[raceTicks.length - 1].sortedCount = n;
+              raceTicks[raceTicks.length - 1].lines = [11];
+            }
+            break;
+          }
+        }
+
+        if (raceTicks.length > 0) {
+          var lastTick = raceTicks[raceTicks.length - 1];
+          lastTick.done = true;
+          lastTick.sortedCount = n;
+          lastTick.comparePair = [];
+        }
+
+        frames.push({
+          type: "done",
+          arr: cloneItems(A),
+          sortedCount: n,
+          i: null,
+          j: null,
+          comparePair: [],
+          comparisons: comparisons,
+          moves: moves,
+          lines: [earlyStop ? 13 : 10],
+          caption: "Done! Sorted in " + comparisons + " comparisons and " + moves + " swaps."
+        });
+
+        if (passes.length > 0) {
+          passes[passes.length - 1].endFrameIdx = frames.length - 1;
+        }
+
+        return {
+          frames: frames,
+          passes: passes,
+          passArrays: passArrays,
+          comparisons: comparisons,
+          moves: moves,
+          raceTicks: raceTicks,
+          finalArray: A.map(function (it) { return it.value; })
+        };
+      }
+
+      /**
+       * Runs insertionSort and emits interactive per-round steps (for Step 2) and raceTicks (for Step 4).
+       */
+      function traceInsertionSort(values) {
+        var A = makeItems(values);
+        var n = A.length;
+        var comparisons = 0;
+        var moves = 0;
+        var passArrays = [];
+        var rounds = [];
+        var raceTicks = [];
+
+        for (var i = 1; i < n; i++) {
+          var roundCmpStart = comparisons;
+          var x = A[i];
+          var j = i - 1;
+
+          // Determine correct gap index among 0..i before running the shifts
+          var correctGap = 0;
+          while (correctGap < i && A[correctGap].value <= x.value) {
+            correctGap++;
+          }
+
+          var slotsBeforeShift = cloneItems(A.slice(0, i));
+          var waiting = cloneItems(A.slice(i + 1));
+          var subSteps = [];
+
+          // Working display array of length i + 1 for animating shifts in round i
+          var workSlots = cloneItems(A.slice(0, i));
+          workSlots.push(null); // empty hole initially at i
+
+          while (j >= 0) {
+            comparisons++;
+            var isGreater = A[j].value > x.value;
+            subSteps.push({
+              type: "compare",
+              workSlots: cloneItems(workSlots),
+              lifted: { id: x.id, value: x.value },
+              compareIdx: j,
+              j: j,
+              comparisons: comparisons,
+              moves: moves,
+              lines: [4],
+              caption: "Compare " + A[j].value + " with lifted " + x.value + ": " +
+                (isGreater ? (A[j].value + " > " + x.value + ", so shift " + A[j].value + " right.") : (A[j].value + " ≤ " + x.value + ", stop here."))
+            });
+
+            if (isGreater) {
+              A[j + 1] = A[j];
+              workSlots[j + 1] = { id: A[j].id, value: A[j].value };
+              workSlots[j] = null;
+              moves++;
+
+              subSteps.push({
+                type: "shift",
+                workSlots: cloneItems(workSlots),
+                lifted: { id: x.id, value: x.value },
+                compareIdx: null,
+                shiftedTo: j + 1,
+                j: j,
+                comparisons: comparisons,
+                moves: moves,
+                lines: [5, 6],
+                caption: "Shift " + workSlots[j + 1].value + " right into slot " + (j + 1) + "."
+              });
+
+              var tickArrShift = cloneItems(A);
+              // Keep x visible in slot j during shift tick so race array always shows n items
+              tickArrShift[j] = { id: x.id, value: x.value };
+              var finishedOnEdge = (j === 0);
+              if (finishedOnEdge) {
+                // j-- makes j = -1, while loop exits without another compareTo, A[0] = x runs immediately
+                tickArrShift[0] = { id: x.id, value: x.value };
+              }
+              raceTicks.push({
+                arr: tickArrShift,
+                sortedCount: finishedOnEdge ? (i === n - 1 ? n : i + 1) : i,
+                comparePair: [j],
+                comparisons: comparisons,
+                moves: moves,
+                lines: [5],
+                done: false
+              });
+
+              j--;
+            } else {
+              var tickArrStop = cloneItems(A);
+              tickArrStop[j + 1] = { id: x.id, value: x.value };
+              raceTicks.push({
+                arr: tickArrStop,
+                sortedCount: (i === n - 1) ? n : i + 1,
+                comparePair: [j],
+                comparisons: comparisons,
+                moves: moves,
+                lines: [4, 8],
+                done: false
+              });
+              break;
+            }
+          }
+
+          A[j + 1] = x;
+          workSlots[j + 1] = { id: x.id, value: x.value };
+          var roundComparisons = comparisons - roundCmpStart;
+          var alreadyLargest = (roundComparisons === 1 && j === i - 1);
+
+          subSteps.push({
+            type: "insert",
+            workSlots: cloneItems(workSlots),
+            lifted: null,
+            compareIdx: null,
+            insertedIdx: j + 1,
+            j: j,
+            comparisons: comparisons,
+            moves: moves,
+            lines: [8],
+            caption: alreadyLargest
+              ? x.value + " is already larger than everything to its left: just one comparison."
+              : "Drop " + x.value + " into slot " + (j + 1) + ". Left side (" + (i + 1) + " items) is now sorted."
+          });
+
+          passArrays.push(A.map(function (it) { return it.value; }));
+
+          rounds.push({
+            i: i,
+            x: { id: x.id, value: x.value },
+            correctGap: correctGap,
+            sortedBefore: slotsBeforeShift,
+            waiting: waiting,
+            startComparisons: roundCmpStart,
+            startMoves: moves - (subSteps.filter(function (s) { return s.type === "shift"; }).length),
+            subSteps: subSteps
+          });
+        }
+
+        if (raceTicks.length > 0) {
+          var lastTick = raceTicks[raceTicks.length - 1];
+          lastTick.done = true;
+          lastTick.sortedCount = n;
+          lastTick.comparePair = [];
+        }
+
+        return {
+          rounds: rounds,
+          passArrays: passArrays,
+          comparisons: comparisons,
+          moves: moves,
+          raceTicks: raceTicks,
+          finalArray: A.map(function (it) { return it.value; })
+        };
+      }
+
+      /**
+       * Runs selectionSort and emits interactive per-round steps (for Step 3) and raceTicks (for Step 4).
+       */
+      function traceSelectionSort(values) {
+        var A = makeItems(values);
+        var n = A.length;
+        var comparisons = 0;
+        var moves = 0;
+        var passArrays = [];
+        var rounds = [];
+        var raceTicks = [];
+
+        for (var i = 0; i < n - 1; i++) {
+          var startComparisons = comparisons;
+          var startMoves = moves;
+          var startArr = cloneItems(A);
+          var min = i;
+          var subSteps = [];
+
+          subSteps.push({
+            type: "startScan",
+            arr: cloneItems(A),
+            sortedCount: i,
+            i: i,
+            min: min,
+            j: null,
+            comparePair: [],
+            comparisons: comparisons,
+            moves: moves,
+            lines: [2],
+            caption: "Start at i = " + i + ": assume min = " + A[i].value + " (index " + i + ") and scan right."
+          });
+
+          for (var j = i + 1; j < n; j++) {
+            comparisons++;
+            var foundSmaller = A[j].value < A[min].value;
+            var prevMin = min;
+            if (foundSmaller) {
+              min = j;
+            }
+            subSteps.push({
+              type: "compare",
+              arr: cloneItems(A),
+              sortedCount: i,
+              i: i,
+              min: min,
+              j: j,
+              comparePair: [j, prevMin],
+              comparisons: comparisons,
+              moves: moves,
+              lines: [4],
+              caption: foundSmaller
+                ? "Compare " + A[j].value + " < " + A[prevMin].value + ": new minimum is " + A[j].value + " at index " + j + "!"
+                : "Compare " + A[j].value + " with min " + A[min].value + ": min stays at index " + min + "."
+            });
+
+            var isLastInPass = (j === n - 1);
+            if (!isLastInPass) {
+              raceTicks.push({
+                arr: cloneItems(A),
+                sortedCount: i,
+                comparePair: [j, prevMin],
+                comparisons: comparisons,
+                moves: moves,
+                lines: [4],
+                done: false
+              });
+            } else {
+              // On the final comparison of the pass, apply swap(A, i, min)
+              var didSwapTick = (min !== i);
+              if (didSwapTick) {
+                var tmpT = A[i];
+                A[i] = A[min];
+                A[min] = tmpT;
+                moves++;
+              }
+              raceTicks.push({
+                arr: cloneItems(A),
+                sortedCount: (i === n - 2) ? n : i + 1,
+                comparePair: [j, prevMin],
+                comparisons: comparisons,
+                moves: moves,
+                lines: [5],
+                done: false
+              });
+            }
+          }
+
+          // Note: A already swapped on j === n - 1 above; record swap subStep matching post-swap state
+          var didSwap = (min !== i);
+          subSteps.push({
+            type: "swap",
+            arr: cloneItems(A),
+            sortedCount: (i === n - 2) ? n : i + 1,
+            i: i,
+            min: min,
+            j: null,
+            comparePair: didSwap ? [i, min] : [],
+            comparisons: comparisons,
+            moves: moves,
+            lines: [5],
+            caption: didSwap
+              ? "Swap " + A[i].value + " into position " + i + " (1 swap)."
+              : "min is already at position " + i + ": no swap needed (0 moves)."
+          });
+
+          passArrays.push(A.map(function (it) { return it.value; }));
+
+          rounds.push({
+            i: i,
+            arrBefore: startArr,
+            trueMinIdx: min,
+            trueMinVal: A[i].value, // after swap, A[i] holds the minimum
+            startComparisons: startComparisons,
+            startMoves: startMoves,
+            subSteps: subSteps
+          });
+        }
+
+        if (raceTicks.length > 0) {
+          var lastTick = raceTicks[raceTicks.length - 1];
+          lastTick.done = true;
+          lastTick.sortedCount = n;
+          lastTick.comparePair = [];
+        }
+
+        return {
+          rounds: rounds,
+          passArrays: passArrays,
+          comparisons: comparisons,
+          moves: moves,
+          raceTicks: raceTicks,
+          finalArray: A.map(function (it) { return it.value; })
+        };
+      }
+
+      function simpleSortComparisons(n) {
+        return (n * (n - 1)) / 2;
+      }
+
+      function formatSpacedInt(num) {
+        return String(Math.round(num)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+      }
+
+      function doublingOptions(prevCmp) {
+        return [2, 4, 8].map(function (mult) {
+          var val = Math.round(prevCmp * mult);
+          return {
+            mult: mult,
+            val: val,
+            label: "About " + formatSpacedInt(val)
+          };
+        });
+      }
+
+      /* ===================================================================
+         3. SELF-TEST SUITE (Runs on load)
+      =================================================================== */
+      function eqArr(a, b) {
+        if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+        for (var i = 0; i < a.length; i++) {
+          if (a[i] !== b[i]) return false;
+        }
+        return true;
+      }
+
+      function selfTest() {
+        var allOk = true;
+        function check(cond, msg) {
+          console.assert(cond, msg);
+          if (!cond) {
+            allOk = false;
+            console.error("selfTest assertion failed:", msg);
+          }
+        }
+        var input = [5, 1, 4, 2, 8, 3];
+        var sortedInput = [1, 2, 3, 4, 5, 8];
+        var reversedInput = [8, 5, 4, 3, 2, 1];
+
+        // 1. Bubble sort [5,1,4,2,8,3]
+        var bRand = traceBubbleSort(input, { earlyStop: false });
+        var bExpPasses = [
+          [1, 5, 2, 4, 3, 8],
+          [1, 2, 5, 3, 4, 8],
+          [1, 2, 3, 5, 4, 8],
+          [1, 2, 3, 4, 5, 8],
+          [1, 2, 3, 4, 5, 8]
+        ];
+        check(bRand.passArrays.length === 5, "Bubble pass count === 5");
+        bExpPasses.forEach(function (exp, idx) {
+          check(eqArr(bRand.passArrays[idx], exp), "Bubble pass " + (idx + 1) + " mismatch");
+        });
+        check(bRand.comparisons === 15 && bRand.moves === 7, "Bubble [5,1,4,2,8,3] totals 15/7");
+
+        // 2. Insertion sort [5,1,4,2,8,3]
+        var iRand = traceInsertionSort(input);
+        var iExpPasses = [
+          [1, 5, 4, 2, 8, 3],
+          [1, 4, 5, 2, 8, 3],
+          [1, 2, 4, 5, 8, 3],
+          [1, 2, 4, 5, 8, 3],
+          [1, 2, 3, 4, 5, 8]
+        ];
+        check(iRand.passArrays.length === 5, "Insertion round count === 5");
+        iExpPasses.forEach(function (exp, idx) {
+          check(eqArr(iRand.passArrays[idx], exp), "Insertion round " + (idx + 1) + " mismatch");
+        });
+        check(iRand.comparisons === 11 && iRand.moves === 7, "Insertion [5,1,4,2,8,3] totals 11/7");
+
+        // 3. Selection sort [5,1,4,2,8,3]
+        var sRand = traceSelectionSort(input);
+        var sExpPasses = [
+          [1, 5, 4, 2, 8, 3],
+          [1, 2, 4, 5, 8, 3],
+          [1, 2, 3, 5, 8, 4],
+          [1, 2, 3, 4, 8, 5],
+          [1, 2, 3, 4, 5, 8]
+        ];
+        check(sRand.passArrays.length === 5, "Selection round count === 5");
+        sExpPasses.forEach(function (exp, idx) {
+          check(eqArr(sRand.passArrays[idx], exp), "Selection round " + (idx + 1) + " mismatch");
+        });
+        check(sRand.comparisons === 15 && sRand.moves === 5, "Selection [5,1,4,2,8,3] totals 15/5");
+
+        // 4. Already sorted [1,2,3,4,5,8]
+        var bSorted = traceBubbleSort(sortedInput, { earlyStop: false });
+        var bSortedEarly = traceBubbleSort(sortedInput, { earlyStop: true });
+        var iSorted = traceInsertionSort(sortedInput);
+        var sSorted = traceSelectionSort(sortedInput);
+        check(bSorted.comparisons === 15 && bSorted.moves === 0, "Bubble sorted 15/0");
+        check(bSortedEarly.comparisons === 5 && bSortedEarly.moves === 0, "Bubble sorted earlyStop 5/0");
+        check(iSorted.comparisons === 5 && iSorted.moves === 0, "Insertion sorted 5/0");
+        check(sSorted.comparisons === 15 && sSorted.moves === 0, "Selection sorted 15/0");
+
+        // 5. Reversed [8,5,4,3,2,1]
+        var bRev = traceBubbleSort(reversedInput, { earlyStop: false });
+        var bRevEarly = traceBubbleSort(reversedInput, { earlyStop: true });
+        var iRev = traceInsertionSort(reversedInput);
+        var sRev = traceSelectionSort(reversedInput);
+        check(bRev.comparisons === 15 && bRev.moves === 15, "Bubble reversed 15/15");
+        check(bRevEarly.comparisons === 15 && bRevEarly.moves === 15, "Bubble reversed earlyStop 15/15");
+        check(iRev.comparisons === 15 && iRev.moves === 15, "Insertion reversed 15/15");
+        check(sRev.comparisons === 15 && sRev.moves === 3, "Selection reversed 15/3");
+
+        // 6. Race tick consistency + 12-item shuffle + inversions link
+        var shuffle12 = [9, 3, 12, 1, 7, 5, 11, 2, 8, 4, 10, 6];
+        var expected12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        check(countInversions(input) === 7, "inversions([5,1,4,2,8,3]) === 7");
+        check(sSorted.rounds[0].subSteps[sSorted.rounds[0].subSteps.length - 1].caption === "min is already at position 0: no swap needed (0 moves).", "Selection min == i caption");
+
+        [input, sortedInput, reversedInput, shuffle12].forEach(function (presetArr) {
+          var inv = countInversions(presetArr);
+          var bOff = traceBubbleSort(presetArr, { earlyStop: false });
+          var bOn = traceBubbleSort(presetArr, { earlyStop: true });
+          var ins = traceInsertionSort(presetArr);
+          check(bOff.moves === inv && bOn.moves === inv && ins.moves === inv, "bubble.moves === insertion.moves === inversions (" + inv + ")");
+        });
+
+        [
+          traceBubbleSort(shuffle12, { earlyStop: false }),
+          traceBubbleSort(shuffle12, { earlyStop: true }),
+          traceInsertionSort(shuffle12),
+          traceSelectionSort(shuffle12)
+        ].forEach(function (tr) {
+          check(tr.raceTicks.length === tr.comparisons, "Race ticks match comparisons");
+          check(eqArr(tr.finalArray, expected12), "12-item sort produces sorted output");
+          var last = tr.raceTicks[tr.raceTicks.length - 1];
+          check(last && last.done === true && eqArr(last.arr.map(function (x) { return x.value; }), expected12), "Last race tick is done & sorted");
+        });
+
+        // 7. Figure 6.1 data assertions
+        check(FIGURE_6_1[0].n === 10 && FIGURE_6_1[0].nLogN === 40 && FIGURE_6_1[0].n2 === 100, "Fig 6.1 row 1");
+        check(FIGURE_6_1[1].n === 1000 && FIGURE_6_1[1].nLogN === 10000 && FIGURE_6_1[1].n2 === 1000000, "Fig 6.1 row 2");
+        check(FIGURE_6_1[2].n === 1000000 && FIGURE_6_1[2].nLogN === 20000000 && FIGURE_6_1[2].n2 === 1000000000000, "Fig 6.1 row 3");
+        check(FIGURE_6_1[3].n === 1000000000 && FIGURE_6_1[3].nLogN === 30000000000 && FIGURE_6_1[3].n2 === 1e18, "Fig 6.1 row 4");
+
+        // 8. Step 1 starts in demo phase on round 1
+        initStepData(1);
+        check(state.s1.phase === "demo" && state.s1.passIdx === 0, "Step 1 starts in demo phase");
+
+        // 9. Step 5 comparison & doubling helpers
+        check(simpleSortComparisons(6) === 15, "n(n-1)/2 for 6 is 15");
+        check(simpleSortComparisons(12) === 66, "n(n-1)/2 for 12 is 66");
+        check(simpleSortComparisons(24) === 276, "n(n-1)/2 for 24 is 276");
+        check(simpleSortComparisons(48) === 1128, "n(n-1)/2 for 48 is 1128");
+        check(traceSelectionSort(shuffle12).comparisons === 66, "Selection sort on 12 elements has 66 comparisons");
+        var opts15 = doublingOptions(15);
+        check(opts15.length === 3 && opts15[0].val === 30 && opts15[1].val === 60 && opts15[2].val === 120 && opts15[1].mult === 4, "Doubling options for 15 are 30, 60 (4x), 120");
+
+        document.documentElement.setAttribute("data-self-test", allOk ? "pass" : "fail");
+        return allOk;
+      }
+      window.selfTest = selfTest;
+
+      /* ===================================================================
+         4. APPLICATION STATE
+      =================================================================== */
+      var state = {
+        currentStep: 1,
+        timerId: null,
+        holdTimerId: null,
+        lastInputMode: "pointer", // "pointer" | "keyboard"
+        pendingFocusId: null,
+        prefersReducedMotion: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+
+        // Step 1: Bubble (demo on round 1, prediction on rounds 2-5)
+        s1: {
+          trace: null,
+          passIdx: 0,
+          phase: "demo", // "demo" | "predict" | "animate" | "done"
+          frameIdx: 0,
+          captionOverride: "",
+          holding: false,
+          playing: false,
+          completed: false,
+          codeOpen: null
+        },
+
+        // Step 2: Insertion (predict gap)
+        s2: {
+          trace: null,
+          roundIdx: 0,
+          phase: "predict", // "predict" | "animate" | "done"
+          subIdx: 0,
+          playing: false,
+          wrongHint: "",
+          wrongAttempts: 0,
+          lastWrongGap: null,
+          completed: false,
+          codeOpen: null
+        },
+
+        // Step 3: Selection (predict minimum)
+        s3: {
+          trace: null,
+          roundIdx: 0,
+          phase: "predict", // "predict" | "animate" | "done"
+          subIdx: 0,
+          playing: false,
+          wrongHint: "",
+          completed: false,
+          codeOpen: null
+        },
+
+        // Step 4: The Race
+        s4: {
+          preset: "random", // "random" | "sorted" | "reversed" | "shuffle12"
+          shuffleValues: [9, 3, 12, 1, 7, 5, 11, 2, 8, 4, 10, 6],
+          earlyStop: false,
+          earlyStopUnlocked: false,
+          predictedWinner: null, // "bubble" | "insertion" | "selection"
+          tickIdx: 0,
+          playing: false,
+          done: false,
+          traces: null,
+          results: {} // keyed by preset + optional _early
+        },
+
+        // Step 5: Why n^2 hurts
+        s5: {
+          nsShown: [6],
+          doublingDone: false,
+          part1Feedback: "",
+          part1Muted: "",
+          part2Choice: null,
+          part2Feedback: ""
+        }
+      };
+
+      function initStepData(stepNum) {
+        if (stepNum === 1) {
+          state.s1.trace = traceBubbleSort(INITIAL_ARRAY, { earlyStop: false });
+          state.s1.passIdx = 0;
+          state.s1.phase = "demo";
+          state.s1.frameIdx = 0;
+          state.s1.captionOverride = "";
+          state.s1.holding = false;
+          state.s1.playing = false;
+          state.s1.completed = false;
+          state.s1.codeOpen = null;
+        } else if (stepNum === 2) {
+          state.s2.trace = traceInsertionSort(INITIAL_ARRAY);
+          state.s2.roundIdx = 0;
+          state.s2.phase = "predict";
+          state.s2.subIdx = 0;
+          state.s2.playing = false;
+          state.s2.wrongHint = "";
+          state.s2.wrongAttempts = 0;
+          state.s2.lastWrongGap = null;
+          state.s2.completed = false;
+          state.s2.codeOpen = null;
+        } else if (stepNum === 3) {
+          state.s3.trace = traceSelectionSort(INITIAL_ARRAY);
+          state.s3.roundIdx = 0;
+          state.s3.phase = "predict";
+          state.s3.subIdx = 0;
+          state.s3.playing = false;
+          state.s3.wrongHint = "";
+          state.s3.completed = false;
+          state.s3.codeOpen = null;
+        } else if (stepNum === 4) {
+          rebuildRaceTraces();
+        } else if (stepNum === 5) {
+          state.s5.nsShown = [6];
+          state.s5.doublingDone = false;
+          state.s5.part1Feedback = "";
+          state.s5.part1Muted = "";
+          state.s5.part2Choice = null;
+          state.s5.part2Feedback = "";
+        }
+      }
+
+      function getRaceInputValues() {
+        if (state.s4.preset === "random") return [5, 1, 4, 2, 8, 3];
+        if (state.s4.preset === "sorted") return [1, 2, 3, 4, 5, 8];
+        if (state.s4.preset === "reversed") return [8, 5, 4, 3, 2, 1];
+        return state.s4.shuffleValues.slice();
+      }
+
+      function makeRandomShuffle12() {
+        var arr = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        for (var i = arr.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        return arr;
+      }
+
+      function rebuildRaceTraces() {
+        var vals = getRaceInputValues();
+        state.s4.traces = {
+          input: vals,
+          bubble: traceBubbleSort(vals, { earlyStop: state.s4.earlyStop }),
+          insertion: traceInsertionSort(vals),
+          selection: traceSelectionSort(vals)
+        };
+        state.s4.tickIdx = 0;
+        state.s4.playing = false;
+        state.s4.done = false;
+      }
+
+      function stopTimer() {
+        if (state.timerId !== null) {
+          window.clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        if (state.holdTimerId !== null) {
+          window.clearTimeout(state.holdTimerId);
+          state.holdTimerId = null;
+        }
+        state.s1.holding = false;
+        state.s1.playing = false;
+        state.s2.playing = false;
+        state.s3.playing = false;
+        state.s4.playing = false;
+      }
+
+      /* ===================================================================
+         5. DOM HELPERS & CODE RENDERING
+      =================================================================== */
+      function el(tag, attrs, children) {
+        var node = document.createElement(tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            if (k === "class") node.className = attrs[k];
+            else if (k === "text") node.textContent = attrs[k];
+            else if (k === "html") node.innerHTML = attrs[k];
+            else if (k.slice(0, 2) === "on" && typeof attrs[k] === "function") {
+              node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+            } else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) {
+              node.setAttribute(k, attrs[k] === true ? "" : String(attrs[k]));
+            }
+          });
+        }
+        if (children !== undefined && children !== null) {
+          if (Array.isArray(children)) {
+            children.forEach(function (ch) {
+              if (ch !== null && ch !== undefined) {
+                node.appendChild(typeof ch === "string" ? document.createTextNode(ch) : ch);
+              }
+            });
+          } else {
+            node.appendChild(typeof children === "string" ? document.createTextNode(children) : children);
+          }
+        }
+        return node;
+      }
+
+      function isCompactLandscape() {
+        return window.innerHeight <= 460 && window.innerWidth > window.innerHeight;
+      }
+
+      function isTwoColumnLayout() {
+        return window.innerWidth >= 860 && window.innerHeight >= 500;
+      }
+
+      function barHeightPercent(val, maxVal) {
+        return Math.max(14, Math.round((val / maxVal) * 100));
+      }
+
+      /* ===================================================================
+         6. RENDERING: PERSISTENT CHROME + STEP VIEWS
+      =================================================================== */
+      var stepTabsEl = document.getElementById("stepTabs");
+      var stepCountEl = document.getElementById("stepCountLabel");
+      var stepShortMobileEl = document.getElementById("stepShortMobile");
+      var stepTitleEl = document.getElementById("stepTitle");
+      var stepInstructionEl = document.getElementById("stepInstruction");
+      var taskPrefixEl = document.getElementById("taskPrefix");
+      var taskBodyEl = document.getElementById("taskBody");
+      var ruleTextEl = document.getElementById("ruleText");
+      var stepBodyEl = document.getElementById("stepBody");
+      var footerNavEl = document.getElementById("footerNav");
+      var nextBtn = document.getElementById("nextBtn");
+      var nextLongEl = nextBtn.querySelector(".next-long");
+      var nextShortEl = nextBtn.querySelector(".next-short");
+
+      var mountedStep = 0;
+      var mountedCompact = null;
+      var stepHosts = {};
+
+      function setTaskLine(prefix, body, themeCls) {
+        var nextPrefix = prefix + " ";
+        var nextCls = "task-prefix " + themeCls;
+        if (stepInstructionEl.hasAttribute("aria-hidden")) {
+          stepInstructionEl.removeAttribute("aria-hidden");
+        }
+        if (taskPrefixEl.className !== nextCls) {
+          taskPrefixEl.className = nextCls;
+        }
+        if (taskPrefixEl.textContent !== nextPrefix) {
+          taskPrefixEl.textContent = nextPrefix;
+        }
+        if (taskBodyEl.textContent !== body) {
+          taskBodyEl.textContent = body;
+        }
+      }
+
+      function clearTaskLine() {
+        if (taskPrefixEl.textContent !== "") {
+          taskPrefixEl.textContent = "";
+        }
+        if (taskBodyEl.textContent !== "") {
+          taskBodyEl.textContent = "";
+        }
+        stepInstructionEl.setAttribute("aria-hidden", "true");
+      }
+
+      function renderStepBar() {
+        stepTabsEl.innerHTML = "";
+        var cur = STEP_DEFS[state.currentStep - 1];
+        stepCountEl.textContent = "Step " + state.currentStep + " of 5";
+        stepShortMobileEl.textContent = cur.shortName;
+
+        STEP_DEFS.forEach(function (s) {
+          var isCur = s.id === state.currentStep;
+          var btn = el("button", {
+            type: "button",
+            role: "tab",
+            class: "step-tab",
+            "data-focus-id": "tab-" + s.id,
+            "aria-label": "Step " + s.id + ": " + s.shortName,
+            "aria-selected": isCur ? "true" : "false",
+            "aria-current": isCur ? "step" : null,
+            onClick: function () { goToStep(s.id); }
+          }, [
+            el("span", { text: String(s.id) }),
+            el("span", { class: "step-tab-label", text: ". " + s.shortName })
+          ]);
+          stepTabsEl.appendChild(btn);
+        });
+
+        stepTitleEl.textContent = cur.title;
+        ruleTextEl.textContent = cur.rule;
+      }
+
+      function updateCaptionNode(captionEl, text) {
+        if (captionEl && captionEl.textContent !== text) {
+          captionEl.textContent = text;
+        }
+      }
+
+      function renderCodePanel(codeKey, activeLines, algoTheme, openByDefault, onToggle) {
+        var lines = JAVA_CODE[codeKey];
+        var shouldOpen = openByDefault !== undefined ? openByDefault : isTwoColumnLayout();
+        var details = el("details", { class: "code-panel" });
+        if (shouldOpen) details.setAttribute("open", "");
+        if (onToggle) {
+          details.addEventListener("toggle", function () {
+            onToggle(details.open);
+          });
+        }
+
+        var titleMap = {
+          bubble: "Java code: bubbleSort",
+          bubbleEarly: "Java code: bubbleSort (with early stop)",
+          insertion: "Java code: insertionSort",
+          selection: "Java code: selectionSort"
+        };
+        details.appendChild(el("summary", { class: "code-summary", text: titleMap[codeKey] || "Java code" }));
+
+        var pre = el("pre", { class: "code-block" });
+        var code = el("code");
+        lines.forEach(function (lineObj, idx) {
+          var isActive = activeLines && activeLines.indexOf(idx) !== -1;
+          var cls = "code-line";
+          if (lineObj.added) cls += " added-line";
+          if (isActive) {
+            cls += " active-line active-" + algoTheme;
+          }
+          code.appendChild(el("span", { class: cls, text: lineObj.text }));
+        });
+        pre.appendChild(code);
+        details.appendChild(pre);
+        return details;
+      }
+
+      function updateCodeHost(codeHost, codeKey, activeLines, algoTheme, stepState) {
+        var isOpen = (stepState && stepState.codeOpen !== null) ? stepState.codeOpen : isTwoColumnLayout();
+        codeHost.innerHTML = "";
+        codeHost.appendChild(renderCodePanel(codeKey, activeLines, algoTheme, isOpen, function (openNow) {
+          if (stepState) stepState.codeOpen = openNow;
+        }));
+      }
+
+      function captureTileRects(container) {
+        var map = {};
+        if (!container) return map;
+        container.querySelectorAll("[data-id]").forEach(function (node) {
+          map[node.getAttribute("data-id")] = node.getBoundingClientRect();
+        });
+        return map;
+      }
+
+      function animateFlipFrom(prevRects) {
+        if (state.prefersReducedMotion || !prevRects) return;
+        stepBodyEl.querySelectorAll("[data-id]").forEach(function (node) {
+          var id = node.getAttribute("data-id");
+          var prev = prevRects[id];
+          if (!prev) return;
+          var next = node.getBoundingClientRect();
+          var dx = prev.left - next.left;
+          var dy = prev.top - next.top;
+          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+            node.style.transition = "none";
+            node.style.transform = "translate(" + dx + "px, " + dy + "px)";
+            void node.offsetWidth;
+            node.style.transition = "";
+            node.style.transform = "";
+          }
+        });
+      }
+
+      /* -------------------------------------------------------------------
+         STEP 1: BUBBLE SORT (with per-pass prediction)
+      ------------------------------------------------------------------- */
+      function mountStep1() {
+        var grid = el("div", { class: "work-grid has-code" });
+        var leftCol = el("div", { class: "stage-col" });
+        var controlsHost = el("div", { class: "controls-wrap" });
+        var stageHost = el("div", { class: "stage-box" });
+        var countersHost = el("div", { class: "counters-row" });
+        var captionEl = el("div", {
+          class: "caption-box accent-bubble",
+          role: "status",
+          "aria-live": "polite"
+        });
+        var codeHost = el("div");
+
+        leftCol.appendChild(controlsHost);
+        leftCol.appendChild(stageHost);
+        leftCol.appendChild(countersHost);
+        leftCol.appendChild(captionEl);
+        grid.appendChild(leftCol);
+        grid.appendChild(codeHost);
+        stepBodyEl.appendChild(grid);
+
+        stepHosts[1] = {
+          countersHost: countersHost,
+          stageHost: stageHost,
+          captionEl: captionEl,
+          controlsHost: controlsHost,
+          codeHost: codeHost
+        };
+      }
+
+      function renderStep1() {
+        var h = stepHosts[1];
+        var s1 = state.s1;
+        var passes = s1.trace.passes;
+        var pass = passes[Math.min(s1.passIdx, passes.length - 1)];
+        var frame = s1.trace.frames[s1.frameIdx];
+        var n = frame.arr.length;
+        var maxVal = 8;
+        var isDemo = s1.phase === "demo";
+        var isPredicting = s1.phase === "predict";
+        var isAnimate = s1.phase === "animate";
+        var isDone = s1.phase === "done";
+
+        // Dynamic Task Line (Step 1 — only when student must act or step is done)
+        if (isPredicting) {
+          setTaskLine("Your turn:", "tap the number that will end up at position " + pass.i + " after this round.", "theme-bubble");
+        } else if (isDone) {
+          setTaskLine("Done:", "press Next to try insertion sort.", "theme-bubble");
+        } else {
+          clearTaskLine();
+        }
+
+        // Counters
+        h.countersHost.innerHTML = "";
+        h.countersHost.appendChild(el("div", { class: "counter-pill counter-bubble" }, [
+          el("span", { text: "Comparisons:" }),
+          el("span", { class: "counter-val", text: String(frame.comparisons) })
+        ]));
+        h.countersHost.appendChild(el("div", { class: "counter-pill counter-bubble" }, [
+          el("span", { text: "Swaps:" }),
+          el("span", { class: "counter-val", text: String(frame.moves) })
+        ]));
+
+        // Array stage
+        h.stageHost.innerHTML = "";
+        var inner = el("div", { class: "array-stage-inner" });
+        var displaySortedCount = isPredicting ? pass.i : frame.sortedCount;
+
+        if (displaySortedCount > 0) {
+          inner.appendChild(el("div", {
+            class: "sorted-backdrop",
+            style: "width: calc(" + displaySortedCount + " * var(--slot-w) + " + (displaySortedCount - 1) + " * var(--slot-gap) + 8px);"
+          }));
+        }
+
+        var tilesRow = el("div", { class: "tiles-row", "aria-label": "Array elements" });
+        frame.arr.forEach(function (item, idx) {
+          var isSorted = idx < displaySortedCount;
+          var isComparing = !isPredicting && frame.comparePair.indexOf(idx) !== -1;
+          var canTap = isPredicting && idx >= pass.i;
+          var tileCls = "tile-btn" + (isSorted ? " in-sorted" : "") + (canTap ? " tappable-bubble" : "") + (isComparing ? " comparing" : "");
+
+          tilesRow.appendChild(el("button", {
+            type: "button",
+            class: tileCls,
+            "data-id": item.id,
+            "data-focus-id": canTap ? ("s1-tile-" + idx) : null,
+            disabled: !canTap,
+            "aria-label": "Index " + idx + ", value " + item.value + (isSorted ? ", shaded" : (canTap ? ", tap if smallest in unshaded part" : "")) + (isComparing ? ", being compared" : ""),
+            onClick: function () { handleStep1TileTap(item.value); }
+          }, [
+            el("span", { class: "tile-num", text: String(item.value) }),
+            el("div", { class: "tile-bar-track" }, [
+              el("div", { class: "tile-bar bar-bubble", style: "height: " + barHeightPercent(item.value, maxVal) + "%;" })
+            ])
+          ]));
+        });
+        inner.appendChild(tilesRow);
+
+        // Markers row (includes ★ under pass.minId throughout animate phase of rounds 2..5)
+        var markersRow = el("div", { class: "markers-row", "aria-hidden": "true" });
+        var showI = isPredicting ? pass.i : frame.i;
+        var showJ = isPredicting ? null : frame.j;
+        for (var idx = 0; idx < n; idx++) {
+          var cell = el("div", { class: "marker-cell" });
+          if (showI === idx) cell.appendChild(el("span", { class: "marker-tag tag-i", text: "i=" + idx }));
+          if (showJ === idx) cell.appendChild(el("span", { class: "marker-tag tag-j", text: "j" }));
+          else if (showJ !== null && showJ - 1 === idx) cell.appendChild(el("span", { class: "marker-tag tag-jprev", text: "j-1" }));
+          if (isAnimate && frame.arr[idx] && frame.arr[idx].id === pass.minId) {
+            cell.appendChild(el("span", { class: "marker-tag tag-star", text: "★" }));
+          }
+          markersRow.appendChild(cell);
+        }
+        inner.appendChild(markersRow);
+        h.stageHost.appendChild(inner);
+
+        // Caption (persistent node, narrates algorithm / feedback only)
+        var captionText = "";
+        if (isPredicting) {
+          captionText = "Round " + (pass.i + 1) + " of " + passes.length + ".";
+        } else if (s1.captionOverride) {
+          captionText = s1.captionOverride;
+        } else {
+          captionText = frame.caption;
+        }
+        updateCaptionNode(h.captionEl, captionText);
+
+        // Transport — show ONLY usable controls (no disabled buttons!)
+        h.controlsHost.innerHTML = "";
+        var btnGroup = el("div", { class: "btn-group" });
+        var isRunningOrHolding = s1.playing || s1.holding;
+
+        if (isDemo) {
+          var demoStart = (s1.frameIdx === 0 && !s1.playing);
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn btn-primary theme-bubble",
+            "data-focus-id": "s1-play",
+            text: demoStart ? "▶ Play round 1" : (s1.playing ? "Pause ❚❚" : "Play ▶"),
+            onClick: toggleStep1Play
+          }));
+          if (!s1.playing) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn",
+              "data-focus-id": "s1-step",
+              "data-step-trigger": "true",
+              text: "Step ▸",
+              onClick: step1Advance
+            }));
+          }
+          h.controlsHost.appendChild(btnGroup);
+        } else if (isPredicting) {
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s1-showme",
+            text: "Show me",
+            onClick: function () { revealStep1Pass(true, null); }
+          }));
+          if (s1.passIdx > 0) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn",
+              "data-focus-id": "s1-reset",
+              "aria-label": "Reset this step",
+              text: "↺",
+              onClick: function () {
+                stopTimer();
+                initStepData(1);
+                render();
+              }
+            }));
+          }
+          h.controlsHost.appendChild(btnGroup);
+        } else if (isAnimate) {
+          if (!s1.playing || s1.holding) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn" + (!isRunningOrHolding ? " btn-primary theme-bubble" : ""),
+              "data-focus-id": "s1-step",
+              "data-step-trigger": "true",
+              text: "Step ▸",
+              onClick: step1Advance
+            }));
+          }
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn" + (isRunningOrHolding ? " btn-primary theme-bubble" : ""),
+            "data-focus-id": "s1-play",
+            text: isRunningOrHolding ? "Pause ❚❚" : "Play ▶",
+            onClick: toggleStep1Play
+          }));
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s1-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              initStepData(1);
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        } else {
+          // Done: only ↺
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s1-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              initStepData(1);
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        }
+
+        var activeLines = (isPredicting || (isDemo && s1.frameIdx === 0)) ? [1] : frame.lines;
+        updateCodeHost(h.codeHost, "bubble", activeLines, "bubble", s1);
+      }
+
+      function handleStep1TileTap(val) {
+        var s1 = state.s1;
+        if (s1.phase !== "predict") return;
+        revealStep1Pass(false, val);
+      }
+
+      function revealStep1Pass(viaShowMe, tappedVal) {
+        var s1 = state.s1;
+        var pass = s1.trace.passes[s1.passIdx];
+        stopTimer();
+        if (viaShowMe) {
+          s1.captionOverride = "Watch " + pass.minVal + " (★) bubble to position " + pass.i + ".";
+        } else if (tappedVal === pass.minVal) {
+          s1.captionOverride = "✓ Right — watch " + pass.minVal + " (★) bubble to position " + pass.i + ".";
+        } else {
+          s1.captionOverride = "✗ You picked " + tappedVal + ". The smallest of the rest is " + pass.minVal + " (★) — watch it bubble to position " + pass.i + ".";
+        }
+        s1.phase = "animate";
+        s1.holding = true;
+        s1.frameIdx = pass.preFrameIdx;
+        state.pendingFocusId = "s1-play";
+        state.holdTimerId = window.setTimeout(function () {
+          state.holdTimerId = null;
+          s1.holding = false;
+          if (state.currentStep !== 1 || s1.phase !== "animate") return;
+          step1Advance();
+          if (s1.phase === "animate") {
+            restartStep1Timer();
+            render();
+          }
+        }, 1500);
+        render();
+      }
+
+      function step1Advance() {
+        var s1 = state.s1;
+        if (s1.phase !== "animate" && s1.phase !== "demo") return;
+        if (state.holdTimerId !== null) {
+          window.clearTimeout(state.holdTimerId);
+          state.holdTimerId = null;
+          s1.holding = false;
+        }
+        var passes = s1.trace.passes;
+        var pass = passes[s1.passIdx];
+        var prevRects = captureTileRects(stepBodyEl);
+        s1.captionOverride = "";
+
+        if (s1.frameIdx < pass.endFrameIdx) {
+          s1.frameIdx++;
+          if (s1.frameIdx === pass.endFrameIdx && s1.passIdx === passes.length - 1) {
+            stopTimer();
+            s1.phase = "done";
+            s1.completed = true;
+          }
+          render();
+          animateFlipFrom(prevRects);
+        } else {
+          // Was showing roundEnd of round 1..4; now pause for next round prediction (rounds 2..5)
+          stopTimer();
+          s1.passIdx++;
+          s1.phase = "predict";
+          if (state.lastInputMode === "keyboard") {
+            state.pendingFocusId = "s1-tile-" + s1.passIdx;
+          }
+          render();
+        }
+      }
+
+      function restartStep1Timer() {
+        stopTimer();
+        state.s1.playing = true;
+        state.timerId = window.setInterval(step1Advance, STEP_PLAY_MS);
+      }
+
+      function toggleStep1Play() {
+        if (state.s1.playing || state.s1.holding) {
+          stopTimer();
+          render();
+        } else if (state.s1.phase === "animate" || state.s1.phase === "demo") {
+          restartStep1Timer();
+          render();
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         STEP 2: INSERTION SORT (Predict where lifted element belongs)
+      ------------------------------------------------------------------- */
+      function mountStep2() {
+        var grid = el("div", { class: "work-grid has-code" });
+        var leftCol = el("div", { class: "stage-col" });
+        var controlsHost = el("div", { class: "controls-wrap" });
+        var stageHost = el("div", { class: "stage-box" });
+        var countersHost = el("div", { class: "counters-row" });
+        var captionEl = el("div", {
+          class: "caption-box accent-insertion",
+          role: "status",
+          "aria-live": "polite"
+        });
+        var codeHost = el("div");
+
+        leftCol.appendChild(controlsHost);
+        leftCol.appendChild(stageHost);
+        leftCol.appendChild(countersHost);
+        leftCol.appendChild(captionEl);
+        grid.appendChild(leftCol);
+        grid.appendChild(codeHost);
+        stepBodyEl.appendChild(grid);
+
+        stepHosts[2] = {
+          countersHost: countersHost,
+          stageHost: stageHost,
+          captionEl: captionEl,
+          controlsHost: controlsHost,
+          codeHost: codeHost
+        };
+      }
+
+      function renderStep2() {
+        var h = stepHosts[2];
+        var s2 = state.s2;
+        var trace = s2.trace;
+        var maxVal = 8;
+
+        var round = trace.rounds[Math.min(s2.roundIdx, trace.rounds.length - 1)];
+        var isDone = s2.phase === "done";
+        var sub = (!isDone && s2.phase === "animate") ? round.subSteps[s2.subIdx] : null;
+
+        var comparisons = isDone ? trace.comparisons : (sub ? sub.comparisons : round.startComparisons);
+        var moves = isDone ? trace.moves : (sub ? sub.moves : round.startMoves);
+        var activeLines = isDone ? [10] : (sub ? sub.lines : [2]);
+
+        // Dynamic Task Line (Step 2)
+        if (isDone) {
+          setTaskLine("Done:", "press Next to try selection sort.", "theme-insertion");
+        } else if (s2.phase === "predict") {
+          setTaskLine("Your turn:", "tap where " + round.x.value + " belongs.", "theme-insertion");
+        } else {
+          clearTaskLine();
+        }
+
+        var caption = "";
+        if (isDone) {
+          caption = "Done! Insertion sort finished in " + trace.comparisons + " comparisons and " + trace.moves + " shifts.";
+        } else if (s2.phase === "predict") {
+          caption = s2.wrongHint || ("Round " + round.i + " of 5.");
+        } else {
+          caption = sub.caption;
+        }
+
+        h.countersHost.innerHTML = "";
+        h.countersHost.appendChild(el("div", { class: "counter-pill counter-insertion" }, [
+          el("span", { text: "Comparisons:" }),
+          el("span", { class: "counter-val", text: String(comparisons) })
+        ]));
+        h.countersHost.appendChild(el("div", { class: "counter-pill counter-insertion" }, [
+          el("span", { text: "Shifts:" }),
+          el("span", { class: "counter-val", text: String(moves) })
+        ]));
+
+        h.stageHost.innerHTML = "";
+
+        // Picked-up element + waiting elements (compact row in phone landscape)
+        var metaStrip = el("div", { class: "s2-meta-strip" });
+        var liftedBar = el("div", { class: "lifted-bar" });
+        var showLifted = !isDone && (s2.phase === "predict" || (sub && sub.lifted));
+        if (showLifted) {
+          var liftedObj = s2.phase === "predict" ? round.x : sub.lifted;
+          var liftedCmp = Boolean(sub && sub.type === "compare");
+          liftedBar.appendChild(el("span", { class: "lifted-label", text: "Picked up (x):" }));
+          liftedBar.appendChild(el("div", {
+            class: "lifted-tile" + (liftedCmp ? " comparing" : ""),
+            "data-id": liftedObj.id,
+            "aria-label": "Picked up element x equals " + liftedObj.value
+          }, [
+            el("span", { class: "tile-num", text: String(liftedObj.value) }),
+            el("div", { class: "tile-bar-track" }, [
+              el("div", { class: "tile-bar bar-insertion", style: "height: " + barHeightPercent(liftedObj.value, maxVal) + "%;" })
+            ])
+          ]));
+        } else {
+          liftedBar.appendChild(el("span", {
+            class: "lifted-label",
+            text: isDone ? "All 6 elements inserted into place" : "Element inserted!"
+          }));
+        }
+        metaStrip.appendChild(liftedBar);
+
+        if (!isDone && round.waiting.length > 0) {
+          var waitWrapTop = el("div", { class: "waiting-strip" });
+          waitWrapTop.appendChild(el("span", { text: "Waiting:" }));
+          round.waiting.forEach(function (w) {
+            waitWrapTop.appendChild(el("span", { class: "waiting-chip", text: String(w.value) }));
+          });
+          metaStrip.appendChild(waitWrapTop);
+        }
+        h.stageHost.appendChild(metaStrip);
+
+        // Active sorted zone + tappable gap rail
+        var inner = el("div", { class: "array-stage-inner" });
+        var displaySlots;
+        if (isDone) {
+          displaySlots = makeItems(trace.finalArray);
+        } else if (s2.phase === "predict") {
+          displaySlots = round.sortedBefore;
+        } else {
+          displaySlots = sub.workSlots;
+        }
+
+        // Indent sorted tiles by half-a-slot during "predict" so i+1 gap buttons sit directly at the boundaries!
+        var tilesStyle = (s2.phase === "predict")
+          ? "padding-left: calc((var(--slot-w) + var(--slot-gap)) / 2); padding-right: calc((var(--slot-w) + var(--slot-gap)) / 2);"
+          : "";
+
+        var backdropCount = isDone ? 6 : (round.i + 1);
+        if (s2.phase === "predict") {
+          inner.appendChild(el("div", {
+            class: "sorted-backdrop",
+            style: "left: calc((var(--slot-w) + var(--slot-gap)) / 2 - 4px); width: calc(" + round.i + " * var(--slot-w) + " + Math.max(0, round.i - 1) + " * var(--slot-gap) + 8px);"
+          }));
+        } else {
+          inner.appendChild(el("div", {
+            class: "sorted-backdrop",
+            style: "width: calc(" + backdropCount + " * var(--slot-w) + " + (backdropCount - 1) + " * var(--slot-gap) + 8px);"
+          }));
+        }
+
+        var tilesRow = el("div", { class: "tiles-row", style: tilesStyle, "aria-label": "Sorted prefix" });
+        displaySlots.forEach(function (item, idx) {
+          if (!item) {
+            tilesRow.appendChild(el("div", { class: "tile is-empty-slot", "aria-label": "Empty slot " + idx }, [
+              el("span", { class: "empty-slot-text", text: "slot" })
+            ]));
+            return;
+          }
+          var isCmp = Boolean(sub && sub.compareIdx === idx);
+          var tileCls = "tile in-sorted" + (isCmp ? " comparing" : "");
+          tilesRow.appendChild(el("div", {
+            class: tileCls,
+            "data-id": item.id,
+            "aria-label": "Sorted value " + item.value + " at position " + idx
+          }, [
+            el("span", { class: "tile-num", text: String(item.value) }),
+            el("div", { class: "tile-bar-track" }, [
+              el("div", { class: "tile-bar bar-insertion", style: "height: " + barHeightPercent(item.value, maxVal) + "%;" })
+            ])
+          ]));
+        });
+        inner.appendChild(tilesRow);
+
+        // Tappable Gap Rail ONLY while predicting (hidden during animate/done)
+        if (s2.phase === "predict") {
+          var gapRail = el("div", { class: "gap-rail", role: "group", "aria-label": "Tappable gaps in sorted part" });
+          for (var g = 0; g <= round.i; g++) {
+            (function (gapIdx) {
+              var isWrong = (s2.lastWrongGap === gapIdx);
+              var gapBtn = el("button", {
+                type: "button",
+                class: "gap-btn" + (isWrong ? " hinted-wrong" : ""),
+                "data-focus-id": "s2-gap-" + gapIdx,
+                "aria-label": "Insert at gap " + gapIdx + (gapIdx === 0 ? " (before " + round.sortedBefore[0].value + ")" : gapIdx === round.i ? " (after " + round.sortedBefore[round.i - 1].value + ")" : " (between " + round.sortedBefore[gapIdx - 1].value + " and " + round.sortedBefore[gapIdx].value + ")"),
+                onClick: function () { handleStep2GapTap(gapIdx); }
+              }, [
+                el("span", { text: "▲" }),
+                el("span", { text: "here?" })
+              ]);
+              gapRail.appendChild(gapBtn);
+            })(g);
+          }
+          inner.appendChild(gapRail);
+        }
+
+        h.stageHost.appendChild(inner);
+        updateCaptionNode(h.captionEl, caption);
+
+        // Controls — show ONLY usable controls (no disabled buttons!)
+        h.controlsHost.innerHTML = "";
+        var btnGroup = el("div", { class: "btn-group" });
+
+        if (s2.phase === "predict") {
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s2-showme",
+            text: "Show me",
+            onClick: function () { revealStep2Round(true); }
+          }));
+          if (s2.roundIdx > 0) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn",
+              "data-focus-id": "s2-reset",
+              "aria-label": "Reset this step",
+              text: "↺",
+              onClick: function () {
+                stopTimer();
+                initStepData(2);
+                render();
+              }
+            }));
+          }
+          h.controlsHost.appendChild(btnGroup);
+        } else if (s2.phase === "animate") {
+          if (!s2.playing) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn btn-primary theme-insertion",
+              "data-focus-id": "s2-step",
+              "data-step-trigger": "true",
+              text: "Step ▸",
+              onClick: step2AdvanceSub
+            }));
+          }
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn" + (s2.playing ? " btn-primary theme-insertion" : ""),
+            "data-focus-id": "s2-play",
+            text: s2.playing ? "Pause ❚❚" : "Play ▶",
+            onClick: toggleStep2Play
+          }));
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s2-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              initStepData(2);
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        } else {
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s2-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              initStepData(2);
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        }
+
+        updateCodeHost(h.codeHost, "insertion", activeLines, "insertion", s2);
+      }
+
+      function handleStep2GapTap(gapIdx) {
+        var s2 = state.s2;
+        if (s2.phase !== "predict") return;
+        var round = s2.trace.rounds[s2.roundIdx];
+        if (gapIdx === round.correctGap) {
+          s2.wrongHint = "";
+          s2.wrongAttempts = 0;
+          s2.lastWrongGap = null;
+          revealStep2Round(false);
+        } else {
+          var xVal = round.x.value;
+          var cg = round.correctGap;
+          s2.wrongAttempts++;
+          s2.lastWrongGap = gapIdx;
+
+          if (s2.wrongAttempts === 1) {
+            // 1st wrong tap: directional nudge only (compare x with neighbour of tapped gap)
+            if (gapIdx > cg) {
+              var leftNeighbour = round.sortedBefore[gapIdx - 1].value;
+              s2.wrongHint = xVal + " is smaller than " + leftNeighbour + " — look further left.";
+            } else {
+              var rightNeighbour = round.sortedBefore[gapIdx].value;
+              s2.wrongHint = xVal + " is larger than " + rightNeighbour + " — look further right.";
+            }
+          } else {
+            // 2nd+ wrong tap: full explanation
+            if (cg > 0 && cg < round.i) {
+              s2.wrongHint = xVal + " is smaller than " + round.sortedBefore[cg].value +
+                " but larger than " + round.sortedBefore[cg - 1].value + ", so it goes between " +
+                round.sortedBefore[cg - 1].value + " and " + round.sortedBefore[cg].value + ".";
+            } else if (cg === 0) {
+              s2.wrongHint = xVal + " is smaller than " + round.sortedBefore[0].value + ", so it goes at the very front.";
+            } else {
+              s2.wrongHint = xVal + " is larger than " + round.sortedBefore[round.i - 1].value + ", so it goes at the right end.";
+            }
+          }
+          render();
+        }
+      }
+
+      function revealStep2Round(viaShowMe) {
+        var s2 = state.s2;
+        s2.wrongHint = "";
+        s2.wrongAttempts = 0;
+        s2.lastWrongGap = null;
+        s2.phase = "animate";
+        s2.subIdx = 0;
+        state.pendingFocusId = "s2-play";
+        restartStep2Timer();
+        render();
+      }
+
+      function step2AdvanceSub() {
+        var s2 = state.s2;
+        if (s2.phase !== "animate") return;
+        var round = s2.trace.rounds[s2.roundIdx];
+        var prevRects = captureTileRects(stepBodyEl);
+
+        if (s2.subIdx < round.subSteps.length - 1) {
+          s2.subIdx++;
+          render();
+          animateFlipFrom(prevRects);
+        } else {
+          stopTimer();
+          if (s2.roundIdx < s2.trace.rounds.length - 1) {
+            s2.roundIdx++;
+            s2.phase = "predict";
+            s2.subIdx = 0;
+            s2.wrongHint = "";
+            s2.wrongAttempts = 0;
+            s2.lastWrongGap = null;
+            if (state.lastInputMode === "keyboard") {
+              state.pendingFocusId = "s2-gap-0";
+            }
+            render();
+            animateFlipFrom(prevRects);
+          } else {
+            s2.phase = "done";
+            s2.completed = true;
+            render();
+            animateFlipFrom(prevRects);
+          }
+        }
+      }
+
+      function restartStep2Timer() {
+        stopTimer();
+        state.s2.playing = true;
+        state.timerId = window.setInterval(step2AdvanceSub, STEP_PLAY_MS);
+      }
+
+      function toggleStep2Play() {
+        if (state.s2.playing) {
+          stopTimer();
+          render();
+        } else if (state.s2.phase === "animate") {
+          restartStep2Timer();
+          render();
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         STEP 3: SELECTION SORT (Predict the minimum)
+      ------------------------------------------------------------------- */
+      function mountStep3() {
+        var grid = el("div", { class: "work-grid has-code" });
+        var leftCol = el("div", { class: "stage-col" });
+        var controlsHost = el("div", { class: "controls-wrap" });
+        var stageHost = el("div", { class: "stage-box" });
+        var countersHost = el("div", { class: "counters-row" });
+        var captionEl = el("div", {
+          class: "caption-box accent-selection",
+          role: "status",
+          "aria-live": "polite"
+        });
+        var codeHost = el("div");
+
+        leftCol.appendChild(controlsHost);
+        leftCol.appendChild(stageHost);
+        leftCol.appendChild(countersHost);
+        leftCol.appendChild(captionEl);
+        grid.appendChild(leftCol);
+        grid.appendChild(codeHost);
+        stepBodyEl.appendChild(grid);
+
+        stepHosts[3] = {
+          countersHost: countersHost,
+          stageHost: stageHost,
+          captionEl: captionEl,
+          controlsHost: controlsHost,
+          codeHost: codeHost
+        };
+      }
+
+      function renderStep3() {
+        var h = stepHosts[3];
+        var s3 = state.s3;
+        var trace = s3.trace;
+        var maxVal = 8;
+
+        var round = trace.rounds[Math.min(s3.roundIdx, trace.rounds.length - 1)];
+        var isDone = s3.phase === "done";
+        var sub = (!isDone && s3.phase === "animate") ? round.subSteps[s3.subIdx] : null;
+
+        var arr = isDone ? makeItems(trace.finalArray) : (sub ? sub.arr : round.arrBefore);
+        var sortedCount = isDone ? 6 : (sub ? sub.sortedCount : round.i);
+        var comparisons = isDone ? trace.comparisons : (sub ? sub.comparisons : round.startComparisons);
+        var moves = isDone ? trace.moves : (sub ? sub.moves : round.startMoves);
+        var activeLines = isDone ? [7] : (sub ? sub.lines : [1]);
+        var comparePair = sub ? sub.comparePair : [];
+
+        // Dynamic Task Line (Step 3)
+        if (isDone) {
+          setTaskLine("Done:", "press Next for the race.", "theme-selection");
+        } else if (s3.phase === "predict") {
+          setTaskLine("Your turn:", "tap the smallest number in the unshaded part.", "theme-selection");
+        } else {
+          clearTaskLine();
+        }
+
+        var caption = "";
+        if (isDone) {
+          caption = "Selection sort always scans the whole rest. It never stops early.";
+        } else if (s3.phase === "predict") {
+          caption = s3.wrongHint || ("Round " + (round.i + 1) + " of 5.");
+        } else {
+          caption = sub.caption;
+        }
+
+        h.countersHost.innerHTML = "";
+        h.countersHost.appendChild(el("div", { class: "counter-pill counter-selection" }, [
+          el("span", { text: "Comparisons:" }),
+          el("span", { class: "counter-val", text: String(comparisons) })
+        ]));
+        h.countersHost.appendChild(el("div", { class: "counter-pill counter-selection" }, [
+          el("span", { text: "Swaps:" }),
+          el("span", { class: "counter-val", text: String(moves) })
+        ]));
+
+        h.stageHost.innerHTML = "";
+        var inner = el("div", { class: "array-stage-inner" });
+
+        if (sortedCount > 0) {
+          inner.appendChild(el("div", {
+            class: "sorted-backdrop",
+            style: "width: calc(" + sortedCount + " * var(--slot-w) + " + (sortedCount - 1) + " * var(--slot-gap) + 8px);"
+          }));
+        }
+
+        var tilesRow = el("div", { class: "tiles-row", "aria-label": "Array elements" });
+        arr.forEach(function (item, idx) {
+          var isSorted = idx < sortedCount;
+          var isComparing = comparePair.indexOf(idx) !== -1;
+          var canTap = s3.phase === "predict" && idx >= round.i;
+          var cls = "tile-btn" + (isSorted ? " in-sorted" : "") + (canTap ? " tappable-unsorted" : "") + (isComparing ? " comparing" : "");
+
+          var btn = el("button", {
+            type: "button",
+            class: cls,
+            "data-id": item.id,
+            "data-focus-id": canTap ? ("s3-tile-" + idx) : null,
+            disabled: !canTap,
+            "aria-label": "Index " + idx + ", value " + item.value + (isSorted ? ", shaded" : (canTap ? ", tap if smallest in unshaded part" : "")),
+            onClick: function () { handleStep3TileTap(idx, item.value); }
+          }, [
+            el("span", { class: "tile-num", text: String(item.value) }),
+            el("div", { class: "tile-bar-track" }, [
+              el("div", { class: "tile-bar bar-selection", style: "height: " + barHeightPercent(item.value, maxVal) + "%;" })
+            ])
+          ]);
+          tilesRow.appendChild(btn);
+        });
+        inner.appendChild(tilesRow);
+
+        // Markers i, min, j
+        var markersRow = el("div", { class: "markers-row", "aria-hidden": "true" });
+        for (var idx = 0; idx < arr.length; idx++) {
+          var cell = el("div", { class: "marker-cell" });
+          var curI = isDone ? null : round.i;
+          var curMin = sub ? sub.min : null;
+          var curJ = sub ? sub.j : null;
+          if (curI === idx) cell.appendChild(el("span", { class: "marker-tag tag-i", text: "i=" + idx }));
+          if (curMin === idx) cell.appendChild(el("span", { class: "marker-tag tag-min", text: "min" }));
+          if (curJ === idx) cell.appendChild(el("span", { class: "marker-tag tag-j", text: "j" }));
+          markersRow.appendChild(cell);
+        }
+        inner.appendChild(markersRow);
+        h.stageHost.appendChild(inner);
+
+        updateCaptionNode(h.captionEl, caption);
+
+        // Controls — show ONLY usable controls (no disabled buttons!)
+        h.controlsHost.innerHTML = "";
+        var btnGroup = el("div", { class: "btn-group" });
+
+        if (s3.phase === "predict") {
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s3-showme",
+            text: "Show me",
+            onClick: revealStep3Round
+          }));
+          if (s3.roundIdx > 0) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn",
+              "data-focus-id": "s3-reset",
+              "aria-label": "Reset this step",
+              text: "↺",
+              onClick: function () {
+                stopTimer();
+                initStepData(3);
+                render();
+              }
+            }));
+          }
+          h.controlsHost.appendChild(btnGroup);
+        } else if (s3.phase === "animate") {
+          if (!s3.playing) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn btn-primary theme-selection",
+              "data-focus-id": "s3-step",
+              "data-step-trigger": "true",
+              text: "Step ▸",
+              onClick: step3AdvanceSub
+            }));
+          }
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn" + (s3.playing ? " btn-primary theme-selection" : ""),
+            "data-focus-id": "s3-play",
+            text: s3.playing ? "Pause ❚❚" : "Play ▶",
+            onClick: toggleStep3Play
+          }));
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s3-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              initStepData(3);
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        } else {
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s3-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              initStepData(3);
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        }
+
+        updateCodeHost(h.codeHost, "selection", activeLines, "selection", s3);
+      }
+
+      function handleStep3TileTap(idx, val) {
+        var s3 = state.s3;
+        if (s3.phase !== "predict") return;
+        var round = s3.trace.rounds[s3.roundIdx];
+        if (val === round.trueMinVal) {
+          s3.wrongHint = "";
+          revealStep3Round();
+        } else {
+          s3.wrongHint = "Not quite — " + val + " is not the smallest remaining number. Look for a smaller tile, or tap Show me.";
+          render();
+        }
+      }
+
+      function revealStep3Round() {
+        var s3 = state.s3;
+        s3.wrongHint = "";
+        s3.phase = "animate";
+        s3.subIdx = 0;
+        state.pendingFocusId = "s3-play";
+        restartStep3Timer();
+        render();
+      }
+
+      function step3AdvanceSub() {
+        var s3 = state.s3;
+        if (s3.phase !== "animate") return;
+        var round = s3.trace.rounds[s3.roundIdx];
+        var prevRects = captureTileRects(stepBodyEl);
+
+        if (s3.subIdx < round.subSteps.length - 1) {
+          s3.subIdx++;
+          render();
+          animateFlipFrom(prevRects);
+        } else {
+          stopTimer();
+          if (s3.roundIdx < s3.trace.rounds.length - 1) {
+            s3.roundIdx++;
+            s3.phase = "predict";
+            s3.subIdx = 0;
+            if (state.lastInputMode === "keyboard") {
+              state.pendingFocusId = "s3-tile-" + s3.roundIdx;
+            }
+            render();
+            animateFlipFrom(prevRects);
+          } else {
+            s3.phase = "done";
+            s3.completed = true;
+            render();
+            animateFlipFrom(prevRects);
+          }
+        }
+      }
+
+      function restartStep3Timer() {
+        stopTimer();
+        state.s3.playing = true;
+        state.timerId = window.setInterval(step3AdvanceSub, STEP_PLAY_MS);
+      }
+
+      function toggleStep3Play() {
+        if (state.s3.playing) {
+          stopTimer();
+          render();
+        } else if (state.s3.phase === "animate") {
+          restartStep3Timer();
+          render();
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         STEP 4: THE RACE
+      ------------------------------------------------------------------- */
+      function getLaneTickState(algoKey) {
+        var s4 = state.s4;
+        var tr = s4.traces[algoKey];
+        if (s4.tickIdx === 0) {
+          return {
+            arr: makeItems(s4.traces.input),
+            sortedCount: 0,
+            comparePair: [],
+            comparisons: 0,
+            moves: 0,
+            lines: [0],
+            done: false
+          };
+        }
+        var idx = Math.min(s4.tickIdx - 1, tr.raceTicks.length - 1);
+        return tr.raceTicks[idx];
+      }
+
+      function getRaceMaxTicks() {
+        var trs = state.s4.traces;
+        return Math.max(trs.bubble.raceTicks.length, trs.insertion.raceTicks.length, trs.selection.raceTicks.length);
+      }
+
+      const RACE_SEQUENCE = [
+        { key: "random", preset: "random", earlyStop: false, label: "Random" },
+        { key: "sorted", preset: "sorted", earlyStop: false, label: "Already sorted" },
+        { key: "sorted_early", preset: "sorted", earlyStop: true, label: "Sorted + early stop" },
+        { key: "reversed", preset: "reversed", earlyStop: false, label: "Reversed" },
+        { key: "shuffle12", preset: "shuffle12", earlyStop: false, label: "Shuffle (n = 12)" }
+      ];
+
+      function getNextSequenceItem() {
+        var res = state.s4.results;
+        for (var i = 0; i < RACE_SEQUENCE.length; i++) {
+          if (!res[RACE_SEQUENCE[i].key]) return RACE_SEQUENCE[i];
+        }
+        return null;
+      }
+
+      function isRaceSequenceComplete() {
+        return getNextSequenceItem() === null;
+      }
+
+      function getRaceResultKey() {
+        return state.s4.preset + (state.s4.earlyStop ? "_early" : "");
+      }
+
+      function recordRaceResult() {
+        var s4 = state.s4;
+        var key = getRaceResultKey();
+        var labelMap = {
+          random: "Random [5,1,4,2,8,3]",
+          random_early: "Random [5,1,4,2,8,3] (early stop ON)",
+          sorted: "Already sorted [1,2,3,4,5,8]",
+          sorted_early: "Already sorted [1,2,3,4,5,8] (early stop ON)",
+          reversed: "Reversed [8,5,4,3,2,1]",
+          reversed_early: "Reversed [8,5,4,3,2,1] (early stop ON)",
+          shuffle12: "Shuffle (n = 12)",
+          shuffle12_early: "Shuffle (n = 12) (early stop ON)"
+        };
+        s4.results[key] = {
+          label: labelMap[key],
+          bCmp: s4.traces.bubble.comparisons,
+          bMov: s4.traces.bubble.moves,
+          iCmp: s4.traces.insertion.comparisons,
+          iMov: s4.traces.insertion.moves,
+          sCmp: s4.traces.selection.comparisons,
+          sMov: s4.traces.selection.moves
+        };
+      }
+
+      function mountStep4() {
+        var toolbarHost = el("div", { class: "race-toolbar" });
+        var controlsHost = el("div", { class: "controls-wrap" });
+        var lanesHost = el("div", { class: "lanes-grid" });
+        var captionEl = el("div", {
+          class: "caption-box",
+          role: "status",
+          "aria-live": "polite"
+        });
+        var tableHost = el("div", { class: "table-wrap", hidden: true });
+        var noticeEl = el("p", { class: "race-notice", hidden: true });
+
+        stepBodyEl.appendChild(toolbarHost);
+        stepBodyEl.appendChild(controlsHost);
+        stepBodyEl.appendChild(lanesHost);
+        stepBodyEl.appendChild(captionEl);
+        stepBodyEl.appendChild(tableHost);
+        stepBodyEl.appendChild(noticeEl);
+
+        stepHosts[4] = {
+          toolbarHost: toolbarHost,
+          lanesHost: lanesHost,
+          captionEl: captionEl,
+          controlsHost: controlsHost,
+          tableHost: tableHost,
+          noticeEl: noticeEl
+        };
+      }
+
+      function renderStep4() {
+        var h = stepHosts[4];
+        var s4 = state.s4;
+        var maxVal = Math.max.apply(null, s4.traces.input);
+        var maxTicks = getRaceMaxTicks();
+        var hasStarted = s4.tickIdx > 0;
+        var nextSeq = getNextSequenceItem();
+        var seqComplete = (nextSeq === null);
+
+        // Dynamic Task Line (Step 4)
+        if (!s4.predictedWinner && !hasStarted) {
+          setTaskLine("Your turn:", "tap the lane you think needs the fewest comparisons.", "theme-ink");
+        } else if (s4.predictedWinner && !hasStarted) {
+          setTaskLine("Your turn:", "press Race ▶.", "theme-ink");
+        } else if (!s4.done) {
+          clearTaskLine();
+        } else if (!seqComplete) {
+          setTaskLine("Your turn:", "try the next input.", "theme-ink");
+        } else {
+          setTaskLine("Done:", "you've seen the best, typical and worst cases. Press Next.", "theme-ink");
+        }
+
+        // Input selector toolbar
+        h.toolbarHost.innerHTML = "";
+        var presetsRow = el("div", { class: "input-presets", role: "group", "aria-label": "Choose race input" });
+        [
+          ["random", "Random [5,1,4,2,8,3]"],
+          ["sorted", "Already sorted [1,2,3,4,5,8]"],
+          ["reversed", "Reversed [8,5,4,3,2,1]"],
+          ["shuffle12", s4.preset === "shuffle12" ? "New shuffle ↻" : "Shuffle (n = 12)"]
+        ].forEach(function (item) {
+          presetsRow.appendChild(el("button", {
+            type: "button",
+            class: "preset-btn",
+            "data-focus-id": "s4-preset-" + item[0],
+            "aria-pressed": s4.preset === item[0] ? "true" : "false",
+            text: item[1],
+            onClick: function () {
+              stopTimer();
+              if (item[0] === "shuffle12" && s4.preset === "shuffle12") {
+                s4.shuffleValues = makeRandomShuffle12();
+              }
+              s4.preset = item[0];
+              s4.predictedWinner = null;
+              s4.justUnlockedEarlyStop = false;
+              rebuildRaceTraces();
+              render();
+            }
+          }));
+        });
+        h.toolbarHost.appendChild(presetsRow);
+
+        // Compute race winners for post-race status & verdict
+        var bC = s4.traces.bubble.comparisons;
+        var iC = s4.traces.insertion.comparisons;
+        var sC = s4.traces.selection.comparisons;
+        var minC = Math.min(bC, iC, sC);
+        var winnerKeys = [];
+        var winnerNames = [];
+        var algoNames = { bubble: "Bubble", insertion: "Insertion", selection: "Selection" };
+        if (bC === minC) { winnerKeys.push("bubble"); winnerNames.push("Bubble"); }
+        if (iC === minC) { winnerKeys.push("insertion"); winnerNames.push("Insertion"); }
+        if (sC === minC) { winnerKeys.push("selection"); winnerNames.push("Selection"); }
+
+        // Three Lanes (no code panels)
+        h.lanesHost.innerHTML = "";
+
+        var laneSpecs = [
+          { key: "bubble", name: "Bubble sort", moveWord: "Swaps", colorCls: "bar-bubble", badgeCls: "badge-bubble" },
+          { key: "insertion", name: "Insertion sort", moveWord: "Shifts", colorCls: "bar-insertion", badgeCls: "badge-insertion" },
+          { key: "selection", name: "Selection sort", moveWord: "Swaps", colorCls: "bar-selection", badgeCls: "badge-selection" }
+        ];
+
+        laneSpecs.forEach(function (spec) {
+          var tick = getLaneTickState(spec.key);
+          var isPred = s4.predictedWinner === spec.key;
+          var isFewest = s4.done && winnerKeys.indexOf(spec.key) !== -1;
+          var card = el("div", {
+            class: "lane-card lane-" + spec.key + (isPred ? " is-predicted" : "")
+          });
+
+          var tagText = isFewest ? "Fewest ★" : (tick.done ? "Done ✓" : (hasStarted ? "Running…" : (isPred ? "Predicted ★" : "Tap to predict")));
+          var tagCls = "lane-status-tag" + (isFewest ? " fewest" : (tick.done ? " done" : (isPred ? " predicted" : "")));
+
+          var predBtn = el("button", {
+            type: "button",
+            class: "lane-predict-btn",
+            "data-focus-id": "s4-pred-" + spec.key,
+            "aria-pressed": isPred ? "true" : "false",
+            disabled: hasStarted,
+            onClick: function () {
+              s4.predictedWinner = spec.key;
+              render();
+            }
+          }, [
+            el("span", { class: "algo-badge " + spec.badgeCls, text: spec.name }),
+            el("span", { class: tagCls, text: tagText })
+          ]);
+          card.appendChild(predBtn);
+
+          // Bars
+          var barsGrid = el("div", {
+            class: "lane-bars",
+            style: "grid-template-columns: repeat(" + tick.arr.length + ", minmax(0, 1fr));",
+            "aria-label": spec.name + " array"
+          });
+          tick.arr.forEach(function (it, idx) {
+            var isSorted = idx < tick.sortedCount;
+            var isCmp = !tick.done && tick.comparePair.indexOf(idx) !== -1;
+            var tCls = "lane-tile" + (isSorted ? " in-sorted" : "") + (isCmp ? " comparing" : "");
+            barsGrid.appendChild(el("div", { class: tCls }, [
+              el("span", { class: "lane-tile-num", text: String(it.value) }),
+              el("div", { class: "lane-tile-bar-wrap" }, [
+                el("div", { class: "lane-tile-bar " + spec.colorCls, style: "height: " + barHeightPercent(it.value, maxVal) + "%;" })
+              ])
+            ]));
+          });
+          card.appendChild(barsGrid);
+
+          // Counters
+          card.appendChild(el("div", { class: "lane-counters" }, [
+            el("span", { class: "col-" + spec.key, text: "Comparisons: " + tick.comparisons }),
+            el("span", { class: "col-" + spec.key, text: spec.moveWord + ": " + tick.moves })
+          ]));
+
+          // Early stop toggle on bubble lane (hidden until at least one "Already sorted" race finishes)
+          if (spec.key === "bubble" && s4.earlyStopUnlocked) {
+            card.appendChild(el("button", {
+              type: "button",
+              role: "switch",
+              class: "switch-btn",
+              "data-focus-id": "s4-early-stop",
+              "aria-checked": s4.earlyStop ? "true" : "false",
+              onClick: function () {
+                stopTimer();
+                s4.earlyStop = !s4.earlyStop;
+                s4.justUnlockedEarlyStop = false;
+                rebuildRaceTraces();
+                render();
+              }
+            }, [
+              el("span", { text: "Stop early if a round makes no swaps" }),
+              el("span", { class: "switch-pill", text: s4.earlyStop ? "ON" : "OFF" })
+            ]));
+          }
+
+          h.lanesHost.appendChild(card);
+        });
+
+        // Caption (empty before race starts; hidden visually while reserving space)
+        var caption = "";
+        var inv = countInversions(s4.traces.input);
+        if (hasStarted && !s4.done) {
+          caption = "Tick " + s4.tickIdx + " of " + maxTicks + ": each tick runs one comparison per active lane.";
+        } else if (s4.done) {
+          var nLen = s4.traces.input.length;
+          var halfN2 = (nLen * (nLen - 1)) / 2;
+          var predKey = s4.predictedWinner;
+          var predName = algoNames[predKey];
+          var predCmp = s4.traces[predKey].comparisons;
+
+          var verdict = "";
+          if (predCmp === minC && winnerKeys.length === 1) {
+            verdict = "✓ You predicted " + predName + " — right! ";
+          } else if (predCmp === minC && winnerKeys.length > 1) {
+            verdict = "✓ " + predName + " tied for fewest (" + minC + "). ";
+          } else {
+            verdict = "✗ You predicted " + predName + " (" + predCmp + " comparisons), but " +
+              winnerNames.join(" & ") + " needed only " + minC + ". ";
+          }
+
+          var explanation = "";
+          if (s4.preset === "sorted") {
+            if (s4.earlyStop) {
+              explanation = "Insertion sort and bubble sort with early stop need only n−1 = " + (nLen - 1) +
+                "; selection sort still needs n(n−1)/2 = " + halfN2 + ". Selection sort always scans the whole rest. It never stops early.";
+            } else {
+              explanation = "On sorted input insertion sort needs only n−1 = " + (nLen - 1) +
+                " comparisons: O(n). The others still do n(n−1)/2 = " + halfN2 +
+                " comparisons. Selection sort always scans the whole rest. It never stops early.";
+            }
+            if (s4.justUnlockedEarlyStop) {
+              explanation += " Try the early-stop switch on bubble sort.";
+            }
+          } else if (s4.preset === "reversed") {
+            explanation = "Worst case: all three do n(n−1)/2 = " + halfN2 + " comparisons, which is O(n²).";
+          } else {
+            if (winnerKeys.length === 1 && winnerKeys[0] === "insertion") {
+              explanation = "Insertion stops each round as soon as it meets a smaller number; the others always scan the full rest.";
+            } else if (s4.earlyStop && winnerKeys.indexOf("bubble") !== -1) {
+              explanation = "Early stop let bubble sort skip rounds once nothing needed swapping.";
+            } else {
+              explanation = "Comparisons depend on how sorted the input already is.";
+            }
+          }
+
+          caption = verdict + explanation;
+        }
+        updateCaptionNode(h.captionEl, caption);
+        h.captionEl.style.visibility = caption ? "visible" : "hidden";
+
+        // Transport — show ONLY usable controls (no disabled buttons!)
+        h.controlsHost.innerHTML = "";
+        var btnGroup = el("div", { class: "btn-group" });
+
+        if (!s4.predictedWinner && !hasStarted) {
+          // Wait for prediction (controlsHost keeps min-height: 44px)
+          h.controlsHost.appendChild(el("span", {
+            class: "controls-hint",
+            "aria-hidden": "true",
+            text: "↓ Tap a lane to predict"
+          }));
+        } else if (s4.predictedWinner && !hasStarted) {
+          // Predicted: Race ▶ (primary), ↺
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn btn-primary",
+            "data-focus-id": "s4-race",
+            text: "Race ▶",
+            onClick: toggleStep4Play
+          }));
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s4-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              s4.predictedWinner = null;
+              s4.justUnlockedEarlyStop = false;
+              rebuildRaceTraces();
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        } else if (!s4.done) {
+          // Racing (or paused mid-race): Play/Pause (primary), ↺
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn btn-primary",
+            "data-focus-id": "s4-race",
+            text: s4.playing ? "Pause ❚❚" : "Race ▶",
+            onClick: toggleStep4Play
+          }));
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s4-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              s4.predictedWinner = null;
+              s4.justUnlockedEarlyStop = false;
+              rebuildRaceTraces();
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        } else {
+          // Done: "Try next: <label> →" (primary, if sequence incomplete), ↺
+          if (nextSeq) {
+            btnGroup.appendChild(el("button", {
+              type: "button",
+              class: "btn btn-primary",
+              "data-focus-id": "s4-try-next",
+              text: "Try next: " + nextSeq.label + " →",
+              onClick: function () {
+                stopTimer();
+                s4.preset = nextSeq.preset;
+                s4.earlyStop = nextSeq.earlyStop;
+                s4.predictedWinner = null;
+                s4.justUnlockedEarlyStop = false;
+                rebuildRaceTraces();
+                if (state.lastInputMode === "keyboard") {
+                  state.pendingFocusId = "s4-pred-bubble";
+                }
+                render();
+              }
+            }));
+          }
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s4-reset",
+            "aria-label": "Reset this step",
+            text: "↺",
+            onClick: function () {
+              stopTimer();
+              s4.predictedWinner = null;
+              s4.justUnlockedEarlyStop = false;
+              rebuildRaceTraces();
+              render();
+            }
+          }));
+          h.controlsHost.appendChild(btnGroup);
+        }
+
+        // Results Table (hidden until first race finishes; no placeholder row)
+        var resultKeys = Object.keys(s4.results);
+        h.tableHost.innerHTML = "";
+        h.tableHost.hidden = (resultKeys.length === 0);
+
+        if (resultKeys.length > 0) {
+          var table = el("table", { class: "results-table" });
+          table.appendChild(el("thead", null, [
+            el("tr", null, [
+              el("th", { text: "Input" }),
+              el("th", { text: "Bubble (cmp / swaps)" }),
+              el("th", { text: "Insertion (cmp / shifts)" }),
+              el("th", { text: "Selection (cmp / swaps)" })
+            ])
+          ]));
+
+          var tbody = el("tbody");
+          var order = [
+            "random", "random_early",
+            "sorted", "sorted_early",
+            "reversed", "reversed_early",
+            "shuffle12", "shuffle12_early"
+          ];
+          order.forEach(function (k) {
+            var row = s4.results[k];
+            if (!row) return;
+            tbody.appendChild(el("tr", { class: k === getRaceResultKey() ? "active-row" : "" }, [
+              el("td", { text: row.label }),
+              el("td", { class: "col-bubble", text: row.bCmp + " / " + row.bMov }),
+              el("td", { class: "col-insertion", text: row.iCmp + " / " + row.iMov }),
+              el("td", { class: "col-selection", text: row.sCmp + " / " + row.sMov })
+            ]));
+          });
+          table.appendChild(tbody);
+          h.tableHost.appendChild(table);
+        }
+
+        // One-line Notice below table (shown only when current input's race has finished)
+        h.noticeEl.hidden = !s4.done;
+        if (s4.done) {
+          h.noticeEl.textContent = inv === 0
+            ? "Notice: no out-of-order pairs, so no swaps or shifts."
+            : "Notice: bubble swaps = insertion shifts = " + inv + " out-of-order pairs.";
+        } else {
+          h.noticeEl.textContent = "";
+        }
+      }
+
+      function step4AdvanceTick() {
+        var s4 = state.s4;
+        if (!s4.predictedWinner) return;
+        var maxTicks = getRaceMaxTicks();
+        if (s4.tickIdx < maxTicks) {
+          s4.tickIdx++;
+        }
+        if (s4.tickIdx >= maxTicks) {
+          stopTimer();
+          s4.done = true;
+          if (s4.preset === "sorted" && !s4.earlyStopUnlocked) {
+            s4.earlyStopUnlocked = true;
+            s4.justUnlockedEarlyStop = true;
+          }
+          recordRaceResult();
+        }
+        render();
+      }
+
+      function restartStep4Timer() {
+        stopTimer();
+        state.s4.playing = true;
+        state.timerId = window.setInterval(step4AdvanceTick, RACE_TICK_MS);
+      }
+
+      function toggleStep4Play() {
+        if (state.s4.playing) {
+          stopTimer();
+          render();
+        } else if (state.s4.predictedWinner && !state.s4.done) {
+          restartStep4Timer();
+          render();
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         STEP 5: WHY N^2 HURTS
+      ------------------------------------------------------------------- */
+      var s5Refs = null;
+
+      function mountStep5() {
+        var controlsHost = el("div", { class: "controls-wrap" });
+
+        // Part 1: "From your race"
+        var part1Card = el("section", { class: "s5-card", "aria-labelledby": "s5Part1Title" });
+        part1Card.appendChild(el("h2", { id: "s5Part1Title", class: "s5-card-title", text: "From your race" }));
+        var summaryEl = el("p", { class: "s5-summary" });
+        var barsHost = el("div", { class: "s5-bars" });
+        var part1OptionsHost = el("div", { class: "s5-options" });
+        var part1CaptionEl = el("div", {
+          class: "caption-box accent-bubble",
+          role: "status",
+          "aria-live": "polite",
+          style: "flex-direction: column; align-items: flex-start; gap: 4px;"
+        });
+
+        part1Card.appendChild(summaryEl);
+        part1Card.appendChild(barsHost);
+        part1Card.appendChild(part1OptionsHost);
+        part1Card.appendChild(part1CaptionEl);
+
+        // Part 2 + Figure 6.1 + Final caption (mounted dynamically when Part 1 finishes)
+        var part2Host = el("div", { style: "display: flex; flex-direction: column; gap: 10px;" });
+
+        stepBodyEl.appendChild(controlsHost);
+        stepBodyEl.appendChild(part1Card);
+        stepBodyEl.appendChild(part2Host);
+
+        s5Refs = {
+          controlsHost: controlsHost,
+          summaryEl: summaryEl,
+          barsHost: barsHost,
+          barMap: {},
+          part1OptionsHost: part1OptionsHost,
+          part1CaptionEl: part1CaptionEl,
+          part2Host: part2Host,
+          renderedDoublingDone: null,
+          renderedPart2Choice: "__init__"
+        };
+      }
+
+      function syncStep5Bars() {
+        if (!s5Refs) return;
+        var ns = state.s5.nsShown;
+        var curN = ns[ns.length - 1];
+        var maxCmp = simpleSortComparisons(curN);
+
+        // If reset (fewer bars than rendered), clear barHost cleanly
+        Object.keys(s5Refs.barMap).forEach(function (k) {
+          if (ns.indexOf(Number(k)) === -1) {
+            s5Refs.barsHost.innerHTML = "";
+            s5Refs.barMap = {};
+          }
+        });
+
+        ns.forEach(function (nVal) {
+          var cmp = simpleSortComparisons(nVal);
+          var pct = ((cmp / maxCmp) * 78).toFixed(2) + "%";
+          var existing = s5Refs.barMap[nVal];
+          if (existing) {
+            existing.fill.style.width = pct;
+          } else {
+            var startPct = state.prefersReducedMotion ? pct : "0%";
+            var fill = el("div", { class: "s5-bar-fill", style: "width: " + startPct + ";" });
+            var row = el("div", { class: "s5-bar-row" }, [
+              el("span", { class: "s5-bar-label", text: "n = " + nVal }),
+              el("div", { class: "s5-bar-track" }, [
+                fill,
+                el("span", { class: "s5-bar-val", text: formatSpacedInt(cmp) })
+              ])
+            ]);
+            s5Refs.barsHost.appendChild(row);
+            s5Refs.barMap[nVal] = { row: row, fill: fill };
+            if (!state.prefersReducedMotion) {
+              window.requestAnimationFrame(function () {
+                window.requestAnimationFrame(function () {
+                  fill.style.width = pct;
+                });
+              });
+            }
+          }
+        });
+      }
+
+      function buildStep5FigDetails() {
+        var figDetails = el("details", { class: "code-panel" });
+        figDetails.appendChild(el("summary", {
+          class: "code-summary",
+          "data-focus-id": "s5-fig-summary",
+          text: "Show Figure 6.1 (all values)"
+        }));
+        var tableWrap = el("div", { class: "table-wrap", style: "border: 0; border-radius: 0;" });
+        var table = el("table", { class: "fig-table" });
+        table.appendChild(el("thead", null, [
+          el("tr", null, [
+            el("th", { text: "n" }),
+            el("th", { text: "n log n" }),
+            el("th", { text: "n²" }),
+            el("th", { text: "At 1 µs/step (n log n vs n²)" })
+          ])
+        ]));
+        var tbody = el("tbody");
+        FIGURE_6_1.forEach(function (r) {
+          tbody.appendChild(el("tr", null, [
+            el("td", { style: "font-family: var(--font-mono); font-weight: 700;", text: r.nLabel }),
+            el("td", { class: "col-selection", text: r.nLogNLabel }),
+            el("td", { class: "col-bubble", text: r.n2Label }),
+            el("td", { text: r.timeNLogN + " vs " + r.timeN2 })
+          ]));
+        });
+        table.appendChild(tbody);
+        tableWrap.appendChild(table);
+        figDetails.appendChild(tableWrap);
+        return figDetails;
+      }
+
+      function renderStep5() {
+        if (!s5Refs) return;
+        var s5 = state.s5;
+        var ns = s5.nsShown;
+        var curN = ns[ns.length - 1];
+        var curCmp = simpleSortComparisons(curN);
+
+        // Task line
+        if (!s5.doublingDone) {
+          setTaskLine("Your turn:", "guess how many comparisons for n = " + (curN * 2) + ".", "theme-ink");
+        } else if (s5.part2Choice === null) {
+          setTaskLine("Your turn:", "guess how long.", "theme-ink");
+        } else {
+          setTaskLine("Done:", "that's why we need faster sorts.", "theme-ink");
+        }
+
+        // Top control: single ↺ shown only after first doubling answer
+        s5Refs.controlsHost.innerHTML = "";
+        if (ns.length > 1) {
+          var btnGroup = el("div", { class: "btn-group" });
+          btnGroup.appendChild(el("button", {
+            type: "button",
+            class: "btn",
+            "data-focus-id": "s5-reset",
+            "aria-label": "Restart this step",
+            text: "↺",
+            onClick: function () {
+              initStepData(5);
+              if (state.lastInputMode === "keyboard") {
+                state.pendingFocusId = "s5-dbl-2";
+              }
+              render();
+            }
+          }));
+          s5Refs.controlsHost.appendChild(btnGroup);
+        }
+
+        // Part 1 summary + linear bars
+        s5Refs.summaryEl.textContent = "n = " + curN + " → " + formatSpacedInt(curCmp) + " comparisons" +
+          (curN === 6 ? " (what selection sort always needs)" : "");
+        syncStep5Bars();
+
+        // Part 1 doubling options (3 rounds: n = 12, 24, 48)
+        s5Refs.part1OptionsHost.innerHTML = "";
+        s5Refs.part1OptionsHost.hidden = s5.doublingDone;
+        if (!s5.doublingDone) {
+          var nextN = curN * 2;
+          doublingOptions(curCmp).forEach(function (opt) {
+            s5Refs.part1OptionsHost.appendChild(el("button", {
+              type: "button",
+              class: "btn",
+              "data-focus-id": "s5-dbl-" + opt.mult,
+              text: opt.label,
+              onClick: function () {
+                var realCmp = simpleSortComparisons(nextN);
+                s5.nsShown.push(nextN);
+                s5.part1Feedback = (opt.mult === 4)
+                  ? ("✓ " + formatSpacedInt(realCmp) + " comparisons — about 4× as many.")
+                  : ("✗ It's " + formatSpacedInt(realCmp) + " comparisons — about 4× as many, not " + opt.mult + "×.");
+                if (s5.nsShown.length === 4) {
+                  s5.doublingDone = true;
+                  s5.part1Feedback += " Every time n doubles, the work grows about 4×. That is what O(n²) means.";
+                  s5.part1Muted = "(Simple sorts do about n²/2 comparisons, so they grow like n².)";
+                  if (state.lastInputMode === "keyboard") {
+                    state.pendingFocusId = "s5-p2-Seconds";
+                  }
+                }
+                render();
+              }
+            }));
+          });
+        }
+
+        // Part 1 caption
+        s5Refs.part1CaptionEl.innerHTML = "";
+        if (s5.part1Feedback) {
+          s5Refs.part1CaptionEl.style.visibility = "visible";
+          s5Refs.part1CaptionEl.appendChild(el("span", { text: s5.part1Feedback }));
+          if (s5.part1Muted) {
+            s5Refs.part1CaptionEl.appendChild(el("p", { class: "s5-muted-note", text: s5.part1Muted }));
+          }
+        } else {
+          s5Refs.part1CaptionEl.style.visibility = "hidden";
+        }
+
+        // Part 2 + Figure 6.1 + Final caption
+        if (s5Refs.renderedDoublingDone !== s5.doublingDone || s5Refs.renderedPart2Choice !== s5.part2Choice) {
+          s5Refs.renderedDoublingDone = s5.doublingDone;
+          s5Refs.renderedPart2Choice = s5.part2Choice;
+          s5Refs.part2Host.innerHTML = "";
+          s5Refs.part2Host.hidden = !s5.doublingDone;
+
+          if (s5.doublingDone) {
+            var p2Card = el("section", { class: "s5-card", "aria-labelledby": "s5Part2Title" });
+            p2Card.appendChild(el("h2", { id: "s5Part2Title", class: "s5-card-title", text: "Real sizes" }));
+            p2Card.appendChild(el("p", {
+              class: "s5-prompt",
+              text: "If a simple sort takes n² steps of 1 µs each, how long does it take for 1 000 000 items?"
+            }));
+
+            if (s5.part2Choice === null) {
+              var optsWrap = el("div", { class: "s5-options" });
+              ["Seconds", "Hours", "Days"].forEach(function (choice) {
+                optsWrap.appendChild(el("button", {
+                  type: "button",
+                  class: "btn",
+                  "data-focus-id": "s5-p2-" + choice,
+                  text: choice,
+                  onClick: function () {
+                    s5.part2Choice = choice;
+                    if (state.lastInputMode === "keyboard") {
+                      state.pendingFocusId = "s5-fig-summary";
+                    }
+                    render();
+                  }
+                }));
+              });
+              p2Card.appendChild(optsWrap);
+            } else {
+              p2Card.appendChild(el("div", { class: "s5-compare-box" }, [
+                el("p", { class: "s5-time-n2", text: "n² (simple sorts): about 11.6 days." }),
+                el("p", { class: "s5-time-nlogn", text: "n log n (faster sorts, e.g. quicksort): about 20 seconds." })
+              ]));
+              p2Card.appendChild(el("p", {
+                class: "s5-muted-note",
+                style: "margin: 0;",
+                text: "(Same n² estimate as the handout's Figure 6.1.)"
+              }));
+
+              var verdictText = s5.part2Choice === "Days"
+                ? "✓ Right — days, not seconds."
+                : ("✗ Not quite — it's days, not " + s5.part2Choice.toLowerCase() + ".");
+              p2Card.appendChild(el("div", {
+                class: "caption-box",
+                role: "status",
+                "aria-live": "polite",
+                text: verdictText
+              }));
+            }
+
+            s5Refs.part2Host.appendChild(p2Card);
+
+            if (s5.part2Choice !== null) {
+              s5Refs.part2Host.appendChild(buildStep5FigDetails());
+              s5Refs.part2Host.appendChild(el("div", {
+                class: "caption-box",
+                role: "status",
+                "aria-live": "polite",
+                text: "O(n²) sorts are fine for a handful of elements. For more, we want O(n log n). Next: quicksort."
+              }));
+            }
+          }
+        }
+      }
+
+      /* ===================================================================
+         7. FOOTER & PRIMARY BUTTON SYNCHRONIZATION
+      =================================================================== */
+      function syncFooter() {
+        var step = state.currentStep;
+        var def = STEP_DEFS[step - 1];
+
+        if (step === 5) {
+          footerNavEl.hidden = true;
+          return;
+        }
+
+        footerNavEl.hidden = false;
+        var stepDone = false;
+        if (step === 1) stepDone = state.s1.completed;
+        else if (step === 2) stepDone = state.s2.completed;
+        else if (step === 3) stepDone = state.s3.completed;
+        else if (step === 4) stepDone = isRaceSequenceComplete();
+
+        nextBtn.className = "btn";
+        nextLongEl.textContent = def.nextLong;
+        nextShortEl.textContent = def.nextShort;
+        nextBtn.disabled = false;
+
+        // Single primary button rule: highlight Next only when current step is done and no transport button is primary
+        if (stepDone && !document.querySelector("#stepBody .btn-primary")) {
+          nextBtn.className = "btn btn-primary";
+        }
+      }
+
+      function getPhaseMainFocusId() {
+        var step = state.currentStep;
+        if (step === 1) {
+          if (state.s1.phase === "demo" || state.s1.phase === "animate") return "s1-play";
+          if (state.s1.phase === "predict") return "s1-tile-" + state.s1.passIdx;
+          return null;
+        }
+        if (step === 2) {
+          if (state.s2.phase === "predict") return "s2-gap-0";
+          if (state.s2.phase === "animate") return "s2-play";
+          return null;
+        }
+        if (step === 3) {
+          if (state.s3.phase === "predict") return "s3-tile-" + state.s3.roundIdx;
+          if (state.s3.phase === "animate") return "s3-play";
+          return null;
+        }
+        if (step === 4) {
+          if (!state.s4.predictedWinner && state.s4.tickIdx === 0) return "s4-pred-bubble";
+          if (!state.s4.done) return "s4-race";
+          return getNextSequenceItem() ? "s4-try-next" : null;
+        }
+        if (step === 5) {
+          if (!state.s5.doublingDone) return "s5-dbl-2";
+          if (state.s5.part2Choice === null) return "s5-p2-Seconds";
+          return "s5-fig-summary";
+        }
+        return null;
+      }
+
+      function render() {
+        var activeEl = document.activeElement;
+        var focusId = activeEl && activeEl.getAttribute ? activeEl.getAttribute("data-focus-id") : null;
+        var targetFocusId = state.pendingFocusId || focusId;
+        var explicitPending = Boolean(state.pendingFocusId);
+        state.pendingFocusId = null;
+        var curCompact = isCompactLandscape();
+
+        renderStepBar();
+
+        if (mountedStep !== state.currentStep || mountedCompact !== curCompact) {
+          s5Refs = null;
+          stepBodyEl.innerHTML = "";
+          if (state.currentStep === 1) mountStep1();
+          else if (state.currentStep === 2) mountStep2();
+          else if (state.currentStep === 3) mountStep3();
+          else if (state.currentStep === 4) mountStep4();
+          else if (state.currentStep === 5) mountStep5();
+          mountedStep = state.currentStep;
+          mountedCompact = curCompact;
+        }
+
+        if (state.currentStep === 1) renderStep1();
+        else if (state.currentStep === 2) renderStep2();
+        else if (state.currentStep === 3) renderStep3();
+        else if (state.currentStep === 4) renderStep4();
+        else if (state.currentStep === 5) renderStep5();
+
+        syncFooter();
+
+        if (targetFocusId) {
+          var target = document.querySelector('[data-focus-id="' + targetFocusId + '"]');
+          if (target && !target.disabled) {
+            target.focus({ preventScroll: true });
+          } else if (state.lastInputMode === "keyboard" || explicitPending) {
+            var fallbackId = getPhaseMainFocusId();
+            var fallbackEl = fallbackId ? document.querySelector('[data-focus-id="' + fallbackId + '"]') : null;
+            if (fallbackEl && !fallbackEl.disabled) {
+              fallbackEl.focus({ preventScroll: true });
+            } else if (!nextBtn.disabled && nextBtn.classList.contains("btn-primary")) {
+              nextBtn.focus({ preventScroll: true });
+            }
+          }
+        }
+      }
+
+      function goToStep(stepNum) {
+        if (stepNum < 1 || stepNum > 5) return;
+        stopTimer();
+        state.currentStep = stepNum;
+        mountedStep = 0;
+        initStepData(stepNum);
+        render();
+      }
+
+      nextBtn.addEventListener("click", function () {
+        if (state.currentStep < 5) goToStep(state.currentStep + 1);
+      });
+
+      document.addEventListener("pointerdown", function () {
+        state.lastInputMode = "pointer";
+      }, true);
+
+      // Keyboard navigation: Left/Right arrows switch tabs in tablist, or step frames ONLY on Step button / body (or Race ▶ in Step 4)
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Tab" || e.key === "Enter" || e.key === " " || e.key.indexOf("Arrow") === 0) {
+          state.lastInputMode = "keyboard";
+        }
+        var target = e.target;
+        var tag = target && target.tagName ? target.tagName.toLowerCase() : "";
+
+        if (target && target.classList && target.classList.contains("step-tab")) {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            var nextTab = Math.min(5, state.currentStep + 1);
+            goToStep(nextTab);
+            var nt = document.querySelector('[data-focus-id="tab-' + nextTab + '"]');
+            if (nt) nt.focus({ preventScroll: true });
+            return;
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            var prevTab = Math.max(1, state.currentStep - 1);
+            goToStep(prevTab);
+            var pt = document.querySelector('[data-focus-id="tab-' + prevTab + '"]');
+            if (pt) pt.focus({ preventScroll: true });
+            return;
+          }
+        }
+
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+
+        // Ignore global Left/Right arrows when focus is on an interactive control other than Step ▸ (or Race ▶ in Step 4, or Play during Step 1 hold)
+        var focusAttr = target && target.getAttribute ? target.getAttribute("data-focus-id") : "";
+        var isStepBtn = Boolean(target && target.getAttribute && target.getAttribute("data-step-trigger") === "true");
+        var isStep1HoldPlay = (state.currentStep === 1 && state.s1.holding && focusAttr === "s1-play");
+        var isStep4RaceBtn = (state.currentStep === 4 && focusAttr === "s4-race");
+        var isNeutralFocus = (!target || target === document.body || target === document.documentElement);
+        if (!isStepBtn && !isStep1HoldPlay && !isStep4RaceBtn && !isNeutralFocus) return;
+        if (tag === "input") return;
+
+        if (e.key === "ArrowRight") {
+          if (state.currentStep === 1 && (state.s1.phase === "animate" || state.s1.phase === "demo") && (!state.s1.playing || state.s1.holding)) {
+            e.preventDefault();
+            step1Advance();
+          } else if (state.currentStep === 2 && state.s2.phase === "animate" && !state.s2.playing) {
+            e.preventDefault();
+            step2AdvanceSub();
+          } else if (state.currentStep === 3 && state.s3.phase === "animate" && !state.s3.playing) {
+            e.preventDefault();
+            step3AdvanceSub();
+          } else if (state.currentStep === 4 && state.s4.predictedWinner && !state.s4.done && !state.s4.playing) {
+            e.preventDefault();
+            step4AdvanceTick();
+          }
+        } else if (e.key === "ArrowLeft") {
+          if (state.currentStep === 1 && (state.s1.phase === "animate" || state.s1.phase === "demo") && !state.s1.playing && !state.s1.holding && state.s1.frameIdx > state.s1.trace.passes[state.s1.passIdx].preFrameIdx) {
+            e.preventDefault();
+            state.s1.frameIdx--;
+            state.s1.completed = false;
+            render();
+          } else if (state.currentStep === 4 && !state.s4.playing && state.s4.tickIdx > 0) {
+            e.preventDefault();
+            state.s4.tickIdx--;
+            state.s4.done = false;
+            render();
+          }
+        }
+      });
+
+      window.addEventListener("resize", function () {
+        var wasLandscape = Boolean(window.__lastLandscape);
+        var nowLandscape = isCompactLandscape();
+        var wasTwoCol = Boolean(window.__lastTwoCol);
+        var nowTwoCol = isTwoColumnLayout();
+        if (wasLandscape !== nowLandscape || wasTwoCol !== nowTwoCol) {
+          window.__lastLandscape = nowLandscape;
+          window.__lastTwoCol = nowTwoCol;
+          render();
+        }
+      });
+      window.__lastLandscape = isCompactLandscape();
+      window.__lastTwoCol = isTwoColumnLayout();
+
+      /* ===================================================================
+         8. BOOT
+      =================================================================== */
+      selfTest();
+      initStepData(1);
+      render();
+    })();
+  </script>
+</body>
+</html>
