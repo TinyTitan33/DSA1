@@ -1,0 +1,2806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Encapsulation: show the interface, hide the rest</title>
+<style>
+  :root {
+    color-scheme: light only;
+    --bg: #FFF4F6;
+    --surface: #FFFFFF;
+    --ink: #3B1F2B;
+    --muted: #7D5B68;
+
+    /* Raspberry sorbet core accents */
+    --iface: #D6336C;
+    --iface-text: #B8265A;
+    --iface-tint: rgba(214, 51, 108, 0.08);
+    --iface-border: rgba(214, 51, 108, 0.42);
+
+    --hidden: #5C5F66;
+    --hidden-text: #5C5F66;
+    --hidden-tint: rgba(92, 95, 102, 0.08);
+    --hidden-border: rgba(92, 95, 102, 0.44);
+
+    --ok: #2B9348;
+    --ok-text: #217338;
+    --ok-tint: rgba(43, 147, 72, 0.09);
+    --ok-border: rgba(43, 147, 72, 0.48);
+
+    --blocked: #E85D04;
+    --blocked-text: #B54702;
+    --blocked-tint: rgba(232, 93, 4, 0.09);
+    --blocked-border: rgba(232, 93, 4, 0.50);
+
+    --line: rgba(59, 31, 43, 0.14);
+    --line-strong: rgba(59, 31, 43, 0.26);
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-code: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  button {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .widget-shell {
+    max-width: 1020px;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Top Step Bar */
+  .step-bar {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--iface-tint);
+    border: 1.5px solid var(--iface-border);
+    color: var(--iface-text);
+    flex-shrink: 0;
+  }
+
+  .step-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .step-kicker {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+
+  .step-name-mobile {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .step-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .step-tab {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .step-tab:hover {
+    border-color: var(--iface-border);
+    background: var(--iface-tint);
+  }
+
+  .step-tab[aria-selected="true"] {
+    background: var(--iface);
+    border-color: var(--iface);
+    color: var(--surface);
+  }
+
+  .step-tab.done:not([aria-selected="true"]) {
+    border-color: var(--ok-border);
+    background: var(--ok-tint);
+    color: var(--ok-text);
+  }
+
+  .step-tab-label {
+    display: none;
+  }
+
+  @media (min-width: 720px) {
+    .step-tab-label {
+      display: inline;
+    }
+    .step-name-mobile {
+      display: none;
+    }
+  }
+
+  /* Main Stage Card */
+  .stage-card {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .stage-header {
+    padding: 10px 14px;
+    border-bottom: 1.5px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--surface);
+  }
+
+  .stage-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .stage-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .stage-instruction {
+    margin: 0;
+    font-size: 0.94rem;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .progress-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1.5px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .stage-body {
+    padding: 12px 14px;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .bridge-line {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .bridge-line code {
+    font-family: var(--font-code);
+    font-size: 0.88em;
+    background: rgba(59, 31, 43, 0.06);
+    padding: 1px 4px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+
+  /* Live Feedback + Takeaway Bar */
+  .feedback-bar {
+    padding: 9px 14px;
+    border-top: 1.5px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .feedback-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .feedback-row.ok { color: var(--ok-text); }
+  .feedback-row.blocked { color: var(--blocked-text); }
+  .feedback-row.iface { color: var(--iface-text); }
+  .feedback-row.muted { color: var(--muted); font-weight: 500; }
+
+  .caption-line {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--iface-text);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  /* Footer Controls */
+  .footer-bar {
+    padding: 8px 14px;
+    border-top: 1.5px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    text-align: center;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--bg);
+    border-color: var(--ink);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--muted);
+  }
+
+  .btn.primary {
+    background: var(--iface);
+    border-color: var(--iface);
+    color: var(--surface);
+  }
+
+  .btn.primary:hover:not(:disabled) {
+    background: var(--iface-text);
+    border-color: var(--iface-text);
+  }
+
+  .btn.compact {
+    min-height: 44px;
+    padding: 6px 11px;
+    font-size: 0.84rem;
+  }
+
+  /* Role Badges & Icons */
+  .role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .role-badge.iface {
+    background: var(--iface-tint);
+    color: var(--iface-text);
+    border: 1.5px solid var(--iface-border);
+  }
+
+  .role-badge.hidden {
+    background: var(--hidden-tint);
+    color: var(--hidden-text);
+    border: 1.5px solid var(--hidden-border);
+  }
+
+  .role-badge.ok {
+    background: var(--ok-tint);
+    color: var(--ok-text);
+    border: 1.5px solid var(--ok-border);
+  }
+
+  .role-badge.blocked {
+    background: var(--blocked-tint);
+    color: var(--blocked-text);
+    border: 1.5px solid var(--blocked-border);
+  }
+
+  .icon-svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .icon-svg.lg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* Shared Code Panel */
+  .code-panel {
+    background: var(--bg);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 10px;
+    font-family: var(--font-code);
+    font-size: 0.79rem;
+    line-height: 1.46;
+    overflow-x: auto;
+    max-width: 100%;
+    min-width: 0;
+    color: var(--ink);
+  }
+
+  .code-line {
+    display: block;
+    padding: 2px 6px;
+    border-radius: 6px;
+    white-space: pre;
+    border-left: 3px solid transparent;
+  }
+
+  .code-line.hl-iface {
+    background: var(--iface-tint);
+    border-left-color: var(--iface);
+  }
+
+  .code-line.hl-ok {
+    background: var(--ok-tint);
+    border-left-color: var(--ok);
+  }
+
+  .code-line.hl-blocked {
+    background: var(--blocked-tint);
+    border-left-color: var(--blocked);
+  }
+
+  .tok-kw { color: var(--iface-text); font-weight: 700; }
+  .tok-priv { color: var(--hidden-text); font-weight: 700; }
+  .tok-com { color: var(--muted); }
+  .tok-err { color: var(--blocked-text); font-weight: 700; }
+
+  /* ---------------- STEP 1: SHOW OR HIDE? ---------------- */
+  .s1-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .s1-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-content: flex-start;
+  }
+
+  .sort-card {
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-align: left;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .sort-card:hover {
+    border-color: var(--iface-border);
+    background: var(--bg);
+  }
+
+  .sort-card.selected {
+    border-color: var(--iface);
+    background: var(--iface-tint);
+    box-shadow: 0 0 0 2px var(--iface);
+  }
+
+  .sort-card.shake {
+    border-color: var(--blocked);
+    background: var(--blocked-tint);
+    animation: cardShake 320ms ease;
+  }
+
+  .sort-card code {
+    font-family: var(--font-code);
+    font-size: 0.85em;
+    background: rgba(59, 31, 43, 0.06);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+
+  .s1-boxes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .drop-box {
+    min-height: 124px;
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .drop-box.iface-box {
+    background: var(--iface-tint);
+    border: 2px dashed var(--iface-border);
+  }
+
+  .drop-box.hidden-box {
+    background: var(--hidden-tint);
+    border: 2px dashed var(--hidden-border);
+  }
+
+  .drop-box.ready {
+    border-style: solid;
+    box-shadow: 0 0 0 2px var(--line-strong);
+  }
+
+  .drop-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .drop-box-title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .drop-box-sub {
+    font-size: 0.78rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .placed-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .placed-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink);
+    max-width: 100%;
+  }
+
+  .placed-chip code {
+    font-family: var(--font-code);
+    font-size: 0.85em;
+  }
+
+  .s1-done-line {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ok-text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  @media (max-width: 440px) {
+    .s1-boxes {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .drop-box {
+      padding: 8px;
+      min-height: 108px;
+    }
+    .drop-box-title {
+      font-size: 0.82rem;
+    }
+  }
+
+  /* ---------------- STEP 2: TRY TO REACH INSIDE ---------------- */
+  .s2-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  @media (max-width: 740px) {
+    .s2-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .s2-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .decl-banner {
+    background: var(--bg);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-family: var(--font-code);
+    font-size: 0.83rem;
+    font-weight: 700;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .app-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .app-line-card {
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 7px 9px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .app-line-card.state-ok {
+    border-color: var(--ok-border);
+    background: var(--ok-tint);
+  }
+
+  .app-line-card.state-blocked {
+    border-color: var(--blocked-border);
+    background: var(--blocked-tint);
+  }
+
+  .app-line-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .app-code-wrap {
+    font-family: var(--font-code);
+    font-size: 0.84rem;
+    font-weight: 600;
+    overflow-x: auto;
+    white-space: nowrap;
+    min-width: 0;
+    flex: 1 1 170px;
+    padding: 2px 0;
+  }
+
+  .predict-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .line-result {
+    font-size: 0.82rem;
+    font-family: var(--font-code);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+  }
+
+  .line-result.ok { color: var(--ok-text); font-weight: 700; }
+  .line-result.blocked { color: var(--blocked-text); font-weight: 700; }
+
+  .verdict-note {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .s2-part2-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* ---------------- STEP 3: DON'T ASSUME WHO'S USING IT ---------------- */
+  .s3-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  @media (max-width: 760px) {
+    .s3-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .choice-card {
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .choice-card.resolved-ok {
+    border-color: var(--ok-border);
+    background: var(--ok-tint);
+  }
+
+  .choice-prompt {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .choice-prompt code {
+    font-family: var(--font-code);
+    font-size: 0.88em;
+    background: rgba(59, 31, 43, 0.06);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+
+  .choice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .choice-feedback {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .choice-feedback.ok { color: var(--ok-text); }
+  .choice-feedback.blocked { color: var(--blocked-text); }
+
+  .followup-box {
+    border: 1.5px dashed var(--line-strong);
+    background: var(--surface);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .followup-box.resolved-ok {
+    border-style: solid;
+    border-color: var(--ok-border);
+    background: var(--ok-tint);
+  }
+
+  .apps-panel {
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 10px;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .app-consumer {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .app-consumer.ok { border-color: var(--ok-border); }
+  .app-consumer.bad { border-color: var(--blocked-border); background: var(--blocked-tint); }
+
+  .app-consumer-name {
+    font-size: 0.86rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .app-consumer-out {
+    font-size: 0.82rem;
+    font-family: var(--font-code);
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  /* ---------------- STEP 4: THE CONTRACT ---------------- */
+  .s4-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  @media (max-width: 760px) {
+    .s4-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .s4-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .frag-pool {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .frag-btn {
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .frag-btn.selected {
+    border-color: var(--iface);
+    background: var(--iface-tint);
+    color: var(--iface-text);
+  }
+
+  .frag-btn.selected.decoy {
+    border-color: var(--blocked);
+    background: var(--blocked-tint);
+    color: var(--blocked-text);
+  }
+
+  .javadoc-slot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0;
+  }
+
+  .javadoc-chip {
+    min-height: 44px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1.5px solid var(--iface-border);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .javadoc-chip.decoy {
+    border-color: var(--blocked);
+    background: var(--blocked-tint);
+    color: var(--blocked-text);
+  }
+
+  .doc-collapse-bar {
+    border: 1.5px solid var(--ok-border);
+    border-radius: 10px;
+    background: var(--ok-tint);
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .doc-collapse-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ok-text);
+  }
+
+  .doc-output-card {
+    border: 1.5px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .doc-output-head {
+    border-bottom: 1.5px solid var(--line);
+    padding-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .doc-method {
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-size: 0.84rem;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .doc-method-sig {
+    font-family: var(--font-code);
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .s4-part2-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .s4-part2-layout.has-summary {
+    grid-template-columns: 1.2fr 0.8fr;
+  }
+
+  @media (max-width: 780px) {
+    .s4-part2-layout.has-summary {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .comment-btn {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    text-align: left;
+    font-family: var(--font-code);
+    font-size: 0.8rem;
+    line-height: 1.42;
+    padding: 6px 8px;
+    margin: 4px 0 2px 0;
+    border-radius: 8px;
+    border: 1.5px dashed var(--iface-border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .comment-btn:hover {
+    border-style: solid;
+    border-color: var(--iface);
+    background: var(--iface-tint);
+  }
+
+  .comment-btn.wrong-tap {
+    border-style: solid;
+    border-color: var(--hidden-border);
+    background: var(--hidden-tint);
+  }
+
+  .comment-btn.found-stale {
+    border-style: solid;
+    border-color: var(--ok);
+    background: var(--ok-tint);
+    color: var(--ink);
+  }
+
+  .summary-card {
+    border: 1.5px solid var(--iface-border);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .summary-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.88rem;
+  }
+
+  /* Animations */
+  @keyframes cardShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    65% { transform: translateX(6px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0.01ms !important;
+    }
+    .sort-card.shake {
+      animation: none;
+    }
+  }
+
+  /* Phone Landscape Compact Mode (e.g. 667x375) */
+  @media (max-height: 460px) and (orientation: landscape) {
+    .widget-shell {
+      height: 100dvh;
+      max-height: 100dvh;
+      padding: 4px 8px;
+      gap: 4px;
+    }
+    .step-bar {
+      padding: 4px 8px;
+    }
+    .stage-header {
+      padding: 4px 10px;
+      gap: 6px;
+    }
+    .stage-title {
+      font-size: 0.92rem;
+    }
+    .stage-instruction {
+      font-size: 0.8rem;
+    }
+    .stage-body {
+      padding: 6px 10px;
+      overflow-y: auto;
+      gap: 6px;
+    }
+    .bridge-line {
+      font-size: 0.76rem;
+    }
+    .feedback-bar {
+      padding: 4px 10px;
+      min-height: 28px;
+      justify-content: flex-start;
+    }
+    .feedback-row, .caption-line {
+      font-size: 0.78rem;
+      line-height: 1.25;
+    }
+    .footer-bar {
+      padding: 4px 10px;
+    }
+    .s1-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      align-items: start;
+    }
+    .s1-boxes {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+    .drop-box {
+      min-height: 76px;
+      padding: 6px 8px;
+    }
+    .s2-grid, .s3-layout, .s4-layout, .s4-part2-layout.has-summary {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .frag-pool {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .frag-btn {
+      font-size: 0.75rem;
+      padding: 6px 8px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="widget-shell">
+  <header class="step-bar" aria-label="Lesson steps">
+    <div class="brand-row">
+      <div class="brand-mark" aria-hidden="true">
+        <svg class="icon-svg lg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="3" width="15" height="12" rx="2"/>
+          <path d="M1.5 16.5h17"/>
+          <path d="M5 7h10"/>
+          <path d="M7 11h6"/>
+        </svg>
+      </div>
+      <div class="step-meta">
+        <span class="step-kicker" id="step-kicker">Step 1 of 4</span>
+        <span class="step-name-mobile" id="step-name-mobile">Show or hide</span>
+      </div>
+    </div>
+
+    <div class="step-tabs" role="tablist" aria-label="Widget steps" id="step-tabs"></div>
+  </header>
+
+  <main class="stage-card" id="stage-card">
+    <div class="stage-header">
+      <div class="stage-title-group">
+        <h1 class="stage-title" id="stage-title">Show or hide?</h1>
+        <p class="stage-instruction" id="stage-instruction">Tap a card, then tap the box it belongs in.</p>
+      </div>
+      <div class="progress-pill" id="counter-pill">Left: 7</div>
+    </div>
+
+    <div class="stage-body" id="stage-body"></div>
+
+    <div class="feedback-bar" aria-live="polite" aria-atomic="true" id="feedback-bar"></div>
+
+    <footer class="footer-bar">
+      <button type="button" class="btn" id="btn-back">Back</button>
+      <button type="button" class="btn" id="btn-reset" aria-label="Reset current step">Reset &#8634;</button>
+      <button type="button" class="btn" id="btn-next">Next</button>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================================
+   * 1. SVG ICONS (No emojis anywhere)
+   * ========================================================================= */
+  const ICONS = {
+    iface: `<svg class="icon-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="12" rx="2"/><path d="M1.5 16.5h17"/><path d="M5 7h10"/><path d="M7 11h6"/></svg>`,
+    lock: `<svg class="icon-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>`,
+    ok: `<svg class="icon-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>`,
+    blocked: `<svg class="icon-svg" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="#E85D04"/><rect x="5" y="8.7" width="10" height="2.6" rx="1" fill="#FFFFFF"/></svg>`,
+    info: `<svg class="icon-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v4.5"/><circle cx="10" cy="6.2" r="0.7" fill="currentColor"/></svg>`
+  };
+
+  /* =========================================================================
+   * 2. REAL JAVA STACK MODELS IN JS (Drive Steps 2, 3, and 4)
+   * ========================================================================= */
+  class RealArrayStack {
+    constructor(options = {}) {
+      this._capacity = options.initialCapacity || 2;
+      this._items = new Array(this._capacity).fill(null);
+      this._top = -1;
+      this._maxLimit = options.maxLimit ?? null;
+      this._printOnPush = options.printOnPush || null;
+      this._logs = [];
+    }
+
+    _grow() {
+      const next = new Array(this._items.length * 2).fill(null);
+      for (let i = 0; i <= this._top; i++) next[i] = this._items[i];
+      this._items = next;
+    }
+
+    push(item) {
+      if (this._maxLimit !== null && this._top + 1 >= this._maxLimit) {
+        const err = new Error(`Hidden limit exceeded (max ${this._maxLimit} elements)`);
+        err.name = 'IllegalStateException';
+        throw err;
+      }
+      if (this._top + 1 === this._items.length) this._grow();
+      this._items[++this._top] = item;
+      if (this._printOnPush) this._logs.push(this._printOnPush);
+    }
+
+    pop() {
+      if (this._top === -1) {
+        const err = new Error('Stack is empty');
+        err.name = 'NoSuchElementException';
+        throw err;
+      }
+      const item = this._items[this._top];
+      this._items[this._top--] = null;
+      return item;
+    }
+
+    peek() {
+      if (this._top === -1) {
+        const err = new Error('Stack is empty');
+        err.name = 'NoSuchElementException';
+        throw err;
+      }
+      return this._items[this._top];
+    }
+
+    isEmpty() {
+      return this._top === -1;
+    }
+  }
+
+  class StackNode {
+    constructor(value, next = null) {
+      this.value = value;
+      this.next = next;
+    }
+  }
+
+  class RealLinkedStack {
+    constructor() {
+      this._head = null;
+      this._size = 0;
+    }
+
+    push(item) {
+      this._head = new StackNode(item, this._head);
+      this._size++;
+    }
+
+    pop() {
+      if (this._head === null) {
+        const err = new Error('Stack is empty');
+        err.name = 'NoSuchElementException';
+        throw err;
+      }
+      const val = this._head.value;
+      this._head = this._head.next;
+      this._size--;
+      return val;
+    }
+
+    peek() {
+      if (this._head === null) {
+        const err = new Error('Stack is empty');
+        err.name = 'NoSuchElementException';
+        throw err;
+      }
+      return this._head.value;
+    }
+
+    isEmpty() {
+      return this._head === null;
+    }
+  }
+
+  /* =========================================================================
+   * 3. STEP METADATA & PURE DATA / EVALUATORS (Tested by selfTest)
+   * ========================================================================= */
+  const STEPS = [
+    { id: 1, short: 'Show or hide', title: 'Show or hide?' },
+    { id: 2, short: 'Reach inside', title: 'Try to reach inside' },
+    { id: 3, short: "Don't assume", title: "Don't assume who's using it" },
+    { id: 4, short: 'Contract', title: 'The contract' }
+  ];
+
+  const STEP1_CARDS = [
+    {
+      id: 'ops',
+      html: 'operation names',
+      text: 'operation names',
+      box: 'interface',
+      okReason: 'Yes — operation names belong in the interface so the user can call the stack.',
+      badReason: 'Not hidden! The user needs operation names to call the stack.'
+    },
+    {
+      id: 'time',
+      html: 'time complexity of each operation',
+      text: 'time complexity of each operation',
+      box: 'interface',
+      okReason: 'Yes — time complexity belongs in the interface so the user can pick the right structure.',
+      badReason: 'Not hidden! The user needs time complexity to choose the right structure.'
+    },
+    {
+      id: 'exceptions',
+      html: 'what happens on errors (exceptions)',
+      text: 'what happens on errors (exceptions)',
+      box: 'interface',
+      okReason: 'Yes — exceptions belong in the interface so the user knows what happens on an empty stack.',
+      badReason: 'Not hidden! The user must know what happens when pop meets an empty stack.'
+    },
+    {
+      id: 'limits',
+      html: 'limitations (e.g. "max 1 000 000 elements")',
+      text: 'limitations (e.g. "max 1 000 000 elements")',
+      box: 'interface',
+      okReason: 'Yes — limitations belong in the interface so a size limit never surprises the user.',
+      badReason: 'Not hidden! A hidden size limit would surprise the user.'
+    },
+    {
+      id: 'items',
+      html: 'private field <code>items</code>',
+      text: 'private field items',
+      box: 'hidden',
+      okReason: 'Yes — items is internal storage. The user never needs it.',
+      badReason: 'Keep it hidden! Exposing items would lock the user into an array.'
+    },
+    {
+      id: 'top',
+      html: 'private field <code>top</code>',
+      text: 'private field top',
+      box: 'hidden',
+      okReason: 'Yes — top is an internal index managed inside the implementation.',
+      badReason: 'Keep it hidden! Letting the app change top would corrupt the stack.'
+    },
+    {
+      id: 'bodies',
+      html: 'the method bodies (code inside <code>{ }</code>)',
+      text: 'the method bodies (code inside { })',
+      box: 'hidden',
+      okReason: 'Yes — the code inside { } stays private in the implementation.',
+      badReason: 'Keep it hidden! The user sees what a method does, not how { } runs.'
+    }
+  ];
+
+  const STEP2_LINES = [
+    { id: 'push', code: 'undo.push("sun");', kind: 'public', targetLine: 'push' },
+    { id: 'isEmpty', code: 'undo.isEmpty();', kind: 'public', targetLine: 'isEmpty' },
+    { id: 'top', code: 'undo.top = 0;', kind: 'private', targetLine: 'top' },
+    { id: 'items', code: 'String w = undo.items[0];', kind: 'private', targetLine: 'items' },
+    { id: 'grow', code: 'undo.grow();', kind: 'private', targetLine: 'grow' }
+  ];
+
+  function evaluateStep2Line(lineSpec, options, stackInstance) {
+    const implType = options.implType || 'ArrayStack';
+    const itemsPublic = Boolean(options.itemsPublic);
+
+    if (lineSpec.id === 'push') {
+      if (stackInstance) stackInstance.push('sun');
+      return { blocked: false, msg: 'Compiles — calls the public push method.' };
+    }
+    if (lineSpec.id === 'isEmpty') {
+      const empty = stackInstance ? stackInstance.isEmpty() : false;
+      return { blocked: false, msg: `Compiles — calls public isEmpty() (returns ${empty}).` };
+    }
+    if (lineSpec.id === 'top') {
+      if (implType === 'LinkedStack') {
+        return { blocked: true, error: 'error: cannot find symbol (symbol: variable top)' };
+      }
+      return { blocked: true, error: 'error: top has private access in ArrayStack' };
+    }
+    if (lineSpec.id === 'items') {
+      if (implType === 'LinkedStack') {
+        return {
+          blocked: true,
+          error: 'error: cannot find symbol',
+          detail: 'symbol: variable items'
+        };
+      }
+      if (itemsPublic) {
+        return {
+          blocked: false,
+          msg: 'Compiles — the app can now reach the array.'
+        };
+      }
+      return { blocked: true, error: 'error: items has private access in ArrayStack' };
+    }
+    if (lineSpec.id === 'grow') {
+      if (implType === 'LinkedStack') {
+        return { blocked: true, error: 'error: cannot find symbol (symbol: method grow())' };
+      }
+      return { blocked: true, error: 'error: grow() has private access in ArrayStack' };
+    }
+    return { blocked: true, error: 'error: unknown statement' };
+  }
+
+  const STEP3_CHOICES = [
+    {
+      id: 'c1',
+      prompt: '<code>pop</code> throws <code>NoSuchElementException</code> on an empty stack, and the documentation says so',
+      correct: 'fine',
+      okMsg: 'Fine — the behaviour is clear, general, and written in the interface.',
+      wrongMsg: 'Not quite. Any app can handle a documented exception cleanly.'
+    },
+    {
+      id: 'c2',
+      prompt: '<code>push</code> prints <code>"Word saved!"</code>',
+      correct: 'not_fine',
+      okMsg: 'Not fine — the implementation assumed it was used by the editor. The browser and bracket checker print "Word saved!" too.',
+      wrongMsg: 'Look at the other apps! Should a browser or bracket checker print "Word saved!"?'
+    },
+    {
+      id: 'c3',
+      prompt: 'At most 10 elements, because the editor never needs more',
+      correct: 'not_fine',
+      okMsg: 'Not fine as a hidden assumption. The bracket checker crashes on a long expression.',
+      wrongMsg: 'What happens if another application pushes 11 or 12 items?'
+    }
+  ];
+
+  function simulateStep3Apps(choiceId, documentedLimit) {
+    if (choiceId === 'c1') {
+      const s1 = new RealArrayStack();
+      const s2 = new RealArrayStack();
+      const s3 = new RealArrayStack();
+      const runPop = (s) => {
+        try { s.pop(); return 'ok'; }
+        catch (e) { return `caught ${e.name}`; }
+      };
+      return [
+        { name: 'Text editor (undo)', status: 'ok', out: `empty undo -> ${runPop(s1)}` },
+        { name: 'Browser Back button', status: 'ok', out: `no history -> ${runPop(s2)}` },
+        { name: 'Bracket checker', status: 'ok', out: `extra ')' -> ${runPop(s3)}` }
+      ];
+    }
+    if (choiceId === 'c2') {
+      const s1 = new RealArrayStack({ printOnPush: 'Word saved!' });
+      const s2 = new RealArrayStack({ printOnPush: 'Word saved!' });
+      const s3 = new RealArrayStack({ printOnPush: 'Word saved!' });
+      s1.push('hello');
+      s2.push('/home');
+      s3.push('(');
+      return [
+        { name: 'Text editor (undo)', status: 'ok', out: `prints: "${s1._logs[0]}"` },
+        { name: 'Browser Back button', status: 'bad', out: `prints: "${s2._logs[0]}" (Wait, what word?)` },
+        { name: 'Bracket checker', status: 'bad', out: `prints: "${s3._logs[0]}" for every '('!` }
+      ];
+    }
+    if (choiceId === 'c3') {
+      if (documentedLimit) {
+        return [
+          { name: 'Text editor (undo)', status: 'ok', out: 'needs <= 10 undos -> uses this stack' },
+          { name: 'Browser Back button', status: 'ok', out: 'sees "max 10" in docs -> keeps last 10' },
+          { name: 'Bracket checker', status: 'ok', out: 'sees "max 10" in docs -> picks another stack' }
+        ];
+      }
+      const ed = new RealArrayStack({ maxLimit: 10 });
+      const br = new RealArrayStack({ maxLimit: 10 });
+      const ch = new RealArrayStack({ maxLimit: 10 });
+      for (let i = 0; i < 3; i++) ed.push(`w${i}`);
+      let brOut = '';
+      try {
+        for (let i = 0; i < 12; i++) br.push(`page${i}`);
+      } catch (e) {
+        brOut = `breaks at page 11 (${e.name})`;
+      }
+      let chOut = '';
+      try {
+        for (let i = 0; i < 12; i++) ch.push('(');
+      } catch (e) {
+        chOut = `crashes on 12-deep "((...))" (${e.name})`;
+      }
+      return [
+        { name: 'Text editor (undo)', status: 'ok', out: '3 undos -> works by luck' },
+        { name: 'Browser Back button', status: 'bad', out: brOut },
+        { name: 'Bracket checker', status: 'bad', out: chOut }
+      ];
+    }
+    return [
+      { name: 'Text editor (undo)', status: 'neutral', out: 'waiting for choice...' },
+      { name: 'Browser Back button', status: 'neutral', out: 'waiting for choice...' },
+      { name: 'Bracket checker', status: 'neutral', out: 'waiting for choice...' }
+    ];
+  }
+
+  const STEP4_FRAGMENTS = [
+    {
+      id: 'desc',
+      order: 1,
+      text: 'Removes and returns the most recently pushed element.',
+      correct: true
+    },
+    {
+      id: 'how',
+      order: 5,
+      text: 'Reads items[top] and decreases top.',
+      correct: false,
+      feedback: 'That is how, not what. It belongs in the hidden code, not the contract.'
+    },
+    {
+      id: 'time',
+      order: 2,
+      text: 'Time complexity: O(1).',
+      correct: true
+    },
+    {
+      id: 'param',
+      order: 6,
+      text: '@param x the element',
+      correct: false,
+      feedback: 'pop has no parameters.'
+    },
+    {
+      id: 'ret',
+      order: 3,
+      text: '@return the removed element',
+      correct: true
+    },
+    {
+      id: 'throws',
+      order: 4,
+      text: '@throws NoSuchElementException if the stack is empty',
+      correct: true
+    }
+  ];
+
+  const CLASS_MEMBERS = [
+    { name: 'items', visibility: 'private', kind: 'field', signature: 'private E[] items' },
+    { name: 'top', visibility: 'private', kind: 'field', signature: 'private int top = -1' },
+    { name: 'grow', visibility: 'private', kind: 'method', signature: 'private void grow()' },
+    {
+      name: 'push',
+      visibility: 'public',
+      kind: 'method',
+      signature: 'public void push(E item)',
+      summary: 'Pushes an element onto the top of the stack.',
+      details: ['Time complexity: O(1) on average.', 'Parameters: item — the element to push.']
+    },
+    {
+      name: 'pop',
+      visibility: 'public',
+      kind: 'method',
+      signature: 'public E pop()',
+      summary: null,
+      details: []
+    },
+    {
+      name: 'peek',
+      visibility: 'public',
+      kind: 'method',
+      signature: 'public E peek()',
+      summary: 'Returns the top element without removing it.',
+      details: ['Time complexity: O(1).', 'Returns: the top element.', 'Throws: NoSuchElementException if the stack is empty.']
+    },
+    {
+      name: 'isEmpty',
+      visibility: 'public',
+      kind: 'method',
+      signature: 'public boolean isEmpty()',
+      summary: 'Returns true if the stack has no elements.',
+      details: ['Time complexity: O(1).', 'Returns: true if the stack is empty.']
+    }
+  ];
+
+  function buildGeneratedDocs(selectedIds) {
+    const selectedSet = new Set(selectedIds);
+    const chosenFrags = STEP4_FRAGMENTS.filter(f => selectedSet.has(f.id) && f.correct);
+    const popSummary = chosenFrags.find(f => f.id === 'desc')?.text || '';
+    const popDetails = chosenFrags.filter(f => f.id !== 'desc').map(f => {
+      if (f.id === 'ret') return 'Returns: the removed element.';
+      if (f.id === 'throws') return 'Throws: NoSuchElementException if the stack is empty.';
+      return f.text;
+    });
+
+    return CLASS_MEMBERS
+      .filter(m => m.visibility === 'public')
+      .map(m => {
+        if (m.name === 'pop') {
+          return {
+            name: m.name,
+            visibility: m.visibility,
+            signature: m.signature,
+            summary: popSummary,
+            details: popDetails
+          };
+        }
+        return {
+          name: m.name,
+          visibility: m.visibility,
+          signature: m.signature,
+          summary: m.summary,
+          details: m.details
+        };
+      });
+  }
+
+  const STEP4_PART2_METHODS = [
+    {
+      id: 'push',
+      comment: `  /**\n   * Pushes an element onto the top of the stack.\n   * Time complexity: O(1) on average.\n   * @param item the element to add\n   */`,
+      code: [
+        '  public void push(E item) {',
+        '    if (top + 1 == items.length) grow();',
+        '    items[++top] = item;',
+        '  }'
+      ]
+    },
+    {
+      id: 'pop',
+      comment: `  /**\n   * Removes and returns the most recently pushed element.\n   * Time complexity: O(1).\n   * @return the removed element\n   * @throws NoSuchElementException if the stack is empty\n   */`,
+      code: [
+        '  public E pop() {',
+        '    if (top == -1) throw new NoSuchElementException();',
+        '    E item = items[top];',
+        '    items[top--] = null;',
+        '    return item;',
+        '  }'
+      ]
+    },
+    {
+      id: 'peek',
+      comment: `  /**\n   * Returns the top element without removing it.\n   * Time complexity: O(1).\n   * @return the top element, or null if the stack is empty\n   */`,
+      fixedComment: `  /**\n   * Returns the top element without removing it.\n   * Time complexity: O(1).\n   * @return the top element\n   * @throws NoSuchElementException if the stack is empty\n   */`,
+      code: [
+        '  public E peek() {',
+        '    if (top == -1) throw new NoSuchElementException();',
+        '    return items[top];',
+        '  }'
+      ]
+    },
+    {
+      id: 'isEmpty',
+      comment: `  /**\n   * Checks whether the stack has no elements.\n   * Time complexity: O(1).\n   * @return true if the stack is empty\n   */`,
+      code: [
+        '  public boolean isEmpty() {',
+        '    return top == -1;',
+        '  }'
+      ]
+    }
+  ];
+
+  /* =========================================================================
+   * 4. APPLICATION STATE (Preserved across Back/Next; Reset resets current step)
+   * ========================================================================= */
+  function shuffleCards(cards) {
+    const arr = cards.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    // Avoid trivial run where all 4 interface cards come first
+    if (arr.slice(0, 4).every(c => c.box === 'interface')) {
+      [arr[1], arr[5]] = [arr[5], arr[1]];
+    }
+    return arr;
+  }
+
+  function makeStep1State() {
+    return {
+      pool: shuffleCards(STEP1_CARDS),
+      placed: { interface: [], hidden: [] },
+      selectedId: null,
+      shakeId: null,
+      feedback: { kind: 'muted', text: 'Select a card, then tap Interface or Hidden.' },
+      done: false
+    };
+  }
+
+  function makeStep2State() {
+    return {
+      stack: new RealArrayStack(),
+      implType: 'ArrayStack',
+      itemsPublic: false,
+      tested: {},
+      predictions: {},
+      rerun: {},
+      results: {},
+      activeLine: null,
+      swapped: false,
+      feedback: { kind: 'muted', text: 'Tap Compiles or Error on each line.' },
+      done: false
+    };
+  }
+
+  function makeStep3State() {
+    return {
+      answers: {},
+      wrongHints: {},
+      followupDone: false,
+      followupWrong: false,
+      activePreview: null,
+      feedback: { kind: 'muted', text: 'Judge each choice as Fine or Not fine.' },
+      done: false
+    };
+  }
+
+  function makeStep4State() {
+    return {
+      selected: [],
+      docsGenerated: false,
+      showDocs: false,
+      part: 1,
+      wrongTapped: {},
+      found: false,
+      feedback: { kind: 'muted', text: 'Tap the fragments that belong in the public contract for pop().' },
+      done: false
+    };
+  }
+
+  const state = {
+    currentStep: 1,
+    s1: makeStep1State(),
+    s2: makeStep2State(),
+    s3: makeStep3State(),
+    s4: makeStep4State()
+  };
+
+  /* =========================================================================
+   * 5. DOM REFERENCES & RENDER PIPELINE
+   * ========================================================================= */
+  const elTabs = document.getElementById('step-tabs');
+  const elKicker = document.getElementById('step-kicker');
+  const elMobileName = document.getElementById('step-name-mobile');
+  const elTitle = document.getElementById('stage-title');
+  const elInstruction = document.getElementById('stage-instruction');
+  const elCounterPill = document.getElementById('counter-pill');
+  const elBody = document.getElementById('stage-body');
+  const elFeedback = document.getElementById('feedback-bar');
+  const btnBack = document.getElementById('btn-back');
+  const btnReset = document.getElementById('btn-reset');
+  const btnNext = document.getElementById('btn-next');
+
+  function isStepDone(stepId) {
+    return state['s' + stepId].done;
+  }
+
+  function setStep(stepId) {
+    if (stepId < 1 || stepId > 4) return;
+    state.currentStep = stepId;
+    renderAll();
+  }
+
+  function resetCurrentStep() {
+    const k = 's' + state.currentStep;
+    if (state.currentStep === 1) state[k] = makeStep1State();
+    if (state.currentStep === 2) state[k] = makeStep2State();
+    if (state.currentStep === 3) state[k] = makeStep3State();
+    if (state.currentStep === 4) state[k] = makeStep4State();
+    renderAll();
+  }
+
+  function renderTopBar() {
+    const step = STEPS[state.currentStep - 1];
+    elKicker.textContent = `Step ${step.id} of 4`;
+    elMobileName.textContent = step.short;
+    elTitle.textContent = step.title;
+
+    elTabs.innerHTML = '';
+    STEPS.forEach(s => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'step-tab' + (isStepDone(s.id) ? ' done' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(s.id === state.currentStep));
+      btn.setAttribute('aria-label', `Step ${s.id}: ${s.title}`);
+      btn.innerHTML = `<span>${s.id}</span><span class="step-tab-label">${s.short}</span>`;
+      btn.addEventListener('click', () => setStep(s.id));
+      elTabs.appendChild(btn);
+    });
+  }
+
+  function renderFooter() {
+    const done = isStepDone(state.currentStep);
+    btnBack.disabled = state.currentStep === 1;
+    if (state.currentStep === 4) {
+      btnNext.hidden = true;
+      btnNext.style.display = 'none';
+    } else {
+      btnNext.hidden = false;
+      btnNext.style.display = '';
+      btnNext.disabled = false;
+      btnNext.classList.toggle('primary', done);
+      btnNext.textContent = 'Next';
+    }
+  }
+
+  function renderFeedbackBar(feedback, captionText) {
+    const icon = feedback.kind === 'ok' ? ICONS.ok
+      : feedback.kind === 'blocked' ? ICONS.blocked
+      : feedback.kind === 'iface' ? ICONS.iface
+      : ICONS.info;
+
+    let html = `<div class="feedback-row ${feedback.kind}">${icon}<span>${escapeHtml(feedback.text)}</span></div>`;
+    if (captionText) {
+      html += `<div class="caption-line">${ICONS.iface}<span>${escapeHtml(captionText)}</span></div>`;
+    }
+    elFeedback.innerHTML = html;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderAll() {
+    renderTopBar();
+    renderFooter();
+    if (state.currentStep === 1) renderStep1();
+    else if (state.currentStep === 2) renderStep2();
+    else if (state.currentStep === 3) renderStep3();
+    else if (state.currentStep === 4) renderStep4();
+  }
+
+  /* =========================================================================
+   * 6. STEP 1: SHOW OR HIDE? (Tap-tap only, 7 cards)
+   * ========================================================================= */
+  function placeCardInBox(cardId, boxType) {
+    const s1 = state.s1;
+    const card = s1.pool.find(c => c.id === cardId);
+    if (!card) return;
+
+    if (card.box === boxType) {
+      s1.pool = s1.pool.filter(c => c.id !== cardId);
+      s1.placed[boxType].push(card);
+      s1.selectedId = null;
+      s1.shakeId = null;
+      s1.feedback = { kind: 'ok', text: card.okReason };
+      if (s1.pool.length === 0) {
+        s1.done = true;
+      }
+    } else {
+      s1.selectedId = cardId;
+      s1.shakeId = cardId;
+      s1.feedback = { kind: 'blocked', text: card.badReason };
+    }
+    renderAll();
+  }
+
+  function renderStep1() {
+    const s1 = state.s1;
+    elInstruction.textContent = 'Tap a card, then tap the box it belongs in.';
+    elCounterPill.textContent = s1.done ? 'Sorted: 7/7' : `Left: ${s1.pool.length}`;
+
+    const layout = document.createElement('div');
+    layout.className = 's1-layout';
+
+    const tray = document.createElement('div');
+    tray.className = 's1-tray';
+    tray.setAttribute('aria-label', 'Cards to sort');
+
+    if (s1.pool.length === 0) {
+      const doneLine = document.createElement('div');
+      doneLine.className = 's1-done-line';
+      doneLine.innerHTML = `${ICONS.ok}<span>All 7 items sorted. Interface: 4 · Hidden: 3.</span>`;
+      tray.appendChild(doneLine);
+    } else {
+      s1.pool.forEach(card => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sort-card'
+          + (s1.selectedId === card.id ? ' selected' : '')
+          + (s1.shakeId === card.id ? ' shake' : '');
+        btn.dataset.cardId = card.id;
+        btn.setAttribute('aria-pressed', String(s1.selectedId === card.id));
+        btn.innerHTML = card.html;
+
+        btn.addEventListener('click', () => {
+          s1.shakeId = null;
+          s1.selectedId = (s1.selectedId === card.id) ? null : card.id;
+          s1.feedback = s1.selectedId
+            ? { kind: 'iface', text: `Selected "${card.text}". Now tap Interface or Hidden.` }
+            : { kind: 'muted', text: 'Select a card, then tap the box it belongs in.' };
+          renderAll();
+        });
+
+        tray.appendChild(btn);
+      });
+    }
+
+    const boxes = document.createElement('div');
+    boxes.className = 's1-boxes';
+
+    const boxDefs = [
+      {
+        type: 'interface',
+        cls: 'iface-box',
+        title: 'Interface: the user sees it',
+        sub: 'public',
+        badge: `<span class="role-badge iface">${ICONS.iface} interface</span>`
+      },
+      {
+        type: 'hidden',
+        cls: 'hidden-box',
+        title: 'Implementation: hidden',
+        sub: 'private',
+        badge: `<span class="role-badge hidden">${ICONS.lock} hidden</span>`
+      }
+    ];
+
+    boxDefs.forEach(def => {
+      const box = document.createElement('button');
+      box.type = 'button';
+      box.className = `drop-box ${def.cls}` + (s1.selectedId ? ' ready' : '');
+      box.dataset.box = def.type;
+      box.setAttribute('aria-label', `${def.title}. ${s1.placed[def.type].length} items placed.`);
+
+      const itemsHtml = s1.placed[def.type]
+        .map(c => `<span class="placed-chip">${ICONS.ok}<span>${c.html}</span></span>`)
+        .join('');
+
+      box.innerHTML = `
+        <div class="drop-box-head">
+          ${def.badge}
+          <span class="drop-box-sub">${s1.placed[def.type].length} items</span>
+        </div>
+        <div class="drop-box-title">${def.title}</div>
+        <div class="drop-box-sub">${def.sub}</div>
+        <div class="placed-list">${itemsHtml}</div>
+      `;
+
+      box.addEventListener('click', () => {
+        if (!s1.selectedId) {
+          if (s1.pool.length > 0) {
+            s1.feedback = { kind: 'muted', text: 'Tap a card first, then tap this box.' };
+            renderFeedbackBar(s1.feedback, s1.done ? 'The interface is a promise. Everything that keeps the promise is hidden.' : null);
+          }
+          return;
+        }
+        placeCardInBox(s1.selectedId, def.type);
+      });
+
+      boxes.appendChild(box);
+    });
+
+    layout.appendChild(tray);
+    layout.appendChild(boxes);
+    elBody.innerHTML = '';
+    elBody.appendChild(layout);
+
+    renderFeedbackBar(
+      s1.feedback,
+      s1.done ? 'The interface is a promise. Everything that keeps the promise is hidden.' : null
+    );
+  }
+
+  /* =========================================================================
+   * 7. STEP 2: TRY TO REACH INSIDE (Predict & run -> 2 one-way buttons)
+   * ========================================================================= */
+  function predictAndRunStep2(lineSpec, predictedCompiles) {
+    const s2 = state.s2;
+    const res = evaluateStep2Line(lineSpec, { implType: s2.implType, itemsPublic: s2.itemsPublic }, s2.stack);
+    const actualCompiles = !res.blocked;
+    const predictedRight = predictedCompiles === actualCompiles;
+
+    s2.tested[lineSpec.id] = true;
+    s2.predictions[lineSpec.id] = predictedRight;
+    s2.results[lineSpec.id] = res;
+    s2.activeLine = lineSpec.targetLine;
+
+    const resultSummary = res.blocked
+      ? `${res.error}${res.detail ? ' (' + res.detail + ')' : ''}`
+      : res.msg;
+    s2.feedback = {
+      kind: predictedRight ? 'ok' : 'blocked',
+      text: `${predictedRight ? 'You predicted right.' : 'Not what you predicted.'} ${resultSummary}`
+    };
+
+    renderAll();
+  }
+
+  function renderStep2() {
+    const s2 = state.s2;
+    const testedCount = STEP2_LINES.filter(l => s2.tested[l.id]).length;
+    const allTested = testedCount === STEP2_LINES.length;
+
+    if (!allTested) {
+      elInstruction.textContent = 'Part 1 of 2 — Will each line compile? Tap Compiles or Error.';
+      elCounterPill.textContent = `Run: ${testedCount}/5`;
+    } else if (!s2.itemsPublic) {
+      elInstruction.textContent = 'Part 2 of 2 — What if items were public? Tap the button.';
+      elCounterPill.textContent = 'Part 2';
+    } else if (!s2.swapped) {
+      elInstruction.textContent = 'Part 2 of 2 — Now replace ArrayStack with LinkedStack. Tap the button.';
+      elCounterPill.textContent = 'Part 2';
+    } else {
+      elInstruction.textContent = 'Done — tap Next.';
+      elCounterPill.textContent = 'Done';
+    }
+
+    const wrap = document.createDocumentFragment();
+    const bridge = document.createElement('p');
+    bridge.className = 'bridge-line';
+    bridge.innerHTML = 'You chose what to hide. Now see what <code>private</code> actually does.';
+    wrap.appendChild(bridge);
+
+    const grid = document.createElement('div');
+    grid.className = 's2-grid';
+
+    // Left column: declaration + 5 lines + Part 2 one-way action button
+    const appCol = document.createElement('div');
+    appCol.className = 's2-col';
+
+    const decl = document.createElement('div');
+    decl.className = 'decl-banner';
+    const declType = s2.implType;
+    decl.innerHTML = `<span class="tok-kw">${declType}</span>&lt;String&gt; undo = <span class="tok-kw">new</span> ${declType}&lt;&gt;();`;
+    appCol.appendChild(decl);
+
+    const linesWrap = document.createElement('div');
+    linesWrap.className = 'app-lines';
+
+    STEP2_LINES.forEach((line, idx) => {
+      const res = s2.results[line.id];
+      const card = document.createElement('div');
+      card.className = 'app-line-card' + (res ? (res.blocked ? ' state-blocked' : ' state-ok') : '');
+
+      const top = document.createElement('div');
+      top.className = 'app-line-top';
+
+      const codeSpan = document.createElement('div');
+      codeSpan.className = 'app-code-wrap';
+      codeSpan.textContent = `${idx + 1}. ${line.code}`;
+      top.appendChild(codeSpan);
+
+      if (!res) {
+        const actions = document.createElement('div');
+        actions.className = 'predict-actions';
+
+        const btnOk = document.createElement('button');
+        btnOk.type = 'button';
+        btnOk.className = 'btn compact';
+        btnOk.textContent = 'Compiles';
+        btnOk.setAttribute('aria-label', `Predict line ${idx + 1} compiles: ${line.code}`);
+        btnOk.addEventListener('click', () => predictAndRunStep2(line, true));
+
+        const btnErr = document.createElement('button');
+        btnErr.type = 'button';
+        btnErr.className = 'btn compact';
+        btnErr.textContent = 'Error';
+        btnErr.setAttribute('aria-label', `Predict line ${idx + 1} gives error: ${line.code}`);
+        btnErr.addEventListener('click', () => predictAndRunStep2(line, false));
+
+        actions.appendChild(btnOk);
+        actions.appendChild(btnErr);
+        top.appendChild(actions);
+      }
+
+      card.appendChild(top);
+
+      if (res) {
+        const resLine = document.createElement('div');
+        resLine.className = 'line-result ' + (res.blocked ? 'blocked' : 'ok');
+        const verdict = s2.rerun[line.id]
+          ? '(after the change)'
+          : (s2.predictions[line.id] ? 'You predicted right.' : 'Not what you predicted.');
+        const msgText = res.blocked
+          ? `${res.error}${res.detail ? ' — ' + res.detail : ''}`
+          : res.msg;
+        resLine.innerHTML = `${res.blocked ? ICONS.blocked : ICONS.ok}<span>${escapeHtml(msgText)}</span><span class="verdict-note">${verdict}</span>`;
+        card.appendChild(resLine);
+      }
+
+      linesWrap.appendChild(card);
+    });
+    appCol.appendChild(linesWrap);
+
+    if (allTested && !s2.done) {
+      const p2Bar = document.createElement('div');
+      p2Bar.className = 's2-part2-bar';
+
+      if (!s2.itemsPublic) {
+        const btnPublic = document.createElement('button');
+        btnPublic.type = 'button';
+        btnPublic.className = 'btn primary';
+        btnPublic.innerHTML = 'Make <code>items</code> public';
+        btnPublic.addEventListener('click', () => {
+          s2.itemsPublic = true;
+          const line4 = STEP2_LINES[3];
+          const res4 = evaluateStep2Line(line4, { implType: s2.implType, itemsPublic: true }, s2.stack);
+          s2.results[line4.id] = res4;
+          s2.rerun[line4.id] = true;
+          s2.activeLine = 'items';
+          s2.feedback = {
+            kind: 'ok',
+            text: res4.msg
+          };
+          renderAll();
+        });
+        p2Bar.appendChild(btnPublic);
+      } else if (!s2.swapped) {
+        const btnSwap = document.createElement('button');
+        btnSwap.type = 'button';
+        btnSwap.className = 'btn primary';
+        btnSwap.textContent = 'Replace with LinkedStack';
+        btnSwap.addEventListener('click', () => {
+          s2.implType = 'LinkedStack';
+          s2.stack = new RealLinkedStack();
+          s2.swapped = true;
+          s2.done = true;
+
+          // Re-run all 5 lines against the new class so no line shows a stale ArrayStack error
+          STEP2_LINES.forEach(l => {
+            s2.results[l.id] = evaluateStep2Line(l, { implType: 'LinkedStack', itemsPublic: true }, s2.stack);
+            s2.rerun[l.id] = true;
+          });
+          s2.activeLine = 'items';
+          s2.feedback = {
+            kind: 'blocked',
+            text: 'Replaced with LinkedStack: lines 1–2 still compile, but undo.items[0] breaks — LinkedStack has no items.'
+          };
+          renderAll();
+        });
+        p2Bar.appendChild(btnSwap);
+      }
+
+      appCol.appendChild(p2Bar);
+    }
+
+    // Right column: Class code panel with highlighted line
+    const codeCol = document.createElement('div');
+    codeCol.className = 's2-col';
+
+    const codePanel = document.createElement('div');
+    codePanel.className = 'code-panel';
+    codePanel.setAttribute('aria-label', `${s2.implType} class code`);
+
+    const hlClass = (key) => {
+      if (s2.activeLine !== key) return '';
+      if (key === 'push' || key === 'isEmpty') return ' hl-ok';
+      if (key === 'items' && s2.itemsPublic && s2.implType === 'ArrayStack') return ' hl-blocked';
+      return ' hl-blocked';
+    };
+
+    if (s2.implType === 'ArrayStack') {
+      const itemsVis = s2.itemsPublic ? '<span class="tok-err">public</span>' : '<span class="tok-priv">private</span>';
+      const itemsHl = s2.itemsPublic ? ' hl-blocked' : hlClass('items');
+      codePanel.innerHTML = `
+        <span class="code-line"><span class="tok-kw">public class</span> ArrayStack&lt;E&gt; <span class="tok-kw">implements</span> SimpleStack&lt;E&gt; {</span>
+        <span class="code-line${itemsHl}">  ${itemsVis} E[] items;         <span class="tok-com">// ${s2.itemsPublic ? 'public now' : 'hidden'}</span></span>
+        <span class="code-line${hlClass('top')}">  <span class="tok-priv">private</span> int top = -1;      <span class="tok-com">// hidden</span></span>
+        <span class="code-line${hlClass('grow')}">  <span class="tok-priv">private</span> void grow() { ... } <span class="tok-com">// hidden</span></span>
+        <span class="code-line${hlClass('push')}">  <span class="tok-kw">public</span> void push(E x) { ... }</span>
+        <span class="code-line${hlClass('isEmpty')}">  <span class="tok-kw">public</span> boolean isEmpty() { ... }</span>
+        <span class="code-line">}</span>
+      `;
+    } else {
+      codePanel.innerHTML = `
+        <span class="code-line"><span class="tok-kw">public class</span> LinkedStack&lt;E&gt; <span class="tok-kw">implements</span> SimpleStack&lt;E&gt; {</span>
+        <span class="code-line${hlClass('items')}">  <span class="tok-priv">private</span> Node&lt;E&gt; head;      <span class="tok-com">// no items[]</span></span>
+        <span class="code-line">  <span class="tok-priv">private static class</span> Node&lt;E&gt; { ... }</span>
+        <span class="code-line${hlClass('push')}">  <span class="tok-kw">public</span> void push(E x) { ... }</span>
+        <span class="code-line${hlClass('isEmpty')}">  <span class="tok-kw">public</span> boolean isEmpty() { ... }</span>
+        <span class="code-line">}</span>
+      `;
+    }
+    codeCol.appendChild(codePanel);
+
+    grid.appendChild(appCol);
+    grid.appendChild(codeCol);
+    wrap.appendChild(grid);
+
+    elBody.innerHTML = '';
+    elBody.appendChild(wrap);
+
+    renderFeedbackBar(
+      s2.feedback,
+      s2.done ? 'If the app uses the inside, you can never change the inside. private protects both sides.' : null
+    );
+  }
+
+  /* =========================================================================
+   * 8. STEP 3: DON'T ASSUME WHO'S USING IT
+   * ========================================================================= */
+  function handleStep3Choice(choice, picked) {
+    const s3 = state.s3;
+    if (picked === choice.correct) {
+      s3.answers[choice.id] = picked;
+      delete s3.wrongHints[choice.id];
+      s3.activePreview = choice.id;
+      s3.feedback = {
+        kind: 'ok',
+        text: choice.okMsg
+      };
+      s3.done = STEP3_CHOICES.every(c => s3.answers[c.id] === c.correct) && s3.followupDone;
+    } else {
+      s3.wrongHints[choice.id] = choice.wrongMsg;
+      s3.activePreview = choice.id;
+      s3.feedback = { kind: 'blocked', text: choice.wrongMsg };
+    }
+    renderAll();
+  }
+
+  function renderStep3() {
+    const s3 = state.s3;
+    const c3Solved = s3.answers.c3 === 'not_fine';
+    const answeredCount = STEP3_CHOICES.filter(c => s3.answers[c.id] === c.correct).length + (s3.followupDone ? 1 : 0);
+
+    elInstruction.textContent = (c3Solved && !s3.followupDone)
+      ? 'One more: what if the limit is written in the documentation?'
+      : 'These choices were made inside ArrayStack. Fine or not fine?';
+    elCounterPill.textContent = `Checked: ${answeredCount}/4`;
+
+    const wrap = document.createDocumentFragment();
+    const bridge = document.createElement('p');
+    bridge.className = 'bridge-line';
+    bridge.textContent = 'Step 2: the app must not touch the inside. Now the reverse: the inside must not assume anything about the app.';
+    wrap.appendChild(bridge);
+
+    const layout = document.createElement('div');
+    layout.className = 's3-layout';
+
+    const list = document.createElement('div');
+    list.className = 'choice-list';
+
+    STEP3_CHOICES.forEach((choice, idx) => {
+      const solved = s3.answers[choice.id] === choice.correct;
+      const card = document.createElement('div');
+      card.className = 'choice-card' + (solved ? ' resolved-ok' : '');
+
+      const prompt = document.createElement('div');
+      prompt.className = 'choice-prompt';
+      prompt.innerHTML = `${idx + 1}. ${choice.prompt}`;
+      card.appendChild(prompt);
+
+      const actions = document.createElement('div');
+      actions.className = 'choice-actions';
+
+      const btnFine = document.createElement('button');
+      btnFine.type = 'button';
+      btnFine.className = 'btn compact' + (solved && choice.correct === 'fine' ? ' primary' : '');
+      btnFine.textContent = 'Fine';
+      btnFine.setAttribute('aria-pressed', String(solved && choice.correct === 'fine'));
+      btnFine.addEventListener('click', () => handleStep3Choice(choice, 'fine'));
+
+      const btnNotFine = document.createElement('button');
+      btnNotFine.type = 'button';
+      btnNotFine.className = 'btn compact' + (solved && choice.correct === 'not_fine' ? ' primary' : '');
+      btnNotFine.textContent = 'Not fine';
+      btnNotFine.setAttribute('aria-pressed', String(solved && choice.correct === 'not_fine'));
+      btnNotFine.addEventListener('click', () => handleStep3Choice(choice, 'not_fine'));
+
+      actions.appendChild(btnFine);
+      actions.appendChild(btnNotFine);
+
+      if (s3.wrongHints[choice.id] && !solved) {
+        const showBtn = document.createElement('button');
+        showBtn.type = 'button';
+        showBtn.className = 'btn compact';
+        showBtn.textContent = 'Show me';
+        showBtn.addEventListener('click', () => handleStep3Choice(choice, choice.correct));
+        actions.appendChild(showBtn);
+      }
+
+      card.appendChild(actions);
+
+      if (solved) {
+        const fb = document.createElement('div');
+        fb.className = 'choice-feedback ok';
+        fb.innerHTML = `${ICONS.ok}<span>${escapeHtml(choice.okMsg)}</span>`;
+        card.appendChild(fb);
+      } else if (s3.wrongHints[choice.id]) {
+        const hint = document.createElement('div');
+        hint.className = 'choice-feedback blocked';
+        hint.innerHTML = `${ICONS.blocked}<span>${escapeHtml(s3.wrongHints[choice.id])}</span>`;
+        card.appendChild(hint);
+      }
+
+      if (choice.id === 'c3' && solved) {
+        const fu = document.createElement('div');
+        fu.className = 'followup-box' + (s3.followupDone ? ' resolved-ok' : '');
+        fu.innerHTML = `<div class="choice-prompt">Follow-up: What if the limit is written in the interface documentation?</div>`;
+        const fuActions = document.createElement('div');
+        fuActions.className = 'choice-actions';
+
+        const btnDocOk = document.createElement('button');
+        btnDocOk.type = 'button';
+        btnDocOk.className = 'btn compact' + (s3.followupDone ? ' primary' : '');
+        btnDocOk.textContent = 'Fine';
+        btnDocOk.setAttribute('aria-pressed', String(s3.followupDone));
+        btnDocOk.addEventListener('click', () => {
+          s3.followupDone = true;
+          s3.followupWrong = false;
+          s3.activePreview = 'c3_doc';
+          s3.done = STEP3_CHOICES.every(c => s3.answers[c.id] === c.correct) && s3.followupDone;
+          s3.feedback = {
+            kind: 'ok',
+            text: 'Then it is an honest, documented limitation, and the user can decide.'
+          };
+          renderAll();
+        });
+
+        const btnDocBad = document.createElement('button');
+        btnDocBad.type = 'button';
+        btnDocBad.className = 'btn compact';
+        btnDocBad.textContent = 'Still not fine';
+        btnDocBad.addEventListener('click', () => {
+          s3.followupWrong = true;
+          s3.feedback = {
+            kind: 'blocked',
+            text: 'Wait — if it is in the docs, the bracket checker knows beforehand and chooses a bigger stack!'
+          };
+          renderAll();
+        });
+
+        fuActions.appendChild(btnDocOk);
+        fuActions.appendChild(btnDocBad);
+        fu.appendChild(fuActions);
+
+        if (s3.followupDone) {
+          const fuRes = document.createElement('div');
+          fuRes.className = 'choice-feedback ok';
+          fuRes.innerHTML = `${ICONS.ok}<span>Then it is an honest, documented limitation, and the user can decide.</span>`;
+          fu.appendChild(fuRes);
+        } else if (s3.followupWrong) {
+          const fuHint = document.createElement('div');
+          fuHint.className = 'choice-feedback blocked';
+          fuHint.innerHTML = `${ICONS.blocked}<span>Because it is documented in the interface, it is no longer a hidden trap.</span>`;
+          fu.appendChild(fuHint);
+        }
+
+        card.appendChild(fu);
+      }
+
+      list.appendChild(card);
+    });
+
+    const panel = document.createElement('div');
+    panel.className = 'apps-panel';
+    const previewTitle = s3.activePreview === 'c1' ? 'Running Choice 1'
+      : s3.activePreview === 'c2' ? 'Running Choice 2'
+      : s3.activePreview === 'c3' ? 'Running Choice 3 (hidden limit)'
+      : s3.activePreview === 'c3_doc' ? 'Running Choice 3 (documented limit)'
+      : 'Three apps using one ArrayStack';
+
+    panel.innerHTML = `<span class="role-badge iface">${ICONS.iface} ${previewTitle}</span>`;
+
+    const apps = s3.activePreview === 'c3_doc'
+      ? simulateStep3Apps('c3', true)
+      : simulateStep3Apps(s3.activePreview, false);
+
+    apps.forEach(app => {
+      const box = document.createElement('div');
+      box.className = 'app-consumer' + (app.status === 'ok' ? ' ok' : app.status === 'bad' ? ' bad' : '');
+      const badge = app.status === 'ok' ? `<span class="role-badge ok">${ICONS.ok} OK</span>`
+        : app.status === 'bad' ? `<span class="role-badge blocked">${ICONS.blocked} Fails</span>`
+        : `<span class="role-badge hidden">Idle</span>`;
+      box.innerHTML = `
+        <div class="app-consumer-name"><span>${escapeHtml(app.name)}</span>${badge}</div>
+        <div class="app-consumer-out">${escapeHtml(app.out)}</div>
+      `;
+      panel.appendChild(box);
+    });
+
+    layout.appendChild(list);
+    layout.appendChild(panel);
+    wrap.appendChild(layout);
+
+    elBody.innerHTML = '';
+    elBody.appendChild(wrap);
+
+    renderFeedbackBar(
+      s3.feedback,
+      s3.done ? 'The inside must not assume anything about the app. Then one stack can serve many apps.' : null
+    );
+  }
+
+  /* =========================================================================
+   * 9. STEP 4: THE CONTRACT (Part 1: write docs -> Part 2: keep docs true)
+   * ========================================================================= */
+  function toggleStep4Fragment(frag) {
+    const s4 = state.s4;
+    const exists = s4.selected.includes(frag.id);
+    if (exists) {
+      s4.selected = s4.selected.filter(id => id !== frag.id);
+      s4.feedback = { kind: 'muted', text: `Removed "${frag.text}".` };
+    } else {
+      s4.selected.push(frag.id);
+      if (!frag.correct) {
+        s4.feedback = { kind: 'blocked', text: `${frag.feedback} Tap it again to remove it.` };
+      } else {
+        const correctChosen = s4.selected.filter(id => STEP4_FRAGMENTS.find(f => f.id === id)?.correct);
+        const decoyChosen = s4.selected.filter(id => !STEP4_FRAGMENTS.find(f => f.id === id)?.correct);
+        if (correctChosen.length === 4 && decoyChosen.length === 0) {
+          s4.feedback = { kind: 'ok', text: 'All 4 contract lines are in place! Now tap Generate documentation.' };
+        } else {
+          s4.feedback = { kind: 'ok', text: `Added "${frag.text}".` };
+        }
+      }
+    }
+    renderAll();
+  }
+
+  function renderGeneratedDocCard(selectedIds) {
+    const docs = buildGeneratedDocs(selectedIds);
+    const docCard = document.createElement('div');
+    docCard.className = 'doc-output-card';
+    docCard.id = 'generated-doc-card';
+
+    let html = `
+      <div class="doc-output-head">
+        <strong>Class ArrayStack&lt;E&gt; — Documentation</strong>
+        <span class="role-badge iface">${ICONS.iface} interface only</span>
+      </div>
+    `;
+    docs.forEach(m => {
+      html += `
+        <div class="doc-method">
+          <div class="doc-method-sig">${escapeHtml(m.signature)}</div>
+          <div>${escapeHtml(m.summary)}</div>
+          ${m.details.map(d => `<div class="drop-box-sub">${escapeHtml(d)}</div>`).join('')}
+        </div>
+      `;
+    });
+    docCard.innerHTML = html;
+    return docCard;
+  }
+
+  function renderStep4() {
+    const s4 = state.s4;
+    const wrap = document.createDocumentFragment();
+
+    const bridge = document.createElement('p');
+    bridge.className = 'bridge-line';
+    bridge.textContent = 'The user never reads your code. They read the documentation, so it is part of the interface.';
+    wrap.appendChild(bridge);
+
+    if (s4.part === 1) {
+      elInstruction.textContent = 'Part 1 of 2 — Build the javadoc for pop(). Tap the lines it needs.';
+
+      const selectedFrags = STEP4_FRAGMENTS
+        .filter(f => s4.selected.includes(f.id))
+        .sort((a, b) => a.order - b.order);
+      const correctCount = selectedFrags.filter(f => f.correct).length;
+      const decoyCount = selectedFrags.filter(f => !f.correct).length;
+      const readyToGenerate = correctCount === 4 && decoyCount === 0;
+
+      elCounterPill.textContent = `Part 1: ${correctCount}/4 lines`;
+
+      const layout = document.createElement('div');
+      layout.className = 's4-layout';
+
+      const left = document.createElement('div');
+      left.className = 's4-col';
+
+      const pool = document.createElement('div');
+      pool.className = 'frag-pool';
+      STEP4_FRAGMENTS.forEach(frag => {
+        const isSel = s4.selected.includes(frag.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'frag-btn' + (isSel ? (' selected' + (frag.correct ? '' : ' decoy')) : '');
+        btn.setAttribute('aria-pressed', String(isSel));
+        const tag = isSel ? (frag.correct ? ICONS.ok : ICONS.blocked) : '+';
+        btn.innerHTML = `<span>${escapeHtml(frag.text)}</span><span>${tag}</span>`;
+        btn.addEventListener('click', () => toggleStep4Fragment(frag));
+        pool.appendChild(btn);
+      });
+      left.appendChild(pool);
+
+      const genBtn = document.createElement('button');
+      genBtn.type = 'button';
+      genBtn.className = 'btn' + (readyToGenerate ? ' primary' : '');
+      genBtn.disabled = !readyToGenerate;
+      genBtn.textContent = 'Generate documentation';
+      genBtn.addEventListener('click', () => {
+        if (!readyToGenerate) return;
+        s4.docsGenerated = true;
+        s4.part = 2;
+        s4.showDocs = true;
+        s4.feedback = {
+          kind: 'ok',
+          text: 'Documentation generated — only public methods appear. Now check each comment in Part 2.'
+        };
+        renderAll();
+      });
+      left.appendChild(genBtn);
+
+      const right = document.createElement('div');
+      right.className = 's4-col';
+
+      const codePanel = document.createElement('div');
+      codePanel.className = 'code-panel';
+
+      const topCode = document.createElement('div');
+      topCode.innerHTML = `
+        <span class="code-line"><span class="tok-kw">public class</span> ArrayStack&lt;E&gt; <span class="tok-kw">implements</span> SimpleStack&lt;E&gt; {</span>
+        <span class="code-line">  <span class="tok-priv">private</span> E[] items;</span>
+        <span class="code-line">  <span class="tok-priv">private</span> int top = -1;</span>
+        <span class="code-line">  <span class="tok-priv">private</span> void grow() { ... }</span>
+        <span class="code-line">  <span class="tok-com">/**</span></span>
+      `;
+      codePanel.appendChild(topCode);
+
+      const slotList = document.createElement('div');
+      slotList.className = 'javadoc-slot-list';
+      if (selectedFrags.length === 0) {
+        const emptyNote = document.createElement('span');
+        emptyNote.className = 'code-line';
+        emptyNote.innerHTML = `<span class="tok-com">   * (empty javadoc — tap fragments to add)</span>`;
+        slotList.appendChild(emptyNote);
+      } else {
+        selectedFrags.forEach(frag => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'javadoc-chip' + (frag.correct ? '' : ' decoy');
+          chip.setAttribute('aria-label', `Remove ${frag.text}`);
+          chip.innerHTML = `<span> * ${escapeHtml(frag.text)}</span><span>&times;</span>`;
+          chip.addEventListener('click', () => toggleStep4Fragment(frag));
+          slotList.appendChild(chip);
+        });
+      }
+      codePanel.appendChild(slotList);
+
+      const botCode = document.createElement('div');
+      botCode.innerHTML = `
+        <span class="code-line">  <span class="tok-com"> */</span></span>
+        <span class="code-line hl-iface">  <span class="tok-kw">public</span> E pop() { ... }</span>
+        <span class="code-line">}</span>
+      `;
+      codePanel.appendChild(botCode);
+      right.appendChild(codePanel);
+
+      layout.appendChild(left);
+      layout.appendChild(right);
+      wrap.appendChild(layout);
+
+      elBody.innerHTML = '';
+      elBody.appendChild(wrap);
+      renderFeedbackBar(s4.feedback, null);
+      return;
+    }
+
+    // Part 2 of 2: Keep documentation true
+    elInstruction.textContent = 'Part 2 of 2 — One comment no longer matches its code. Tap it.';
+    elCounterPill.textContent = s4.done ? 'Done' : 'Part 2: find 1 mismatch';
+
+    const docBar = document.createElement('div');
+    docBar.className = 'doc-collapse-bar';
+    const docTitle = document.createElement('span');
+    docTitle.className = 'doc-collapse-title';
+    docTitle.innerHTML = `${ICONS.ok}<span>Documentation generated</span>`;
+    const toggleDocsBtn = document.createElement('button');
+    toggleDocsBtn.type = 'button';
+    toggleDocsBtn.className = 'btn compact';
+    toggleDocsBtn.textContent = s4.showDocs ? 'Hide' : 'Show';
+    toggleDocsBtn.setAttribute('aria-expanded', String(s4.showDocs));
+    toggleDocsBtn.addEventListener('click', () => {
+      s4.showDocs = !s4.showDocs;
+      renderAll();
+    });
+    docBar.appendChild(docTitle);
+    docBar.appendChild(toggleDocsBtn);
+    wrap.appendChild(docBar);
+
+    if (s4.showDocs) {
+      wrap.appendChild(renderGeneratedDocCard(s4.selected));
+    }
+
+    const layout = document.createElement('div');
+    layout.className = 's4-part2-layout' + (s4.found ? ' has-summary' : '');
+
+    const codePanel = document.createElement('div');
+    codePanel.className = 'code-panel';
+    codePanel.setAttribute('aria-label', 'ArrayStack source with javadoc comments');
+
+    const head = document.createElement('div');
+    head.innerHTML = `
+      <span class="code-line"><span class="tok-kw">public class</span> ArrayStack&lt;E&gt; <span class="tok-kw">implements</span> SimpleStack&lt;E&gt; {</span>
+      <span class="code-line">  <span class="tok-priv">private</span> E[] items; <span class="tok-priv">private</span> int top = -1;</span>
+    `;
+    codePanel.appendChild(head);
+
+    STEP4_PART2_METHODS.forEach(m => {
+      const cBtn = document.createElement('button');
+      cBtn.type = 'button';
+      const isFoundPeek = s4.found && m.id === 'peek';
+      cBtn.className = 'comment-btn'
+        + (isFoundPeek ? ' found-stale' : '')
+        + (s4.wrongTapped[m.id] ? ' wrong-tap' : '');
+      cBtn.setAttribute('aria-label', `Inspect javadoc comment for ${m.id}`);
+      cBtn.textContent = isFoundPeek ? m.fixedComment : m.comment;
+
+      cBtn.addEventListener('click', () => {
+        if (m.id === 'peek') {
+          s4.found = true;
+          s4.done = true;
+          s4.feedback = {
+            kind: 'ok',
+            text: 'Found it! The peek() comment promised null, but the code throws NoSuchElementException.'
+          };
+        } else {
+          s4.wrongTapped[m.id] = true;
+          s4.feedback = {
+            kind: 'blocked',
+            text: `Not ${m.id}(). Read what the code does when top == -1.`
+          };
+        }
+        renderAll();
+      });
+      codePanel.appendChild(cBtn);
+
+      m.code.forEach((lineStr, i) => {
+        const line = document.createElement('span');
+        const hl = (s4.found && m.id === 'peek' && i === 1) ? ' hl-blocked' : '';
+        line.className = 'code-line' + hl;
+        line.textContent = lineStr;
+        codePanel.appendChild(line);
+      });
+    });
+
+    const tail = document.createElement('span');
+    tail.className = 'code-line';
+    tail.textContent = '}';
+    codePanel.appendChild(tail);
+
+    const side = document.createElement('div');
+    side.className = 's4-col';
+
+    if (s4.found) {
+      const revealCard = document.createElement('div');
+      revealCard.className = 'doc-output-card';
+      revealCard.innerHTML = `
+        <span class="role-badge ok">${ICONS.ok} Comment updated</span>
+        <div>Was: 'or null if empty'. Code: throws NoSuchElementException. Update the docs whenever the code changes.</div>
+      `;
+      side.appendChild(revealCard);
+
+      const summaryCard = document.createElement('div');
+      summaryCard.className = 'summary-card';
+      summaryCard.innerHTML = `
+        <strong>Encapsulation summary</strong>
+        <div class="summary-row">${ICONS.iface}<div><strong>Show</strong> the interface: operation names, time complexity, exceptions, limitations, and the documentation that states them.</div></div>
+        <div class="summary-row">${ICONS.lock}<div><strong>Hide</strong> the implementation: private fields like <code>items</code> and <code>top</code>, and the method bodies.</div></div>
+        <div class="summary-row">${ICONS.ok}<div><strong>Neither side</strong> assumes anything about the other.</div></div>
+      `;
+      side.appendChild(summaryCard);
+    }
+
+    layout.appendChild(codePanel);
+    if (s4.found) layout.appendChild(side);
+    wrap.appendChild(layout);
+
+    elBody.innerHTML = '';
+    elBody.appendChild(wrap);
+
+    renderFeedbackBar(
+      s4.feedback,
+      s4.done ? 'The documentation is the contract. Keep it true.' : null
+    );
+  }
+
+  /* =========================================================================
+   * 10. NAVIGATION & KEYBOARD EVENTS
+   * ========================================================================= */
+  btnBack.addEventListener('click', () => setStep(state.currentStep - 1));
+  btnReset.addEventListener('click', () => resetCurrentStep());
+  btnNext.addEventListener('click', () => setStep(state.currentStep + 1));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const active = document.activeElement;
+    if (active && active.closest && active.closest('.code-panel') && !active.classList.contains('comment-btn')) {
+      return;
+    }
+    if (e.key === 'ArrowLeft' && state.currentStep > 1) {
+      e.preventDefault();
+      setStep(state.currentStep - 1);
+    } else if (e.key === 'ArrowRight' && state.currentStep < 4) {
+      e.preventDefault();
+      setStep(state.currentStep + 1);
+    }
+  });
+
+  /* =========================================================================
+   * 11. SELF TEST (Runs on load using console.assert)
+   * ========================================================================= */
+  function selfTest() {
+    // 1. Step 1 has 7 cards: 4 interface, 3 hidden, each with the expected box
+    const expectedBoxes = {
+      ops: 'interface',
+      time: 'interface',
+      exceptions: 'interface',
+      limits: 'interface',
+      items: 'hidden',
+      top: 'hidden',
+      bodies: 'hidden'
+    };
+    console.assert(STEP1_CARDS.length === 7, 'Step 1 must have 7 cards');
+    console.assert(STEP1_CARDS.filter(c => c.box === 'interface').length === 4, 'Step 1 must have 4 interface cards');
+    console.assert(STEP1_CARDS.filter(c => c.box === 'hidden').length === 3, 'Step 1 must have 3 hidden cards');
+    STEP1_CARDS.forEach(c => {
+      console.assert(expectedBoxes[c.id] === c.box, `Card ${c.id} has expected box ${expectedBoxes[c.id]}`);
+    });
+
+    // 2. Step 2, ArrayStack with items private: lines 1-2 compile; lines 3-5 blocked with exact errors
+    const testStack = new RealArrayStack();
+    const evals = STEP2_LINES.map(l => evaluateStep2Line(l, { implType: 'ArrayStack', itemsPublic: false }, testStack));
+    console.assert(evals[0].blocked === false, 'Line 1 (push) must compile');
+    console.assert(evals[1].blocked === false, 'Line 2 (isEmpty) must compile');
+    console.assert(evals[2].blocked === true && evals[2].error === 'error: top has private access in ArrayStack', 'Line 3 exact error');
+    console.assert(evals[3].blocked === true && evals[3].error === 'error: items has private access in ArrayStack', 'Line 4 exact error');
+    console.assert(evals[4].blocked === true && evals[4].error === 'error: grow() has private access in ArrayStack', 'Line 5 exact error');
+
+    // 3. Step 2, items public: line 4 compiles and its message does not contain a value (no "sun")
+    const publicLine4 = evaluateStep2Line(STEP2_LINES[3], { implType: 'ArrayStack', itemsPublic: true }, testStack);
+    console.assert(publicLine4.blocked === false, 'Line 4 must compile when items is public');
+    console.assert(!publicLine4.msg.includes('sun'), 'Public items message must not claim a runtime value like "sun"');
+
+    // 4. Step 2, LinkedStack: line 4 fails with error: cannot find symbol
+    const linkedStack = new RealLinkedStack();
+    const swappedLine4 = evaluateStep2Line(STEP2_LINES[3], { implType: 'LinkedStack', itemsPublic: true }, linkedStack);
+    console.assert(swappedLine4.blocked === true && swappedLine4.error === 'error: cannot find symbol', 'LinkedStack swap must report cannot find symbol');
+    // After the swap, no line may still mention ArrayStack in its error
+    STEP2_LINES.forEach(l => {
+      const r = evaluateStep2Line(l, { implType: 'LinkedStack', itemsPublic: true }, new RealLinkedStack());
+      console.assert(!(r.error || '').includes('ArrayStack'), `Line ${l.id} must not show an ArrayStack error after the swap`);
+    });
+
+    // 5. Step 4: generated documentation lists only the 4 public methods and no private names
+    const docMembers = buildGeneratedDocs(['desc', 'time', 'ret', 'throws']);
+    const privateNames = new Set(['items', 'top', 'grow', 'Node']);
+    console.assert(docMembers.length === 4, 'Generated documentation lists 4 public methods');
+    docMembers.forEach(m => {
+      console.assert(m.visibility === 'public', `Documented member ${m.name} must be public`);
+      console.assert(!privateNames.has(m.name), `Private member ${m.name} must not appear in docs`);
+      console.assert(!/\b(items|grow|Node)\b/.test(m.signature + ' ' + m.summary + ' ' + m.details.join(' ')), `No private names in ${m.name}`);
+    });
+
+    // 6. Step 4 Part 2: every comment except peek's contains "Time complexity", and only peek's comment mentions null
+    STEP4_PART2_METHODS.forEach(m => {
+      if (m.id !== 'peek') {
+        console.assert(m.comment.includes('Time complexity'), `${m.id} comment must contain Time complexity`);
+        console.assert(!m.comment.includes('null'), `${m.id} comment must not mention null`);
+      } else {
+        console.assert(m.comment.includes('null'), 'peek comment must mention null');
+      }
+    });
+
+    // 7. RealArrayStack.peek() on an empty stack throws NoSuchElementException
+    let peekThrew = false;
+    try {
+      new RealArrayStack().peek();
+    } catch (err) {
+      peekThrew = err.name === 'NoSuchElementException';
+    }
+    console.assert(peekThrew, 'RealArrayStack.peek() on empty stack must throw NoSuchElementException');
+  }
+
+  window.selfTest = selfTest;
+  selfTest();
+  renderAll();
+})();
+</script>
+</body>
+</html>
