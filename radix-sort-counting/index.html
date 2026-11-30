@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Radix sort in real code: counting instead of bins</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f7fb;
+    --surface: #ffffff;
+    --surface-2: #e8f0fa;
+    --border: #c6d3e6;
+    --ink: #14233d;
+    --muted: #5b6b86;
+    --accent: #0b67b0;
+    --amber: #9a5800;
+    --amber-soft: #fff1dc;
+    --red: #b8322a;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { overflow-x: hidden; }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+  }
+  button { font: inherit; color: inherit; touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .app {
+    max-width: 980px;
+    margin: 0 auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 0;
+  }
+
+  .head { display: flex; flex-direction: column; gap: 6px; }
+  .head-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .brand { font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+  .step-count { font-size: 0.85rem; font-weight: 700; color: var(--amber); }
+  .step-title { margin: 0; font-size: 1.25rem; color: var(--accent); }
+  .progress { display: flex; gap: 4px; }
+  .progress span { flex: 1; height: 5px; border-radius: 3px; background: var(--border); }
+  .progress span.done { background: var(--muted); }
+  .progress span.now { background: var(--accent); }
+
+  .prompt {
+    border-left: 6px solid var(--accent);
+    background: rgba(11, 103, 176, 0.08);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .prompt.choose { border-left-color: var(--amber); background: rgba(214, 140, 30, 0.08); }
+  .prompt.watch { border-left-color: var(--muted); background: rgba(91, 107, 134, 0.08); }
+  .say { font-size: 1.12rem; font-weight: 600; }
+  .say b { color: var(--accent); }
+  .prompt.choose .say b { color: var(--amber); }
+  .fb { font-size: 0.92rem; color: var(--muted); }
+  .fb.ok { color: var(--accent); }
+  .fb.warn { color: var(--amber); }
+
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    box-shadow: 0 1px 3px rgba(20, 35, 61, 0.06);
+  }
+  .label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .label b { color: var(--ink); }
+  .note { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.98rem; }
+  .note b { color: var(--accent); }
+  .note.ok { border-color: var(--accent); }
+
+  /* T1 cards */
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .card {
+    font-family: var(--mono);
+    font-size: 1.08rem;
+    font-weight: 700;
+    min-width: 58px;
+    min-height: 50px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.25s, transform 0.2s;
+  }
+  .card .d { color: var(--ink); }
+  .card .d.on { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .card .idx { font-size: 0.7rem; color: var(--muted); }
+  .card.now { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 0 0 3px rgba(11, 103, 176, 0.2); }
+  .card.gone { opacity: 0.3; }
+  .card.tie { border-color: var(--amber); background: rgba(214, 140, 30, 0.1); }
+  .card.tie .idx { color: var(--amber); }
+
+  /* R: one column per digit */
+  .rgrid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+  .rcol {
+    min-height: 64px;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: var(--mono);
+  }
+  button.rcol { cursor: pointer; }
+  button.rcol:hover { background: var(--surface-2); }
+  .rcol.now { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(11, 103, 176, 0.25); }
+  .rcol.hint { box-shadow: inset 0 0 0 3px var(--accent); }
+  .rcol .rd { font-size: 0.72rem; color: var(--muted); }
+  .rcol .rv { font-size: 1.2rem; font-weight: 800; color: var(--accent); }
+  .rcol .rc { font-size: 0.7rem; color: var(--amber); }
+  .rcol.unknown .rv { color: var(--muted); }
+
+  /* T2 slots */
+  .t2 { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+  .slot {
+    min-height: 54px;
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 1.02rem;
+  }
+  button.slot { cursor: pointer; }
+  button.slot:hover { background: var(--surface-2); }
+  .slot.full { border-style: solid; border-color: var(--accent); background: var(--surface-2); }
+  .slot.tie { border-color: var(--amber); }
+  .slot .idx { font-size: 0.7rem; color: var(--muted); font-weight: 600; }
+  .slot.tie .idx { color: var(--amber); }
+
+  .btn {
+    min-height: 46px;
+    min-width: 46px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(20, 35, 61, 0.08);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn.on { border-color: var(--accent); color: var(--accent); background: var(--surface-2); }
+  .ask {
+    background: var(--amber-soft);
+    border: 2px solid var(--amber);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ask p { margin: 0; font-weight: 600; font-size: 1.02rem; }
+  .ask .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ask .qnum { font-size: 0.75rem; font-weight: 800; color: var(--amber); text-transform: uppercase; letter-spacing: 0.06em; }
+  .facts { display: flex; flex-direction: column; gap: 6px; }
+  .fact { border-left: 3px solid var(--accent); padding: 4px 10px; font-size: 0.94rem; }
+  .fact b { color: var(--accent); }
+
+  .code {
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    background: #eef3f9;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 8px 10px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .codelines { display: flex; flex-direction: column; gap: 6px; }
+  .cline {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 0.84rem;
+    white-space: pre;
+    overflow-x: auto;
+    background: #eef3f9;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    min-height: 44px;
+  }
+  button.cline { cursor: pointer; }
+  .cline.seen { border-color: var(--accent); }
+  .cline-why { font-family: var(--sans); white-space: normal; font-size: 0.9rem; color: var(--accent); margin-top: 4px; }
+
+  /* Key splitter */
+  .keybar { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 2px; }
+  .bit { height: 30px; border-radius: 3px; }
+  .bit.a { background: rgba(11, 103, 176, 0.55); }
+  .bit.b { background: rgba(214, 140, 30, 0.55); }
+  .chunks { display: grid; gap: 2px; font-size: 0.72rem; color: var(--muted); text-align: center; }
+  .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .metric { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+  .metric .mv { font-family: var(--mono); font-size: 1.15rem; font-weight: 800; color: var(--accent); }
+  .metric .ml { font-size: 0.76rem; color: var(--muted); }
+  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(11, 103, 176, 0.6); }
+    70% { box-shadow: 0 0 0 10px rgba(11, 103, 176, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(11, 103, 176, 0); }
+  }
+  @keyframes zone {
+    0%, 100% { outline-color: rgba(11, 103, 176, 0.2); }
+    50% { outline-color: rgba(11, 103, 176, 0.9); }
+  }
+  .nav .next.ready { animation: pulse 1.8s ease-out infinite; }
+  .zone { outline: 2px dashed rgba(11, 103, 176, 0.6); outline-offset: 4px; border-radius: 10px; animation: zone 1.8s ease-in-out infinite; }
+
+  .nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0 12px;
+    background: linear-gradient(to bottom, rgba(244, 247, 251, 0), var(--bg) 30%);
+  }
+  .nav .next[hidden] { display: none; }
+  .nav .next.ready { background: var(--accent); color: #ffffff; border-color: var(--accent); font-weight: 800; }
+  .nav .finish { color: var(--accent); font-weight: 700; }
+
+  @media (max-width: 639px) {
+    .rgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .t2 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .card { min-width: 54px; font-size: 1rem; }
+    .say { font-size: 1.04rem; }
+    .step-title { font-size: 1.1rem; }
+    .metric .mv { font-size: 1rem; }
+    .code, .cline { font-size: 0.76rem; }
+  }
+
+  @media (max-height: 460px) and (orientation: landscape) {
+    .app { gap: 6px; padding-top: 6px; }
+    .head-top { display: none; }
+    .head { flex-direction: row; align-items: center; gap: 12px; }
+    .step-title { font-size: 0.95rem; white-space: nowrap; }
+    .progress { flex: 1; }
+    .prompt { padding: 5px 10px; }
+    .say { font-size: 0.92rem; }
+    .fb { font-size: 0.8rem; }
+    .stage { padding: 6px 8px; gap: 6px; }
+    .note { padding: 6px 8px; font-size: 0.86rem; }
+    .row { gap: 4px; flex-wrap: nowrap; }
+    .card { min-width: 0; flex: 1 1 0; min-height: 40px; font-size: 0.86rem; }
+    .rcol { min-height: 46px; }
+    .rcol .rv { font-size: 1rem; }
+    .slot { min-height: 44px; font-size: 0.88rem; }
+    .label { font-size: 0.68rem; }
+    .ask { padding: 6px 8px; gap: 6px; }
+    .code, .cline { font-size: 0.76rem; padding: 5px 8px; }
+    .nav { padding: 4px 0 6px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; }
+    .nav .next.ready, .zone { animation: none !important; }
+    .nav .next.ready { box-shadow: 0 0 0 3px rgba(11, 103, 176, 0.4); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <div class="head-top">
+      <span class="brand">Radix sort in real code: counting instead of bins</span>
+      <span class="step-count" id="stepCount"></span>
+    </div>
+    <h1 class="step-title" id="stepTitle"></h1>
+    <div class="progress" id="progress" aria-hidden="true"></div>
+  </header>
+
+  <section class="prompt" id="prompt" aria-live="polite">
+    <div class="say" id="say"></div>
+    <div class="fb" id="fb" hidden></div>
+  </section>
+
+  <main class="stage" id="stage"></main>
+
+  <nav class="nav" aria-label="Step navigation">
+    <button type="button" class="btn" id="back">&#9664; Back</button>
+    <span class="finish" id="finish" hidden>&#10003; Finished</span>
+    <button type="button" class="btn next" id="next" hidden>Next &#9654;</button>
+  </nav>
+</div>
+
+<script>
+"use strict";
+
+// ===========================================================================
+// Data: the handout's Figure 6.4 (p. 75), one pass on the last digit
+// ===========================================================================
+const T1 = [123, 345, 543, 230, 533, 325, 343, 231, 324];
+const key = (v) => v % 10;
+const COUNTS = Array(10).fill(0);
+T1.forEach((v) => COUNTS[key(v)]++);
+const START = [];
+COUNTS.reduce((sum, c, d) => { START[d] = sum; return sum + c; }, 0);
+const PLACE = (() => {
+  const R = START.slice();
+  return T1.map((v, i) => ({ i, v, d: key(v), dest: R[key(v)]++ }));
+})();
+const T2_FINAL = (() => { const t = Array(9).fill(null); PLACE.forEach((p) => { t[p.dest] = p.v; }); return t; })();
+const TIES = [123, 543, 533, 343];
+
+function same(a, b) { return a.length === b.length && a.every((v, i) => v === b[i]); }
+function selfTest() {
+  const checks = [
+    same(COUNTS, [1, 1, 0, 4, 1, 2, 0, 0, 0, 0]),
+    same(START, [0, 1, 2, 2, 6, 7, 9, 9, 9, 9]),
+    same(T2_FINAL, [230, 231, 123, 543, 533, 343, 324, 345, 325]),
+    same(PLACE.map((p) => p.dest), [2, 7, 3, 0, 4, 8, 5, 1, 6]),
+  ];
+  checks.forEach((ok, i) => console.assert(ok, "selfTest " + i));
+  return checks.every(Boolean);
+}
+
+// ===========================================================================
+// Step engine
+// ===========================================================================
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TICK_MS = REDUCED ? 150 : 650;
+const S = { step: 0, token: 0 };
+let ctx = {};
+
+function later(ms, fn) {
+  const t = S.token;
+  setTimeout(() => { if (t === S.token) fn(); }, ms);
+}
+
+function t1HTML(o = {}) {
+  return `<div class="row">${T1.map((v, i) => {
+    const s = String(v);
+    const cls = ["card", o.cur === i ? "now" : "", o.done !== undefined && i < o.done ? "gone" : "", o.ties && TIES.includes(v) ? "tie" : ""].filter(Boolean).join(" ");
+    const sub = o.ties && TIES.includes(v) ? `#${TIES.indexOf(v) + 1}` : `[${i}]`;
+    return `<span class="${cls}"><span><span class="d">${s[0]}</span><span class="d">${s[1]}</span><span class="d on">${s[2]}</span></span><span class="idx">${sub}</span></span>`;
+  }).join("")}</div>`;
+}
+
+function rHTML(vals, o = {}) {
+  return `<div class="rgrid${o.tappable ? " zone" : ""}">${vals.map((val, d) => {
+    const tag = o.tappable ? "button" : "div";
+    const attrs = o.tappable ? `type="button" data-act="r" data-v="${d}" aria-label="R[${d}]"` : "";
+    const unknown = o.unknownFrom !== undefined && d >= o.unknownFrom;
+    const cls = ["rcol", o.now === d ? "now" : "", o.hint === d ? "hint" : "", unknown ? "unknown" : ""].filter(Boolean).join(" ");
+    const count = o.showCount ? `<span class="rc">count ${COUNTS[d]}</span>` : "";
+    return `<${tag} class="${cls}" ${attrs}><span class="rd">R[${d}]</span><span class="rv">${unknown ? "?" : val}</span>${count}</${tag}>`;
+  }).join("")}</div>`;
+}
+
+function t2HTML(slots, o = {}) {
+  return `<div class="t2${o.tappable ? " zone" : ""}">${slots.map((v, i) => {
+    const full = v !== null;
+    const tag = o.tappable && !full ? "button" : "div";
+    const attrs = tag === "button" ? `type="button" data-act="slot" data-v="${i}" aria-label="T2 slot ${i}"` : "";
+    const tie = o.ties && full && TIES.includes(v);
+    const cls = ["slot", full ? "full" : "", tie ? "tie" : ""].filter(Boolean).join(" ");
+    const sub = tie ? `#${TIES.indexOf(v) + 1} [${i}]` : `[${i}]`;
+    return `<${tag} class="${cls}" ${attrs}><span>${full ? v : "&#183;"}</span><span class="idx">${sub}</span></${tag}>`;
+  }).join("")}</div>`;
+}
+
+function codeHTML(line) { return `<div class="code">${line}</div>`; }
+
+// One question at a time; the fact appears as the explanation
+function quizView(st, qs) {
+  const parts = [];
+  for (let k = 0; k < qs.length; k++) {
+    const q = qs[k];
+    if (st.answered[q.id]) { parts.push(`<div class="fact">&#10003; ${q.fact}</div>`); continue; }
+    parts.push(`
+      <div class="ask zone">
+        <span class="qnum">Question ${k + 1} of ${qs.length}</span>
+        <p>${q.q}</p>
+        <div class="opts">${q.opts.map(([id, label]) => `<button type="button" class="btn" data-act="quiz" data-q="${q.id}" data-o="${id}">${label}</button>`).join("")}</div>
+      </div>`);
+    break;
+  }
+  return `<div class="facts">${parts.join("")}</div>`;
+}
+
+function quizOn(st, qs, el) {
+  const q = qs.find((x) => x.id === el.dataset.q);
+  const o = el.dataset.o;
+  if (o === q.right) {
+    st.answered[q.id] = true;
+    st.done = qs.every((x) => st.answered[x.id]);
+    st.fb = { tone: "ok", text: "Correct!" };
+  } else {
+    st.fb = { tone: "warn", text: q.wrong[o] };
+  }
+  paint();
+}
+
+// ===========================================================================
+// The seven screens
+// ===========================================================================
+const BITS_QS = [
+  {
+    id: "bins",
+    q: "With r = 16 bits per pass, how many counters does R need?",
+    opts: [["a", "16"], ["b", "256"], ["c", "65 536"]],
+    right: "c",
+    wrong: { a: "16 is r itself. R needs one counter for every possible 16-bit value. Try r = 16 above.", b: "256 = 2⁸ is for r = 8. Try r = 16 above." },
+    fact: "One counter per possible value: <b>2<sup>r</sup></b>. For r = 16 that is 65 536 counters, about 256 KiB.",
+  },
+  {
+    id: "why16",
+    q: "Why not r = 32, so the whole key is sorted in one single pass?",
+    opts: [["a", "R would need 2³² ≈ 4.3 billion counters"], ["b", "A 32-bit key can't be cut that way"], ["c", "One pass can't be stable"]],
+    right: "a",
+    wrong: { b: "You could take all 32 bits at once. Think about how big R would get.", c: "Every pass here is stable. Think about how big R would get." },
+    fact: "R must stay small enough to fit in the CPU cache. The handout's typical choice is <b>r = 16</b> (range 8&#8230;20).",
+  },
+];
+
+const PRACTICE_QS = [
+  {
+    id: "even",
+    q: "32-bit keys, r = 8, so 4 passes. Each pass copies the data into the other array: T1 &#8594; T2 &#8594; T1 &#8230; Where is the sorted data at the end?",
+    opts: [["t1", "Back in T1"], ["t2", "In T2"]],
+    right: "t1",
+    wrong: { t2: "Count the copies: T1 → T2 → T1 → T2 → T1." },
+    fact: "With an <b>even</b> number of passes the data ends back in T1, so no extra copy is needed. That's why the handout says to keep m/r even.",
+  },
+  {
+    id: "neg",
+    q: "Radix sort only looks at the bits. As 32-bit ints, which comes first: &#8722;1 or 5?",
+    opts: [["neg", "&#8722;1"], ["five", "5"]],
+    right: "five",
+    wrong: { neg: "That's the order we want, but radix sort only sees bits. −1 is stored as 1111 … 1111." },
+    fact: "&#8722;1 is stored as 1111&#8230;1111, so its bits put it <b>after</b> every positive number. The wanted order must match the order of the key's bits, so negative numbers and floats need extra care.",
+  },
+  {
+    id: "when",
+    q: "Which job suits radix sort best?",
+    opts: [["ids", "10 million 32-bit customer IDs"], ["names", "50 surnames"], ["small", "20 numbers"]],
+    right: "ids",
+    wrong: { names: "Only a few items, with long text keys. A comparison sort is simpler and fast enough.", small: "With only 20 items, setting up R costs more than the sorting itself." },
+    fact: "Radix sort can be the fastest sort when the <b>keys are short</b> and the <b>input is large</b>.",
+  },
+];
+
+const CODE_LINES = [
+  { code: "for (int i = 0; i < n; i++) R[key(T1[i])]++;", why: "1. Count: one pass over T1 adds one to R[digit] for each number." },
+  { code: "for (int d = 0, sum = 0; d < BINS; d++) { int c = R[d]; R[d] = sum; sum += c; }", why: "2. 0-prefix sum: R[d] becomes the slot where the first d goes." },
+  { code: "for (int i = 0; i < n; i++) T2[R[key(T1[i])]++] = T1[i];", why: "3. Place: walk T1 in order, put each number at T2[R[d]], then move R[d] on by one. That keeps ties in order." },
+];
+
+const STEPS = [
+  // 1 ------------------------------------------------------------------------
+  {
+    title: "Three arrays instead of bins",
+    init: () => ({ done: true }),
+    say: () => ({ kind: "tap", html: "&#128071; Meet the three arrays, then tap <b>Next</b>." }),
+    view: () => `
+      <div class="note">On the last page each bin was a list, and building lists takes time. Real code (handout Figure 6.4) uses three plain arrays instead.
+      This page does <b>one pass on the last digit</b>, the same job as Pass 1 with bins.</div>
+      <div class="label"><b>T1</b>: the input (last digit underlined)</div>
+      ${t1HTML()}
+      <div class="label"><b>R</b>: one counter for each digit 0&#8211;9</div>
+      ${rHTML(Array(10).fill(0))}
+      <div class="label"><b>T2</b>: the output, still empty</div>
+      ${t2HTML(Array(9).fill(null))}
+    `,
+  },
+  // 2 ------------------------------------------------------------------------
+  {
+    title: "1. Count each last digit",
+    init: () => ({ phase: "tap", i: 0, R: Array(10).fill(0), hint: -1, lastD: -1, done: false, fb: null }),
+    say: (st) => {
+      if (st.phase === "tap") return { kind: "tap", html: `&#128071; Tap the counter for <b>${T1[st.i]}</b>. Use its underlined <b>last digit</b>.` };
+      if (st.phase === "auto") return { kind: "watch", html: "&#128064; Watch the other numbers being counted." };
+      return { kind: "done", html: "&#9989; Every number is counted. Tap <b>Next</b>." };
+    },
+    view: (st) => `
+      <div class="label"><b>T1</b></div>
+      ${t1HTML({ cur: st.done ? -1 : st.i, done: st.i })}
+      <div class="label"><b>R</b>: how many numbers end in each digit${st.phase === "tap" ? " &#183; tap the right counter" : ""}</div>
+      ${rHTML(st.R, { tappable: st.phase === "tap", hint: st.hint, now: st.phase === "auto" ? st.lastD : -1 })}
+      ${codeHTML("R[key(T1[i])]++;  // 1. count")}
+    `,
+    on: (st, act, v) => {
+      if (act !== "r" || st.phase !== "tap") return;
+      const want = key(T1[st.i]);
+      if (v !== want) {
+        st.hint = want;
+        st.fb = { tone: "warn", text: `Not R[${v}]. The last digit of ${T1[st.i]} is ${want}.` };
+        paint();
+        return;
+      }
+      const countOne = () => {
+        const d = key(T1[st.i]);
+        st.R[d]++;
+        st.lastD = d;
+        st.hint = -1;
+        st.fb = { tone: "ok", text: `${T1[st.i]} ends in ${d}, so R[${d}] is now ${st.R[d]}.` };
+        st.i++;
+      };
+      countOne();
+      if (st.i >= 4) {
+        st.phase = "auto";
+        st.fb.text += " You've got it, the rest are counted for you.";
+        const tick = () => {
+          if (st.i >= T1.length) {
+            st.phase = "done";
+            st.done = true;
+            st.fb = { tone: "ok", text: "R = [1, 1, 0, 4, 1, 2, 0, 0, 0, 0]. Four numbers end in 3." };
+            paint();
+            return;
+          }
+          countOne();
+          paint();
+          later(TICK_MS, tick);
+        };
+        later(TICK_MS, tick);
+      }
+      paint();
+    },
+  },
+  // 3 ------------------------------------------------------------------------
+  {
+    title: "2. Turn counts into start slots",
+    init: () => ({ phase: "choose", d: 1, R: [0, ...COUNTS.slice(1)], done: false, fb: { tone: "ok", text: "R[0] = 0: nothing comes before the numbers ending in 0." } }),
+    say: (st) => {
+      if (st.phase === "choose") return { kind: "choose", html: `&#129300; Which slot in T2 does the first number ending in ${st.d} go to? Pick <b>R[${st.d}]</b> below.` };
+      if (st.phase === "auto") return { kind: "watch", html: "&#128064; Watch the rest of R fill in." };
+      if (st.phase === "why") return { kind: "choose", html: "&#129300; One more question: choose an answer below." };
+      return { kind: "done", html: "&#9989; Each R[d] now says where the d's start in T2. Tap <b>Next</b>." };
+    },
+    view: (st) => {
+      const sumBefore = START[st.d];
+      let ask = "";
+      if (st.phase === "choose") {
+        const opts = [sumBefore];
+        [sumBefore + COUNTS[st.d], sumBefore + 1, sumBefore - 1, sumBefore + 2].forEach((x) => {
+          if (x >= 0 && !opts.includes(x) && opts.length < 3) opts.push(x);
+        });
+        opts.sort((a, b) => a - b);
+        ask = `<div class="ask zone">
+          <p>R[${st.d}] = ? &nbsp;How many numbers end in a digit smaller than ${st.d}?</p>
+          <div class="opts">${opts.map((x) => `<button type="button" class="btn" data-act="pick" data-v="${x}">${x}</button>`).join("")}</div>
+        </div>`;
+      } else if (st.phase === "why") {
+        ask = `<div class="ask zone">
+          <p>R[2] and R[3] are both 2. Why?</p>
+          <div class="opts">
+            <button type="button" class="btn" data-act="why" data-v="1">A mistake: R[3] should be 3</button>
+            <button type="button" class="btn" data-act="why" data-v="2">No number ends in 2, so the 2s take no space</button>
+            <button type="button" class="btn" data-act="why" data-v="3">Because 2 and 3 are next to each other</button>
+          </div>
+        </div>`;
+      }
+      const unknownFrom = st.phase === "choose" || st.phase === "auto" ? st.d : undefined;
+      return `
+        ${ask}
+        <div class="label"><b>R</b>: the counts (amber) become start slots (blue)</div>
+        ${rHTML(st.R, { showCount: true, unknownFrom, now: unknownFrom !== undefined ? st.d : -1 })}
+        ${st.done ? `<div class="note ok">R = [0, 1, 2, 2, 6, 7, 9, 9, 9, 9]. Bin 2 is empty, so the 3s start where the 2s would have started: <b>T2[2]</b>.</div>` : ""}
+        ${codeHTML("R[d] = sum; sum += count;  // 2. prefix sum")}
+      `;
+    },
+    on: (st, act, v) => {
+      if (act === "pick" && st.phase === "choose") {
+        const right = START[st.d];
+        if (v !== right) {
+          st.fb = v === right + COUNTS[st.d] && COUNTS[st.d] > 0
+            ? { tone: "warn", text: `That counts the ${st.d}s too. R[${st.d}] is where the ${st.d}s start, so add only the counts before ${st.d}.` }
+            : { tone: "warn", text: `Add up the counts before ${st.d}: ${COUNTS.slice(0, st.d).join(" + ")} = ?` };
+          paint();
+          return;
+        }
+        st.R[st.d] = right;
+        st.fb = { tone: "ok", text: `Correct! ${right === 1 ? "1 number comes" : right + " numbers come"} before the ${st.d}s, so R[${st.d}] = ${right}.` };
+        st.d++;
+        if (st.d >= 6) {
+          st.phase = "auto";
+          st.fb.text += " No numbers end in 6–9, so the rest are all 9.";
+          const tick = () => {
+            if (st.d >= 10) { st.phase = "why"; paint(); return; }
+            st.R[st.d] = START[st.d];
+            st.d++;
+            paint();
+            later(TICK_MS, tick);
+          };
+          later(TICK_MS, tick);
+        }
+        paint();
+      }
+      if (act === "why" && st.phase === "why") {
+        if (v === 2) {
+          st.phase = "done";
+          st.done = true;
+          st.fb = { tone: "ok", text: "Right! No number ends in 2, so nothing is placed between the 1s and the 3s." };
+        } else {
+          st.fb = { tone: "warn", text: v === 1 ? "No: R[3] is where the 3s start. Only two numbers (230 and 231) come before them." : "Being neighbours doesn't matter. Look at the count for digit 2." };
+        }
+        paint();
+      }
+    },
+  },
+  // 4 ------------------------------------------------------------------------
+  {
+    title: "3. Place each number into T2",
+    init: () => ({ phase: "predict", i: 0, R: START.slice(), T2: Array(9).fill(null), done: false, fb: null }),
+    say: (st) => {
+      if (st.phase === "predict") return { kind: "choose", html: "&#129300; Make a prediction first: choose an answer below." };
+      if (st.phase === "tap") {
+        const v = T1[st.i];
+        return { kind: "tap", html: `&#128071; Tap the T2 slot for <b>${v}</b>. It ends in ${key(v)}, so look at <b>R[${key(v)}]</b>.` };
+      }
+      if (st.phase === "auto") return { kind: "watch", html: "&#128064; Watch the other numbers being placed." };
+      return { kind: "done", html: "&#9989; T2 is sorted by the last digit, and the ties kept their order. Tap <b>Next</b>." };
+    },
+    view: (st) => {
+      const ask = st.phase === "predict" ? `
+        <div class="ask zone">
+          <p>Four numbers end in 3 (amber): 123, 543, 533, 343. In what order will they land in T2[2..5]?</p>
+          <div class="opts">
+            <button type="button" class="btn" data-act="q" data-v="1">Sorted: 123, 343, 533, 543</button>
+            <button type="button" class="btn" data-act="q" data-v="2">Same as in T1: 123, 543, 533, 343</button>
+            <button type="button" class="btn" data-act="q" data-v="3">Reversed: 343, 533, 543, 123</button>
+          </div>
+        </div>` : "";
+      const curD = st.phase === "tap" || st.phase === "auto" ? key(T1[st.i] ?? 0) : -1;
+      return `
+        ${ask}
+        <div class="label"><b>T1</b> (walked from left to right)</div>
+        ${t1HTML({ cur: st.done || st.phase === "predict" ? -1 : st.i, done: st.phase === "predict" ? 0 : st.i, ties: true })}
+        <div class="label"><b>R</b>: the next free slot for each digit</div>
+        ${rHTML(st.R, { now: st.phase === "tap" ? curD : -1 })}
+        <div class="label"><b>T2</b>${st.phase === "tap" ? " &#183; tap the right slot" : ""}</div>
+        ${t2HTML(st.T2, { tappable: st.phase === "tap", ties: true })}
+        ${st.done ? `<div class="note ok"><b>Stable:</b> we walk T1 from left to right and move R[3] on by one after each 3, so 123, 543, 533, 343 keep their T1 order.</div>` : ""}
+        ${codeHTML("T2[R[key(T1[i])]++] = T1[i];  // 3. place")}
+      `;
+    },
+    on: (st, act, v) => {
+      if (act === "q" && st.phase === "predict") {
+        if (v === 2) {
+          st.phase = "tap";
+          st.fb = { tone: "ok", text: "Good prediction. Now place the numbers and check it." };
+        } else {
+          st.fb = { tone: "warn", text: v === 1
+            ? "Not quite. This pass only looks at the last digit, so it never compares 343 with 533."
+            : "Not quite. We walk T1 from left to right, and 123 comes first in T1." };
+        }
+        paint();
+        return;
+      }
+      if (act !== "slot" || st.phase !== "tap") return;
+      const p = PLACE[st.i];
+      if (v !== p.dest) {
+        st.fb = { tone: "warn", text: `Not T2[${v}]. R[${p.d}] is ${st.R[p.d]}, so ${p.v} goes to T2[${st.R[p.d]}].` };
+        paint();
+        return;
+      }
+      const placeOne = () => {
+        const q = PLACE[st.i];
+        st.T2[q.dest] = q.v;
+        st.R[q.d]++;
+        st.fb = { tone: "ok", text: `${q.v} → T2[${q.dest}], then R[${q.d}] moves on to ${st.R[q.d]}.` };
+        st.i++;
+      };
+      placeOne();
+      if (st.i >= 4) {
+        st.phase = "auto";
+        st.fb.text += " You've got it, the rest are placed for you.";
+        const tick = () => {
+          if (st.i >= T1.length) {
+            st.phase = "done";
+            st.done = true;
+            st.fb = { tone: "ok", text: "Your prediction was right: 123, 543, 533, 343." };
+            paint();
+            return;
+          }
+          placeOne();
+          paint();
+          later(TICK_MS, tick);
+        };
+        later(TICK_MS, tick);
+      }
+      paint();
+    },
+  },
+  // 5 ------------------------------------------------------------------------
+  {
+    title: "Big keys: r bits at a time",
+    init: () => ({ r: 8, answered: {}, done: false, fb: null }),
+    say: (st) => st.done
+      ? { kind: "done", html: "&#9989; Done. Tap <b>Next</b>." }
+      : { kind: "choose", html: "&#129300; Try the r buttons, then answer the question below." },
+    view: (st) => {
+      const passes = 32 / st.r;
+      const bins = 2 ** st.r;
+      const bytes = bins * 4;
+      const size = bytes >= 1024 ? `${bytes / 1024} KiB` : `${bytes} B`;
+      const bits = Array.from({ length: 32 }, (_, i) => `<span class="bit ${Math.floor((31 - i) / st.r) % 2 ? "b" : "a"}"></span>`).join("");
+      const chunks = Array.from({ length: passes }, (_, k) => `<span>pass ${passes - k}</span>`).join("");
+      return `
+        <div class="note">Real keys are often 32-bit ints, not 3-digit numbers. Instead of one decimal digit per pass, take <b>r bits</b> per pass.</div>
+        <div class="chips">${[4, 8, 16].map((r) => `<button type="button" class="btn${st.r === r ? " on" : ""}" data-act="r" data-v="${r}">r = ${r}</button>`).join("")}</div>
+        <div class="label">A 32-bit key, cut into ${passes} pieces of ${st.r} bits (pass 1 takes the lowest bits)</div>
+        <div class="keybar">${bits}</div>
+        <div class="chunks" style="grid-template-columns: repeat(${passes}, minmax(0, 1fr))">${passes <= 8 ? chunks : ""}</div>
+        <div class="metrics">
+          <div class="metric"><div class="mv">${passes}</div><div class="ml">passes (32 / r)</div></div>
+          <div class="metric"><div class="mv">${bins.toLocaleString("en").replace(/,/g, " ")}</div><div class="ml">counters in R (2<sup>r</sup>)</div></div>
+          <div class="metric"><div class="mv">${size}</div><div class="ml">size of R</div></div>
+        </div>
+        ${quizView(st, BITS_QS)}
+        ${codeHTML("int part = (x >>> (pass * r)) & ((1 << r) - 1);")}
+      `;
+    },
+    on: (st, act, v, el) => {
+      if (act === "r") { st.r = v; st.fb = null; paint(); }
+      if (act === "quiz") quizOn(st, BITS_QS, el);
+    },
+  },
+  // 6 ------------------------------------------------------------------------
+  {
+    title: "Radix sort in practice",
+    init: () => ({ answered: {}, done: false, fb: null }),
+    say: (st) => st.done
+      ? { kind: "done", html: "&#9989; Done. Tap <b>Next</b> for the recap." }
+      : { kind: "choose", html: "&#129300; Answer the question below." },
+    view: (st) => `
+      <div class="note">Cost: <b>m/r</b> passes (m = key length in bits), and each pass touches all <b>n</b> numbers and all <b>2<sup>r</sup></b> counters: O(m/r &#183; (n + 2<sup>r</sup>)).</div>
+      ${quizView(st, PRACTICE_QS)}
+    `,
+    on: (st, act, v, el) => { if (act === "quiz") quizOn(st, PRACTICE_QS, el); },
+  },
+  // 7 ------------------------------------------------------------------------
+  {
+    title: "Recap: the whole pass in Java",
+    init: () => ({ seen: [], done: false, fb: null }),
+    say: (st) => st.done
+      ? { kind: "done", html: "&#9989; Finished! You know how radix sort really works." }
+      : { kind: "tap", html: `&#128071; Tap each line of code to see what it does (${st.seen.length} of 3).` },
+    view: (st) => `
+      <div class="label">One radix pass. key(x) = the digit (or the r bits) this pass looks at.</div>
+      <div class="code">int[] R = new int[BINS];</div>
+      <div class="codelines${st.done ? "" : " zone"}">${CODE_LINES.map((c, k) => {
+        const seen = st.seen.includes(k);
+        return `<button type="button" class="cline${seen ? " seen" : ""}" data-act="line" data-v="${k}">${c.code.replace(/</g, "&lt;")}${seen ? `<div class="cline-why">${c.why}</div>` : ""}</button>`;
+      }).join("")}</div>
+      ${st.done ? `<div class="note">
+        <b>Two walks over T1</b> and one small count array R: no lists, no bins, no comparisons.<br>
+        <b>Stable</b>, because T1 is walked in order and R[d] moves on after each placement.<br>
+        <b>Big keys:</b> r bits per pass, 2<sup>r</sup> counters, typically r = 16.</div>` : ""}
+    `,
+    on: (st, act, v) => {
+      if (act !== "line") return;
+      if (!st.seen.includes(v)) st.seen.push(v);
+      st.done = st.seen.length >= 3;
+      paint();
+    },
+  },
+];
+
+// ===========================================================================
+// Painting and navigation
+// ===========================================================================
+const $ = (id) => document.getElementById(id);
+
+function paint() {
+  const step = STEPS[S.step];
+  $("stepCount").textContent = `Step ${S.step + 1} of ${STEPS.length}`;
+  $("stepTitle").textContent = step.title;
+  $("progress").innerHTML = STEPS.map((_, i) => `<span class="${i < S.step ? "done" : i === S.step ? "now" : ""}"></span>`).join("");
+  const say = step.say(ctx);
+  $("prompt").className = `prompt ${say.kind === "choose" ? "choose" : say.kind === "watch" ? "watch" : ""}`;
+  $("say").innerHTML = say.html;
+  $("fb").hidden = !ctx.fb;
+  if (ctx.fb) {
+    $("fb").className = `fb ${ctx.fb.tone || ""}`;
+    $("fb").textContent = ctx.fb.text;
+  }
+  $("stage").innerHTML = step.view(ctx);
+  const last = S.step === STEPS.length - 1;
+  $("back").disabled = S.step === 0;
+  $("next").hidden = !ctx.done || last;
+  $("next").classList.toggle("ready", !!ctx.done);
+  $("finish").hidden = !(last && ctx.done);
+}
+
+function go(i) {
+  S.step = Math.max(0, Math.min(STEPS.length - 1, i));
+  S.token++;
+  ctx = STEPS[S.step].init();
+  paint();
+  window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
+}
+
+$("stage").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const step = STEPS[S.step];
+  if (step.on) step.on(ctx, el.dataset.act, Number(el.dataset.v), el);
+});
+$("back").addEventListener("click", () => go(S.step - 1));
+$("next").addEventListener("click", () => go(S.step + 1));
+
+window.__selfTestPassed = selfTest();
+document.documentElement.dataset.selfTest = window.__selfTestPassed ? "pass" : "fail";
+go(0);
+</script>
+</body>
+</html>
