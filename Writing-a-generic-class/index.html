@@ -1,0 +1,2014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Writing a generic class</title>
+<style>
+  :root {
+    color-scheme: light only;
+    --bg: #FFFFFF;
+    --code-bg: #F6F8FA;
+    --border: #D8E1EB;
+    --divider: #E2E8F0;
+    --ink: #1B2A41;
+    --muted: #556477;
+
+    /* Single accent (teal) for E, active step dot, and primary buttons */
+    --accent: #0B727D;
+    --accent-soft: #E5F4F6;
+    --accent-border: #0E9AA7;
+
+    /* Right / wrong & compile status only */
+    --ok: #23613B;
+    --ok-bg: #EDF7F0;
+    --ok-border: #3C8D5A;
+
+    --err: #9E2233;
+    --err-bg: #FDF1F2;
+    --err-border: #D1495B;
+
+    /* One-time changed line fade */
+    --changed-bg: rgba(250, 204, 21, 0.30);
+
+    --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  button {
+    font-family: inherit;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 16px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Header */
+  .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--divider);
+  }
+
+  .page-title {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  .step-dots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .step-dot {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .step-dot:hover {
+    border-color: var(--accent);
+  }
+
+  .step-dot[aria-current="step"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+
+  .step-dot.completed:not([aria-current="step"]) {
+    border-color: var(--ink);
+  }
+
+  .step-dot-name {
+    display: none;
+    font-size: 0.94rem;
+    font-weight: 600;
+  }
+
+  @media (min-width: 900px) {
+    .step-dot-name {
+      display: inline;
+    }
+  }
+
+  /* Main content */
+  .main-content {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .step-heading {
+    margin: 0;
+    font-size: 1.1875rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+
+  .step-instruction {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--ink);
+  }
+
+  .step-instruction code,
+  .question-area code {
+    font-family: var(--font-code);
+    font-size: 0.94em;
+    background: var(--code-bg);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+
+  .code-caption {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--muted);
+  }
+
+  /* Diagram (no card wrapper) */
+  .diagram-wrap {
+    width: 100%;
+    max-width: 440px;
+    margin: 2px auto;
+  }
+
+  .diagram-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .svg-arrow-path {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .svg-arrow-path.animate {
+    stroke-dasharray: 420;
+    animation: drawArrow 500ms ease forwards;
+  }
+
+  .svg-card-fade.animate {
+    animation: fadeIn 500ms ease forwards;
+  }
+
+  @keyframes drawArrow {
+    from { stroke-dashoffset: 420; }
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* Code Panel (box 1 of 2) */
+  .code-panel {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: var(--font-code);
+    font-size: 14px;
+    line-height: 1.52;
+    overflow-x: auto;
+    max-width: 100%;
+    min-width: 0;
+    color: var(--ink);
+  }
+
+  @media (min-width: 640px) {
+    .code-panel {
+      font-size: 15px;
+      padding: 14px;
+    }
+  }
+
+  .code-line {
+    display: block;
+    padding: 1px 4px;
+    border-radius: 4px;
+    white-space: pre;
+  }
+
+  .code-panel.labels-shown .code-line.has-e {
+    padding-top: 26px;
+  }
+
+  .code-line.hl-changed {
+    animation: lineChanged 800ms ease-out forwards;
+  }
+
+  @keyframes lineChanged {
+    0% { background-color: var(--changed-bg); }
+    100% { background-color: transparent; }
+  }
+
+  .code-line.hl-call {
+    background-color: var(--accent-soft);
+  }
+
+  .javac-line {
+    display: block;
+    padding: 2px 4px 4px;
+    font-family: var(--font-code);
+    font-size: 14px;
+    color: var(--err);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .tok-kw {
+    font-weight: 700;
+  }
+
+  .tok-com {
+    color: var(--muted);
+  }
+
+  .tok-str {
+    color: var(--ink);
+  }
+
+  .err-token {
+    text-decoration: underline wavy var(--err);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    color: var(--err);
+    font-weight: 700;
+  }
+
+  .blank-token {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1.5px dashed var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+    border-radius: 4px;
+  }
+
+  /* Teal highlight strictly for E */
+  .e-pill {
+    position: relative;
+    display: inline;
+    padding: 0 4px;
+    margin: 0 1px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .e-pill.e-once {
+    animation: eFlash 800ms ease-out;
+  }
+
+  @keyframes eFlash {
+    0% { background-color: var(--changed-bg); }
+    100% { background-color: var(--accent-soft); }
+  }
+
+  .e-pill[data-overlay]::before {
+    content: attr(data-overlay);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 3px);
+    transform: translateX(-50%);
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Step 6 integer chain */
+  .chain-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 0;
+    font-family: var(--font-code);
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .accent-type {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Question Area (box 2 of 2) */
+  .question-area {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .q-progress {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .q-prompt {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .q-decl {
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--code-bg);
+    border-radius: 6px;
+    font-family: var(--font-code);
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+  }
+
+  @media (min-width: 640px) {
+    .q-decl {
+      font-size: 15px;
+    }
+  }
+
+  .q-decl-err {
+    margin: 0;
+    font-family: var(--font-code);
+    font-size: 14px;
+    color: var(--err);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Stacked options */
+  .options-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .option-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+
+  .option-btn.code-opt {
+    font-family: var(--font-code);
+    font-size: 14px;
+  }
+
+  @media (min-width: 640px) {
+    .option-btn.code-opt {
+      font-size: 15px;
+    }
+  }
+
+  .option-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .option-btn:disabled {
+    cursor: default;
+  }
+
+  .option-btn.is-right {
+    border-color: var(--ok-border);
+    background: var(--ok-bg);
+    color: var(--ok);
+  }
+
+  .option-btn.is-wrong {
+    border-color: var(--err-border);
+    background: var(--err-bg);
+    color: var(--err);
+  }
+
+  /* Step 1 horizontal wrapping selector */
+  .selector-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .selector-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  @media (min-width: 640px) {
+    .selector-btn {
+      font-size: 15px;
+    }
+  }
+
+  .selector-btn:hover {
+    border-color: var(--accent);
+  }
+
+  .selector-btn.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .selector-btn.is-wrong {
+    border-color: var(--err-border);
+    background: var(--err-bg);
+    color: var(--err);
+  }
+
+  .feedback-text {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--ink);
+  }
+
+  .feedback-text.right {
+    color: var(--ok);
+  }
+
+  .feedback-text.wrong {
+    color: var(--err);
+  }
+
+  .summary-text {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--ink);
+    padding-top: 8px;
+    border-top: 1px solid var(--divider);
+  }
+
+  .teaser-text {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .action-btn {
+    align-self: flex-start;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1.5px solid var(--accent);
+    background: var(--accent);
+    color: #FFFFFF;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .action-btn:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+
+  .action-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Footer */
+  .page-footer {
+    padding-top: 14px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .nav-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .nav-btn:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+
+  .nav-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .nav-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+
+  .nav-btn.next-complete:not(:disabled) {
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent);
+  }
+
+  .reset-link-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 9px 12px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .reset-link-btn:hover {
+    color: var(--ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-header">
+    <h1 class="page-title">Writing a generic class</h1>
+    <nav class="step-dots" id="stepDots" aria-label="Steps 1 to 6"></nav>
+  </header>
+
+  <main class="main-content" id="mainContent">
+    <h2 class="step-heading" id="stepHeading"></h2>
+    <p class="step-instruction" id="stepInstruction"></p>
+    <div id="stepStage"></div>
+  </main>
+
+  <footer class="page-footer">
+    <button type="button" class="nav-btn" id="btnBack" data-focus-id="btn-back">Back</button>
+    <div class="footer-right">
+      <button type="button" class="reset-link-btn" id="btnReset" data-focus-id="btn-reset">Start step again</button>
+      <button type="button" class="nav-btn primary" id="btnNext" data-focus-id="btn-next">Next</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const STEPS = [
+    { id: 1, short: 'E', title: 'E is a placeholder' },
+    { id: 2, short: 'Array', title: 'Making the array' },
+    { id: 3, short: 'Bound', title: 'Comparing elements' },
+    { id: 4, short: 'Super', title: 'Subclasses' },
+    { id: 5, short: 'Method', title: 'Generic methods' },
+    { id: 6, short: 'Nodes', title: 'Helper classes' }
+  ];
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function ePill(overlayText, flash) {
+    const cls = 'e-pill' + (flash ? ' e-once' : '');
+    if (overlayText) {
+      return `<span class="${cls}" data-overlay="= ${escapeHtml(overlayText)}">E</span>`;
+    }
+    return `<span class="${cls}">E</span>`;
+  }
+
+  function createInitialState() {
+    return {
+      currentStep: 1,
+      step1: {
+        selected: null, // 'String' | 'Integer' | 'Person' | 'int'
+        flashE: false
+      },
+      step2: {
+        phase: 'q1', // 'q1' | 'q2-action' | 'q2-ask' | 'done'
+        q1Wrong: {},
+        q1Right: false,
+        flashCode: false,
+        inserting: false,
+        inserted: 0,
+        justInserted: 0,
+        q2Wrong: {},
+        q2Right: false
+      },
+      step3: {
+        phase: 'q1', // 'q1' | 'q2' | 'q3' | 'q4' | 'done'
+        q1Wrong: {},
+        q1Right: false,
+        flashCode: false,
+        ynGuesses: { q2: null, q3: null, q4: null }
+      },
+      step4: {
+        phase: 'q1', // 'q1' | 'q2' | 'done'
+        q1Guess: null, // 'yes' | 'no'
+        q2Wrong: {},
+        q2Right: false,
+        flashCode: false
+      },
+      step5: {
+        wrong: {},
+        right: false,
+        flashCode: false
+      },
+      step6: {
+        wrong: {},
+        right: false,
+        flashCode: false
+      }
+    };
+  }
+
+  const state = createInitialState();
+  let activeTimers = [];
+  let scrollAdjustTimer = null;
+
+  function clearTimers() {
+    activeTimers.forEach(id => clearTimeout(id));
+    activeTimers = [];
+    if (scrollAdjustTimer) {
+      clearTimeout(scrollAdjustTimer);
+      scrollAdjustTimer = null;
+    }
+  }
+
+  function finalizePendingAnimations() {
+    if (state.step2.inserting) {
+      state.step2.inserting = false;
+      state.step2.inserted = 2;
+      state.step2.justInserted = 0;
+      if (state.step2.phase === 'q2-action') {
+        state.step2.phase = 'q2-ask';
+      }
+    }
+    state.step1.flashE = false;
+    state.step2.flashCode = false;
+    state.step3.flashCode = false;
+    state.step4.flashCode = false;
+    state.step5.flashCode = false;
+    state.step6.flashCode = false;
+  }
+
+  function scheduleTimer(fn, ms) {
+    if (prefersReducedMotion()) {
+      fn();
+      return;
+    }
+    const id = setTimeout(fn, ms);
+    activeTimers.push(id);
+  }
+
+  function isStepComplete(stepNum) {
+    switch (stepNum) {
+      case 1: return ['String', 'Integer', 'Person'].includes(state.step1.selected);
+      case 2: return state.step2.phase === 'done';
+      case 3: return state.step3.phase === 'done';
+      case 4: return state.step4.phase === 'done';
+      case 5: return state.step5.right;
+      case 6: return state.step6.right;
+      default: return false;
+    }
+  }
+
+  const elDots = document.getElementById('stepDots');
+  const elHeading = document.getElementById('stepHeading');
+  const elInstruction = document.getElementById('stepInstruction');
+  const elStage = document.getElementById('stepStage');
+  const btnBack = document.getElementById('btnBack');
+  const btnReset = document.getElementById('btnReset');
+  const btnNext = document.getElementById('btnNext');
+
+  function makeCodePanel(ariaLabel, labelsShown) {
+    const panel = document.createElement('div');
+    panel.className = 'code-panel' + (labelsShown ? ' labels-shown' : '');
+    panel.id = 'codePanel';
+    panel.setAttribute('tabindex', '0');
+    panel.setAttribute('aria-label', ariaLabel);
+    return panel;
+  }
+
+  function makeQuestionArea() {
+    const qa = document.createElement('section');
+    qa.className = 'question-area';
+    qa.id = 'questionArea';
+    qa.setAttribute('aria-live', 'polite');
+    return qa;
+  }
+
+  function restoreFocus(focusId, fallbackId) {
+    if (!focusId && !fallbackId) return;
+    let target = focusId ? document.querySelector(`[data-focus-id="${focusId}"]`) : null;
+    if (!target || target.disabled) {
+      target = fallbackId ? document.querySelector(`[data-focus-id="${fallbackId}"]`) : null;
+    }
+    if (target && !target.disabled) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function handleScrolling(opts) {
+    const o = opts || {};
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const qa = document.getElementById('questionArea');
+
+    if (o.checkChangedCode) {
+      const changed = document.querySelector('#codePanel .hl-changed, #codePanel .err-token, #codePanel .hl-call');
+      if (changed) {
+        const cr = changed.getBoundingClientRect();
+        if (cr.top < 8) {
+          const qr = qa ? qa.getBoundingClientRect() : null;
+          if (qr && (qr.top - cr.top) <= (vh - 48)) {
+            window.scrollTo({ top: Math.max(0, window.scrollY + cr.top - 14), behavior });
+            return;
+          }
+          window.scrollTo({ top: Math.max(0, window.scrollY + cr.top - 14), behavior });
+          if (qa && !prefersReducedMotion()) {
+            scrollAdjustTimer = setTimeout(() => {
+              const qrNow = qa.getBoundingClientRect();
+              if (qrNow.bottom > vh || qrNow.top < 0) {
+                qa.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }
+            }, 950);
+          }
+          return;
+        }
+      }
+    }
+
+    if (o.scrollElId) {
+      const target = document.getElementById(o.scrollElId);
+      if (target) {
+        const r = target.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > vh) {
+          target.scrollIntoView({ behavior, block: 'nearest' });
+        }
+        return;
+      }
+    }
+
+    if (o.keepQuestionInView && qa) {
+      const qr = qa.getBoundingClientRect();
+      if (qr.bottom > vh || qr.top < 0) {
+        qa.scrollIntoView({ behavior, block: 'nearest' });
+      }
+    }
+  }
+
+  function setStep(stepNum, focusOpts) {
+    if (stepNum < 1 || stepNum > STEPS.length) return;
+    clearTimers();
+    finalizePendingAnimations();
+    state.currentStep = stepNum;
+    renderAll(focusOpts || { focusId: `step-dot-${stepNum}` });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function resetCurrentStep() {
+    clearTimers();
+    const fresh = createInitialState();
+    state['step' + state.currentStep] = fresh['step' + state.currentStep];
+    renderAll({ focusId: 'btn-reset' });
+  }
+
+  function renderChrome() {
+    elDots.innerHTML = '';
+    STEPS.forEach(s => {
+      const done = isStepComplete(s.id);
+      const isCur = state.currentStep === s.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'step-dot' + (done ? ' completed' : '');
+      btn.setAttribute('data-focus-id', `step-dot-${s.id}`);
+      if (isCur) btn.setAttribute('aria-current', 'step');
+      btn.setAttribute('aria-label', `Step ${s.id}: ${s.title}${done ? ', completed' : ''}`);
+      btn.innerHTML = `<span>${s.id}${done ? ' ✓' : ''}</span><span class="step-dot-name">${escapeHtml(s.short)}</span>`;
+      btn.addEventListener('click', () => setStep(s.id, { focusId: `step-dot-${s.id}` }));
+      elDots.appendChild(btn);
+    });
+
+    const cur = STEPS[state.currentStep - 1];
+    elHeading.textContent = cur.title;
+
+    btnBack.disabled = state.currentStep === 1;
+    btnNext.disabled = state.currentStep === STEPS.length;
+    btnNext.textContent = state.currentStep === STEPS.length ? 'End of page' : 'Next';
+    btnNext.classList.toggle('next-complete', isStepComplete(state.currentStep) && state.currentStep < STEPS.length);
+  }
+
+  /* =========================================================================
+   * STEP 1 — E IS A PLACEHOLDER
+   * ========================================================================= */
+  function renderStep1() {
+    const s1 = state.step1;
+    const isClass = ['String', 'Integer', 'Person'].includes(s1.selected);
+    const labelType = isClass ? s1.selected : null;
+
+    elInstruction.innerHTML = 'Pick what the user puts in the list, then look at every <strong>E</strong> in the code.';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'main-content';
+
+    const cap = document.createElement('p');
+    cap.className = 'code-caption';
+    cap.textContent = 'You write this class once:';
+    wrap.appendChild(cap);
+
+    const codePanel = makeCodePanel('ArrayList2 generic class', isClass);
+    const fl = s1.flashE;
+    const lines = [
+      { hasE: true, html: `<span class="tok-kw">public class</span> ArrayList2&lt;${ePill(labelType, fl)}&gt; {` },
+      { hasE: false, html: `  <span class="tok-com">// references to elements</span>` },
+      { hasE: true, html: `  <span class="tok-kw">private</span> ${ePill(labelType, fl)}[] data;` },
+      { hasE: false, html: `  <span class="tok-com">// number of elements</span>` },
+      { hasE: false, html: `  <span class="tok-kw">private int</span> n;` },
+      { hasE: false, html: ` ` },
+      { hasE: true, html: `  <span class="tok-kw">public</span> ${ePill(labelType, fl)} getElement(<span class="tok-kw">int</span> p) {` },
+      { hasE: false, html: `    ...` },
+      { hasE: false, html: `  }` },
+      { hasE: true, html: `  <span class="tok-kw">public void</span> insert(<span class="tok-kw">int</span> p, ${ePill(labelType, fl)} x) {` },
+      { hasE: false, html: `    ...` },
+      { hasE: false, html: `  }` },
+      { hasE: false, html: `}` }
+    ];
+    lines.forEach(l => {
+      const span = document.createElement('span');
+      span.className = 'code-line' + (l.hasE ? ' has-e' : '');
+      span.innerHTML = l.html;
+      codePanel.appendChild(span);
+    });
+    wrap.appendChild(codePanel);
+
+    const qa = makeQuestionArea();
+    const prompt = document.createElement('p');
+    prompt.className = 'q-prompt';
+    prompt.textContent = 'The user picks:';
+    qa.appendChild(prompt);
+
+    const row = document.createElement('div');
+    row.className = 'selector-row';
+    ['String', 'Integer', 'Person', 'int'].forEach(t => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isPrim = t === 'int';
+      const isSel = s1.selected === t;
+      btn.className = 'selector-btn' + (isSel ? (isPrim ? ' is-wrong' : ' selected') : '');
+      btn.setAttribute('data-focus-id', `s1-${t}`);
+      btn.setAttribute('aria-pressed', String(isSel));
+      btn.textContent = `ArrayList2<${t}>`;
+      btn.addEventListener('click', () => {
+        s1.selected = t;
+        s1.flashE = !isPrim;
+        renderAll({ focusId: `s1-${t}`, keepQuestionInView: true });
+        if (s1.flashE) {
+          scheduleTimer(() => { s1.flashE = false; }, 800);
+        }
+      });
+      row.appendChild(btn);
+    });
+    qa.appendChild(row);
+
+    if (s1.selected === 'int') {
+      const fb = document.createElement('p');
+      fb.className = 'feedback-text wrong';
+      fb.innerHTML = 'E must be a class. Use <code>Integer</code> instead of <code>int</code>.';
+      qa.appendChild(fb);
+    } else if (isClass) {
+      const fb = document.createElement('p');
+      fb.className = 'feedback-text';
+      fb.textContent = `Inside the class, E now means ${s1.selected}. The user chose it, not you.`;
+      qa.appendChild(fb);
+
+      const sum = document.createElement('p');
+      sum.className = 'summary-text';
+      sum.textContent = 'E is a placeholder. It only exists inside the class, and the user decides what it is.';
+      qa.appendChild(sum);
+    }
+
+    wrap.appendChild(qa);
+    elStage.innerHTML = '';
+    elStage.appendChild(wrap);
+  }
+
+  /* =========================================================================
+   * STEP 2 — MAKING THE ARRAY
+   * ========================================================================= */
+  function buildMemorySvg(s2) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 360 206');
+    svg.setAttribute('class', 'diagram-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `Array data of 8 slots; n equals ${s2.inserted}`);
+
+    const slotW = 40;
+    const startX = 20;
+    const topY = 44;
+    const slotH = 44;
+
+    let inner = `
+      <text x="20" y="20" font-family="ui-monospace, monospace" font-size="15" font-weight="700" fill="#1B2A41">data</text>
+      <text x="340" y="20" text-anchor="end" font-family="ui-monospace, monospace" font-size="15" font-weight="700" fill="#1B2A41">n = ${s2.inserted}</text>
+      <rect x="${startX}" y="${topY}" width="${8 * slotW}" height="${slotH}" rx="6" fill="#FFFFFF" stroke="#1B2A41" stroke-width="1.6"/>
+    `;
+
+    for (let i = 0; i < 8; i++) {
+      const x = startX + i * slotW;
+      const cx = x + slotW / 2;
+      const cy = topY + 18;
+      if (i > 0) {
+        inner += `<line x1="${x}" y1="${topY}" x2="${x}" y2="${topY + slotH}" stroke="#D8E1EB" stroke-width="1.4"/>`;
+      }
+      inner += `<text x="${cx}" y="${topY - 7}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" font-weight="700" fill="#556477">${i}</text>`;
+
+      if (i < s2.inserted) {
+        inner += `<circle cx="${cx}" cy="${cy}" r="5" fill="#0B727D"/>`;
+      } else {
+        inner += `
+          <circle cx="${cx}" cy="${cy}" r="3.8" fill="#556477"/>
+          <line x1="${cx}" y1="${cy + 3.8}" x2="${cx}" y2="${topY + slotH - 8}" stroke="#556477" stroke-width="1.8"/>
+          <line x1="${cx - 5}" y1="${topY + slotH - 8}" x2="${cx + 5}" y2="${topY + slotH - 8}" stroke="#556477" stroke-width="1.8"/>
+        `;
+      }
+    }
+
+    const c0x = startX + 20;
+    const c1x = startX + 60;
+    const cy0 = topY + 18;
+
+    if (s2.inserted >= 1) {
+      const a0 = s2.justInserted === 1 ? ' animate' : '';
+      inner += `
+        <path class="svg-arrow-path${a0}" d="M ${c0x} ${cy0 + 5} C ${c0x} 112, 94 112, 94 134" fill="none" stroke="#0B727D" stroke-width="2.4" stroke-linecap="round"/>
+        <polygon class="svg-card-fade${a0}" points="88,128 100,128 94,137" fill="#0B727D"/>
+        <g class="svg-card-fade${a0}">
+          <rect x="20" y="137" width="148" height="56" rx="8" fill="#E5F4F6" stroke="#0E9AA7" stroke-width="1.8"/>
+          <text x="94" y="159" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#0B727D">String object</text>
+          <text x="94" y="181" text-anchor="middle" font-family="ui-monospace, monospace" font-size="16" font-weight="700" fill="#1B2A41">"Ada"</text>
+        </g>
+      `;
+    }
+
+    if (s2.inserted >= 2) {
+      const a1 = s2.justInserted === 2 ? ' animate' : '';
+      inner += `
+        <path class="svg-arrow-path${a1}" d="M ${c1x} ${cy0 + 5} C ${c1x} 108, 266 106, 266 134" fill="none" stroke="#0B727D" stroke-width="2.4" stroke-linecap="round"/>
+        <polygon class="svg-card-fade${a1}" points="260,128 272,128 266,137" fill="#0B727D"/>
+        <g class="svg-card-fade${a1}">
+          <rect x="192" y="137" width="148" height="56" rx="8" fill="#E5F4F6" stroke="#0E9AA7" stroke-width="1.8"/>
+          <text x="266" y="159" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#0B727D">String object</text>
+          <text x="266" y="181" text-anchor="middle" font-family="ui-monospace, monospace" font-size="16" font-weight="700" fill="#1B2A41">"Lin"</text>
+        </g>
+      `;
+    }
+
+    svg.innerHTML = inner;
+    return svg;
+  }
+
+  const STEP2_Q1_OPTS = [
+    { id: 'str', code: true, label: 'data = new String[8];', right: false, msg: 'That only works if E is String. What if the user picks Integer?' },
+    { id: 'obj', code: true, label: 'data = (E[]) new Object[8];', right: true },
+    { id: 'raw', code: true, label: 'data = new E[8];', right: false, msg: "That's the line that fails. Java can't build an array of a placeholder type." }
+  ];
+
+  const STEP2_Q2_OPTS = [
+    { id: 'text', code: false, label: 'the text "Ada"', right: false, msg: 'The text lives in the String object, outside the array.' },
+    { id: 'ref', code: false, label: 'a reference (arrow) to the String "Ada"', right: true },
+    { id: 'none', code: false, label: 'nothing yet', right: false, msg: 'Look at slot 0. It now points somewhere.' }
+  ];
+
+  function renderStep2() {
+    const s2 = state.step2;
+    elInstruction.textContent = s2.q1Right
+      ? 'The array holds references to objects outside it.'
+      : "The constructor doesn't compile. Choose the line that works for every E.";
+
+    const wrap = document.createElement('div');
+    wrap.className = 'main-content';
+
+    const codePanel = makeCodePanel('ArrayList2 constructor', false);
+    const hl = s2.flashCode ? 'hl-changed' : '';
+    const lines = [
+      `<span class="code-line"><span class="tok-kw">public class</span> ArrayList2&lt;${ePill()}&gt; {</span>`,
+      `<span class="code-line">  <span class="tok-kw">private</span> ${ePill()}[] data;</span>`,
+      `<span class="code-line">  <span class="tok-kw">private int</span> n;</span>`,
+      `<span class="code-line"> </span>`
+    ];
+    if (s2.q1Right) {
+      lines.push(
+        `<span class="code-line ${hl}">  @SuppressWarnings({<span class="tok-str">"unchecked"</span>})</span>`,
+        `<span class="code-line">  <span class="tok-kw">public</span> ArrayList2() {</span>`,
+        `<span class="code-line ${hl}">    data = (${ePill()}[]) <span class="tok-kw">new</span> Object[8];</span>`,
+        `<span class="code-line">    n = 0;</span>`,
+        `<span class="code-line">  }</span>`,
+        `<span class="code-line">}</span>`
+      );
+    } else {
+      lines.push(
+        `<span class="code-line">  <span class="tok-kw">public</span> ArrayList2() {</span>`,
+        `<span class="code-line">    data = <span class="err-token">new E[8]</span>;</span>`,
+        `<span class="javac-line">    // error: generic array creation</span>`,
+        `<span class="code-line">    n = 0;</span>`,
+        `<span class="code-line">  }</span>`,
+        `<span class="code-line">}</span>`
+      );
+    }
+    codePanel.innerHTML = lines.join('');
+    wrap.appendChild(codePanel);
+
+    if (s2.phase !== 'q1') {
+      const diagWrap = document.createElement('div');
+      diagWrap.className = 'diagram-wrap';
+      diagWrap.id = 's2Diagram';
+      diagWrap.appendChild(buildMemorySvg(s2));
+      wrap.appendChild(diagWrap);
+    }
+
+    const qa = makeQuestionArea();
+
+    if (s2.phase === 'q1') {
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.textContent = 'Which line works for every E?';
+      qa.appendChild(prompt);
+
+      const stack = document.createElement('div');
+      stack.className = 'options-stack';
+      let latestWrongMsg = null;
+
+      STEP2_Q1_OPTS.forEach(opt => {
+        if (s2.q1Right && !opt.right) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn code-opt';
+        btn.setAttribute('data-focus-id', `s2-q1-${opt.id}`);
+        if (s2.q1Right && opt.right) {
+          btn.classList.add('is-right');
+          btn.disabled = true;
+          btn.textContent = '✓ ' + opt.label;
+        } else if (s2.q1Wrong[opt.id]) {
+          btn.classList.add('is-wrong');
+          btn.textContent = '✗ ' + opt.label;
+          latestWrongMsg = s2.q1WrongOrderLast === opt.id ? opt.msg : latestWrongMsg;
+        } else {
+          btn.textContent = opt.label;
+        }
+        btn.addEventListener('click', () => {
+          if (opt.right) {
+            s2.q1Right = true;
+            s2.flashCode = true;
+            renderAll({ focusId: 's2-continue', checkChangedCode: true });
+            scheduleTimer(() => { s2.flashCode = false; }, 800);
+          } else {
+            s2.q1Wrong[opt.id] = true;
+            s2.q1WrongOrderLast = opt.id;
+            renderAll({ focusId: `s2-q1-${opt.id}`, keepQuestionInView: true });
+          }
+        });
+        stack.appendChild(btn);
+      });
+      qa.appendChild(stack);
+
+      if (s2.q1Right) {
+        const exp = document.createElement('p');
+        exp.className = 'feedback-text right';
+        exp.innerHTML = 'Every class is an Object, so an Object array can hold a reference to any E. Java can\'t check this cast, so it warns you. <code>@SuppressWarnings</code> says you know it\'s safe.';
+        qa.appendChild(exp);
+
+        const cont = document.createElement('button');
+        cont.type = 'button';
+        cont.className = 'action-btn';
+        cont.setAttribute('data-focus-id', 's2-continue');
+        cont.textContent = 'Continue';
+        cont.addEventListener('click', () => {
+          s2.phase = 'q2-action';
+          renderAll({ focusId: 's2-add', scrollElId: 's2Diagram' });
+        });
+        qa.appendChild(cont);
+      } else if (latestWrongMsg) {
+        const fb = document.createElement('p');
+        fb.className = 'feedback-text wrong';
+        fb.textContent = latestWrongMsg;
+        qa.appendChild(fb);
+      }
+    } else if (s2.phase === 'q2-action') {
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.textContent = 'See what the array holds when you add elements:';
+      qa.appendChild(prompt);
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'action-btn';
+      addBtn.setAttribute('data-focus-id', 's2-add');
+      addBtn.disabled = s2.inserting;
+      addBtn.textContent = s2.inserting ? 'Adding...' : 'Add "Ada" and "Lin"';
+      addBtn.addEventListener('click', () => {
+        if (s2.inserting || s2.inserted >= 2) return;
+        s2.inserting = true;
+        s2.inserted = 1;
+        s2.justInserted = 1;
+        renderAll({ focusId: 's2-add', scrollElId: 's2Diagram' });
+        scheduleTimer(() => {
+          if (state.currentStep !== 2 || !s2.inserting) return;
+          s2.inserted = 2;
+          s2.justInserted = 2;
+          renderAll({ focusId: 's2-add', scrollElId: 's2Diagram' });
+          scheduleTimer(() => {
+            if (state.currentStep !== 2 || !s2.inserting) return;
+            s2.inserting = false;
+            s2.justInserted = 0;
+            s2.phase = 'q2-ask';
+            renderAll({ focusId: 's2-q2-text', keepQuestionInView: true });
+          }, 520);
+        }, 480);
+      });
+      qa.appendChild(addBtn);
+    } else if (s2.phase === 'q2-ask' || s2.phase === 'done') {
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.innerHTML = 'What is stored in <code>data[0]</code>?';
+      qa.appendChild(prompt);
+
+      const stack = document.createElement('div');
+      stack.className = 'options-stack';
+      let latestWrongMsg = null;
+
+      STEP2_Q2_OPTS.forEach(opt => {
+        if (s2.q2Right && !opt.right) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn';
+        btn.setAttribute('data-focus-id', `s2-q2-${opt.id}`);
+        if (s2.q2Right && opt.right) {
+          btn.classList.add('is-right');
+          btn.disabled = true;
+          btn.textContent = '✓ ' + opt.label;
+        } else if (s2.q2Wrong[opt.id]) {
+          btn.classList.add('is-wrong');
+          btn.textContent = '✗ ' + opt.label;
+          latestWrongMsg = s2.q2WrongLast === opt.id ? opt.msg : latestWrongMsg;
+        } else {
+          btn.textContent = opt.label;
+        }
+        btn.addEventListener('click', () => {
+          if (opt.right) {
+            s2.q2Right = true;
+            s2.phase = 'done';
+            renderAll({ focusId: 'btn-next', keepQuestionInView: true });
+          } else {
+            s2.q2Wrong[opt.id] = true;
+            s2.q2WrongLast = opt.id;
+            renderAll({ focusId: `s2-q2-${opt.id}`, keepQuestionInView: true });
+          }
+        });
+        stack.appendChild(btn);
+      });
+      qa.appendChild(stack);
+
+      if (s2.q2Right) {
+        const exp = document.createElement('p');
+        exp.className = 'feedback-text right';
+        exp.innerHTML = 'The array only holds references. A collection never creates its elements (<code>new E()</code> is impossible too); it only points to objects that already exist.';
+        qa.appendChild(exp);
+
+        const sum = document.createElement('p');
+        sum.className = 'summary-text';
+        sum.innerHTML = 'You can\'t write <code>new E[8]</code>, but an <code>Object[]</code> cast to <code>E[]</code> works, because the array only holds references.';
+        qa.appendChild(sum);
+      } else if (latestWrongMsg) {
+        const fb = document.createElement('p');
+        fb.className = 'feedback-text wrong';
+        fb.textContent = latestWrongMsg;
+        qa.appendChild(fb);
+      }
+    }
+
+    wrap.appendChild(qa);
+    elStage.innerHTML = '';
+    elStage.appendChild(wrap);
+  }
+
+  /* =========================================================================
+   * STEP 3 — COMPARING ELEMENTS
+   * ========================================================================= */
+  const STEP3_Q1_OPTS = [
+    { id: 'obj', label: '<E extends Object>', right: false, msg: 'Every class already extends Object, so that changes nothing. Object has no compareTo.' },
+    { id: 'imp', label: '<E implements Comparable<E>>', right: false, msg: 'Close! But in a type bound Java always writes extends, even for interfaces.' },
+    { id: 'ext', label: '<E extends Comparable<E>>', right: true }
+  ];
+
+  const STEP3_YN = {
+    q2: {
+      num: '1 of 3',
+      decl: 'class String implements Comparable<String> { ... }',
+      prompt: 'Can the user write <code>SortingList&lt;String&gt;</code>?',
+      correct: 'yes',
+      exp: 'This compiles. String has compareTo, so it fits the bound.',
+      nextPhase: 'q3'
+    },
+    q3: {
+      num: '2 of 3',
+      decl: 'class Integer implements Comparable<Integer> { ... }',
+      prompt: 'Can the user write <code>SortingList&lt;Integer&gt;</code>?',
+      correct: 'yes',
+      exp: 'This compiles. Integer has compareTo too.',
+      nextPhase: 'q4'
+    },
+    q4: {
+      num: '3 of 3',
+      decl: 'class Person { ... }  // our own class',
+      prompt: 'Can the user write <code>SortingList&lt;Person&gt;</code>?',
+      correct: 'no',
+      javacErr: 'error: type argument Person is not within bounds of type-variable E',
+      exp: "Compile error. Person doesn't implement Comparable, so the compiler stops the user.",
+      nextPhase: 'done'
+    }
+  };
+
+  function renderStep3() {
+    const s3 = state.step3;
+    elInstruction.innerHTML = s3.q1Right
+      ? 'Now check which types the user can put into <code>SortingList</code>.'
+      : '<code>max()</code> needs <code>compareTo</code>. Choose a class header that makes it compile.';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'main-content';
+
+    const codePanel = makeCodePanel('SortingList class with constructor and max', false);
+    const hl = s3.flashCode ? 'hl-changed' : '';
+    const lines = [];
+
+    if (s3.q1Right) {
+      lines.push(
+        `<span class="code-line ${hl}"><span class="tok-kw">public class</span> SortingList</span>`,
+        `<span class="code-line ${hl}">    &lt;${ePill()} <span class="tok-kw">extends</span> Comparable&lt;${ePill()}&gt;&gt; {</span>`
+      );
+    } else {
+      lines.push(`<span class="code-line"><span class="tok-kw">public class</span> SortingList&lt;${ePill()}&gt; {</span>`);
+    }
+
+    lines.push(
+      `<span class="code-line">  <span class="tok-kw">private</span> ${ePill()}[] data;</span>`,
+      `<span class="code-line">  <span class="tok-kw">private int</span> n;</span>`,
+      `<span class="code-line"> </span>`,
+      `<span class="code-line">  @SuppressWarnings({<span class="tok-str">"unchecked"</span>})</span>`,
+      `<span class="code-line">  <span class="tok-kw">public</span> SortingList() {</span>`,
+      s3.q1Right
+        ? `<span class="code-line ${hl}">    data = (${ePill()}[]) <span class="tok-kw">new</span> Comparable[8];</span>`
+        : `<span class="code-line">    data = (${ePill()}[]) <span class="tok-kw">new</span> Object[8];</span>`,
+      `<span class="code-line">    n = 0;</span>`,
+      `<span class="code-line">  }</span>`,
+      `<span class="code-line"> </span>`,
+      `<span class="code-line">  <span class="tok-kw">public</span> ${ePill()} max() {</span>`,
+      `<span class="code-line">    ${ePill()} best = data[0];</span>`,
+      `<span class="code-line">    <span class="tok-kw">for</span> (<span class="tok-kw">int</span> i = 1; i &lt; n; i++)</span>`,
+      s3.q1Right
+        ? `<span class="code-line">      <span class="tok-kw">if</span> (data[i].compareTo(best)</span>`
+        : `<span class="code-line">      <span class="tok-kw">if</span> (data[i].<span class="err-token">compareTo</span>(best)</span>`
+    );
+
+    lines.push(`<span class="code-line">          &gt; 0)</span>`);
+    if (!s3.q1Right) {
+      lines.push(`<span class="javac-line">      // error: cannot find symbol: method compareTo(E)</span>`);
+    }
+
+    lines.push(
+      `<span class="code-line">        best = data[i];</span>`,
+      `<span class="code-line">    <span class="tok-kw">return</span> best;</span>`,
+      `<span class="code-line">  }</span>`,
+      `<span class="code-line">}</span>`
+    );
+
+    codePanel.innerHTML = lines.join('');
+    wrap.appendChild(codePanel);
+
+    const qa = makeQuestionArea();
+
+    if (s3.phase === 'q1') {
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.innerHTML = 'Which header lets <code>max()</code> use <code>compareTo</code>?';
+      qa.appendChild(prompt);
+
+      const stack = document.createElement('div');
+      stack.className = 'options-stack';
+      let latestWrongMsg = null;
+
+      STEP3_Q1_OPTS.forEach(opt => {
+        if (s3.q1Right && !opt.right) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn code-opt';
+        btn.setAttribute('data-focus-id', `s3-q1-${opt.id}`);
+        if (s3.q1Right && opt.right) {
+          btn.classList.add('is-right');
+          btn.disabled = true;
+          btn.textContent = '✓ ' + opt.label;
+        } else if (s3.q1Wrong[opt.id]) {
+          btn.classList.add('is-wrong');
+          btn.textContent = '✗ ' + opt.label;
+          latestWrongMsg = s3.q1WrongLast === opt.id ? opt.msg : latestWrongMsg;
+        } else {
+          btn.textContent = opt.label;
+        }
+        btn.addEventListener('click', () => {
+          if (opt.right) {
+            s3.q1Right = true;
+            s3.flashCode = true;
+            renderAll({ focusId: 's3-continue', checkChangedCode: true });
+            scheduleTimer(() => { s3.flashCode = false; }, 800);
+          } else {
+            s3.q1Wrong[opt.id] = true;
+            s3.q1WrongLast = opt.id;
+            renderAll({ focusId: `s3-q1-${opt.id}`, keepQuestionInView: true });
+          }
+        });
+        stack.appendChild(btn);
+      });
+      qa.appendChild(stack);
+
+      if (s3.q1Right) {
+        const exp = document.createElement('p');
+        exp.className = 'feedback-text right';
+        exp.innerHTML = 'This compiles. Now every E is guaranteed to have <code>compareTo</code>. Notice the constructor changed too. With a bound, Java treats <code>E[]</code> as <code>Comparable[]</code>, so an <code>Object[]</code> would crash when the list is created. Use <code>new Comparable[8]</code>.';
+        qa.appendChild(exp);
+
+        const cont = document.createElement('button');
+        cont.type = 'button';
+        cont.className = 'action-btn';
+        cont.setAttribute('data-focus-id', 's3-continue');
+        cont.textContent = 'Continue';
+        cont.addEventListener('click', () => {
+          s3.phase = 'q2';
+          renderAll({ focusId: 's3-yn-yes', keepQuestionInView: true });
+        });
+        qa.appendChild(cont);
+      } else if (latestWrongMsg) {
+        const fb = document.createElement('p');
+        fb.className = 'feedback-text wrong';
+        fb.textContent = latestWrongMsg;
+        qa.appendChild(fb);
+      }
+    } else {
+      const qKey = s3.phase === 'done' ? 'q4' : s3.phase;
+      const q = STEP3_YN[qKey];
+      const picked = s3.ynGuesses[qKey];
+      const answered = picked !== null;
+      const isRight = picked === q.correct;
+
+      const prog = document.createElement('p');
+      prog.className = 'q-progress';
+      prog.textContent = q.num;
+      qa.appendChild(prog);
+
+      const decl = document.createElement('pre');
+      decl.className = 'q-decl';
+      decl.textContent = q.decl;
+      qa.appendChild(decl);
+
+      if (answered && q.javacErr) {
+        const jerr = document.createElement('p');
+        jerr.className = 'q-decl-err';
+        jerr.textContent = q.javacErr;
+        qa.appendChild(jerr);
+      }
+
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.innerHTML = q.prompt;
+      qa.appendChild(prompt);
+
+      const stack = document.createElement('div');
+      stack.className = 'options-stack';
+      [
+        { val: 'yes', label: 'Yes' },
+        { val: 'no', label: 'No' }
+      ].forEach(opt => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn';
+        btn.setAttribute('data-focus-id', `s3-yn-${opt.val}`);
+        btn.disabled = answered;
+        if (answered && picked === opt.val) {
+          btn.classList.add(isRight ? 'is-right' : 'is-wrong');
+          btn.textContent = (isRight ? '✓ ' : '✗ ') + opt.label;
+        } else {
+          btn.textContent = opt.label;
+        }
+        btn.addEventListener('click', () => {
+          s3.ynGuesses[qKey] = opt.val;
+          if (q.nextPhase === 'done') {
+            s3.phase = 'done';
+            renderAll({ focusId: 'btn-next', keepQuestionInView: true });
+          } else {
+            renderAll({ focusId: 's3-yn-next', keepQuestionInView: true });
+          }
+        });
+        stack.appendChild(btn);
+      });
+      qa.appendChild(stack);
+
+      if (answered) {
+        const exp = document.createElement('p');
+        exp.className = 'feedback-text ' + (isRight ? 'right' : 'wrong');
+        exp.textContent = (isRight ? '✓ Right. ' : '✗ Not quite. ') + q.exp;
+        qa.appendChild(exp);
+
+        if (s3.phase !== 'done') {
+          const cont = document.createElement('button');
+          cont.type = 'button';
+          cont.className = 'action-btn';
+          cont.setAttribute('data-focus-id', 's3-yn-next');
+          cont.textContent = 'Continue';
+          cont.addEventListener('click', () => {
+            s3.phase = q.nextPhase;
+            renderAll({ focusId: 's3-yn-yes', keepQuestionInView: true });
+          });
+          qa.appendChild(cont);
+        } else {
+          const sum = document.createElement('p');
+          sum.className = 'summary-text';
+          sum.innerHTML = 'The bound protects <code>max()</code>. Types without <code>Comparable</code> are rejected when the user\'s code compiles, before anything runs.';
+          qa.appendChild(sum);
+        }
+      }
+    }
+
+    wrap.appendChild(qa);
+    elStage.innerHTML = '';
+    elStage.appendChild(wrap);
+  }
+
+  /* =========================================================================
+   * STEP 4 — SUBCLASSES
+   * ========================================================================= */
+  function buildAnimalDogSvg() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 360 154');
+    svg.setAttribute('class', 'diagram-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Animal implements Comparable of Animal; Dog extends Animal and inherits compareTo from Animal');
+
+    svg.innerHTML = `
+      <rect x="14" y="8" width="332" height="52" rx="8" fill="#FFFFFF" stroke="#1B2A41" stroke-width="1.6"/>
+      <text x="180" y="30" text-anchor="middle" font-family="ui-monospace, monospace" font-size="16" font-weight="700" fill="#1B2A41">Animal</text>
+      <text x="180" y="50" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#556477">implements Comparable&lt;Animal&gt;</text>
+
+      <line x1="180" y1="60" x2="180" y2="92" stroke="#1B2A41" stroke-width="1.6"/>
+      <polygon points="174,69 186,69 180,60" fill="#FFFFFF" stroke="#1B2A41" stroke-width="1.6"/>
+
+      <rect x="14" y="92" width="332" height="54" rx="8" fill="#F6F8FA" stroke="#1B2A41" stroke-width="1.6"/>
+      <text x="180" y="114" text-anchor="middle" font-family="ui-monospace, monospace" font-size="16" font-weight="700" fill="#1B2A41">Dog</text>
+      <text x="180" y="135" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#556477">extends Animal (inherits compareTo from Animal)</text>
+    `;
+    return svg;
+  }
+
+  const STEP4_Q2_OPTS = [
+    { id: 'same', label: '<E extends Comparable<E>>', right: false, msg: "That's the bound that just failed." },
+    { id: 'animal', label: '<E extends Comparable<Animal>>', right: false, msg: "Dog would fit, but then String and Integer wouldn't. The list would only work for animals." },
+    { id: 'super', label: '<E extends Comparable<? super E>>', right: true }
+  ];
+
+  function renderStep4() {
+    const s4 = state.step4;
+    elInstruction.innerHTML = 'Dog gets its <code>compareTo</code> from Animal. Will <code>SortingList&lt;Dog&gt;</code> work?';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'main-content';
+
+    const diagWrap = document.createElement('div');
+    diagWrap.className = 'diagram-wrap';
+    diagWrap.appendChild(buildAnimalDogSvg());
+    wrap.appendChild(diagWrap);
+
+    const codePanel = makeCodePanel('SortingList with Dog', false);
+    const hl = s4.flashCode ? 'hl-changed' : '';
+    const showErr = s4.q1Guess !== null && !s4.q2Right;
+
+    const lines = [
+      `<span class="code-line ${s4.q2Right ? hl : ''}"><span class="tok-kw">public class</span> SortingList&lt;${ePill()} <span class="tok-kw">extends</span></span>`,
+      s4.q2Right
+        ? `<span class="code-line ${hl}">  Comparable&lt;? <span class="tok-kw">super</span> ${ePill()}&gt;&gt; { ... }</span>`
+        : `<span class="code-line">  Comparable&lt;${ePill()}&gt;&gt; { ... }</span>`,
+      `<span class="code-line"> </span>`,
+      showErr
+        ? `<span class="code-line">SortingList&lt;<span class="err-token">Dog</span>&gt; kennel =</span>`
+        : `<span class="code-line">SortingList&lt;Dog&gt; kennel =</span>`,
+      `<span class="code-line">  <span class="tok-kw">new</span> SortingList&lt;&gt;();</span>`
+    ];
+    if (showErr) {
+      lines.push(`<span class="javac-line">// error: type argument Dog is not within bounds of type-variable E</span>`);
+    }
+    codePanel.innerHTML = lines.join('');
+    wrap.appendChild(codePanel);
+
+    const qa = makeQuestionArea();
+
+    if (s4.phase === 'q1') {
+      const answered = s4.q1Guess !== null;
+      const isRight = s4.q1Guess === 'no';
+
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.innerHTML = 'Does <code>SortingList&lt;Dog&gt;</code> compile?';
+      qa.appendChild(prompt);
+
+      const stack = document.createElement('div');
+      stack.className = 'options-stack';
+      [
+        { val: 'yes', label: 'Yes' },
+        { val: 'no', label: 'No' }
+      ].forEach(opt => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn';
+        btn.setAttribute('data-focus-id', `s4-q1-${opt.val}`);
+        btn.disabled = answered;
+        if (answered && s4.q1Guess === opt.val) {
+          btn.classList.add(isRight ? 'is-right' : 'is-wrong');
+          btn.textContent = (isRight ? '✓ ' : '✗ ') + opt.label;
+        } else {
+          btn.textContent = opt.label;
+        }
+        btn.addEventListener('click', () => {
+          s4.q1Guess = opt.val;
+          renderAll({ focusId: 's4-continue', checkChangedCode: true });
+        });
+        stack.appendChild(btn);
+      });
+      qa.appendChild(stack);
+
+      if (answered) {
+        const exp = document.createElement('p');
+        exp.className = 'feedback-text ' + (isRight ? 'right' : 'wrong');
+        exp.innerHTML = (isRight ? '✓ Right. ' : '✗ Not quite. ') + 'Compile error: Dog is a <code>Comparable&lt;Animal&gt;</code>, not a <code>Comparable&lt;Dog&gt;</code>. The bound asks for the wrong one.';
+        qa.appendChild(exp);
+
+        const cont = document.createElement('button');
+        cont.type = 'button';
+        cont.className = 'action-btn';
+        cont.setAttribute('data-focus-id', 's4-continue');
+        cont.textContent = 'Continue';
+        cont.addEventListener('click', () => {
+          s4.phase = 'q2';
+          renderAll({ focusId: 's4-q2-same', keepQuestionInView: true });
+        });
+        qa.appendChild(cont);
+      }
+    } else {
+      const prompt = document.createElement('p');
+      prompt.className = 'q-prompt';
+      prompt.textContent = 'Which bound lets Dog in?';
+      qa.appendChild(prompt);
+
+      const stack = document.createElement('div');
+      stack.className = 'options-stack';
+      let latestWrongMsg = null;
+
+      STEP4_Q2_OPTS.forEach(opt => {
+        if (s4.q2Right && !opt.right) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn code-opt';
+        btn.setAttribute('data-focus-id', `s4-q2-${opt.id}`);
+        if (s4.q2Right && opt.right) {
+          btn.classList.add('is-right');
+          btn.disabled = true;
+          btn.textContent = '✓ ' + opt.label;
+        } else if (s4.q2Wrong[opt.id]) {
+          btn.classList.add('is-wrong');
+          btn.textContent = '✗ ' + opt.label;
+          latestWrongMsg = s4.q2WrongLast === opt.id ? opt.msg : latestWrongMsg;
+        } else {
+          btn.textContent = opt.label;
+        }
+        btn.addEventListener('click', () => {
+          if (opt.right) {
+            s4.q2Right = true;
+            s4.phase = 'done';
+            s4.flashCode = true;
+            renderAll({ focusId: 'btn-next', checkChangedCode: true });
+            scheduleTimer(() => { s4.flashCode = false; }, 800);
+          } else {
+            s4.q2Wrong[opt.id] = true;
+            s4.q2WrongLast = opt.id;
+            renderAll({ focusId: `s4-q2-${opt.id}`, keepQuestionInView: true });
+          }
+        });
+        stack.appendChild(btn);
+      });
+      qa.appendChild(stack);
+
+      if (s4.q2Right) {
+        const exp = document.createElement('p');
+        exp.className = 'feedback-text right';
+        exp.innerHTML = 'This compiles. <code>? super E</code> means: E must be comparable to E <strong>or to some superclass of E</strong>. Dog is comparable to Animal, its superclass, so it fits.';
+        qa.appendChild(exp);
+
+        const sum = document.createElement('p');
+        sum.className = 'summary-text';
+        sum.innerHTML = '<code>? super E</code> means: E must be comparable to E or to some superclass of E.';
+        qa.appendChild(sum);
+      } else if (latestWrongMsg) {
+        const fb = document.createElement('p');
+        fb.className = 'feedback-text wrong';
+        fb.textContent = latestWrongMsg;
+        qa.appendChild(fb);
+      }
+    }
+
+    wrap.appendChild(qa);
+    elStage.innerHTML = '';
+    elStage.appendChild(wrap);
+  }
+
+  /* =========================================================================
+   * STEP 5 — GENERIC METHODS
+   * ========================================================================= */
+  const STEP5_OPTS = [
+    { id: 'obj', label: 'Object', right: false, msg: 'Java picks the most specific type it can find in the argument.' },
+    { id: 'str', label: 'String', right: true },
+    { id: 'll', label: 'LinkedList', right: false, msg: "LinkedList is the collection. E is the type of what's inside it." }
+  ];
+
+  function renderStep5() {
+    const s5 = state.step5;
+    elInstruction.textContent = 'A method can have its own E. What does E become in this call?';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'main-content';
+
+    const codePanel = makeCodePanel('Generic method areDuplicates', s5.right);
+    const labelStr = s5.right ? 'String' : null;
+    const fl = s5.flashCode;
+
+    const lines = [
+      { hasE: true, html: `<span class="tok-kw">public static</span> &lt;${ePill(labelStr, fl)}&gt; <span class="tok-kw">boolean</span>` },
+      { hasE: true, html: `  areDuplicates(Collection&lt;${ePill(labelStr, fl)}&gt; c) {` },
+      { hasE: true, html: `  <span class="tok-kw">for</span> (${ePill(labelStr, fl)} x : c) { ... }` },
+      { hasE: false, html: `}` },
+      { hasE: false, html: ` ` },
+      { hasE: false, html: `LinkedList&lt;String&gt; L =` },
+      { hasE: false, html: `    <span class="tok-kw">new</span> LinkedList&lt;String&gt;();` },
+      { hasE: false, hl: s5.right ? (fl ? 'hl-changed' : 'hl-call') : '', html: `<span class="tok-kw">boolean</span> ok = areDuplicates(L);` }
+    ];
+    lines.forEach(l => {
+      const span = document.createElement('span');
+      span.className = 'code-line' + (l.hasE ? ' has-e' : '') + (l.hl ? ' ' + l.hl : '');
+      span.innerHTML = l.html;
+      codePanel.appendChild(span);
+    });
+    wrap.appendChild(codePanel);
+
+    const qa = makeQuestionArea();
+    const prompt = document.createElement('p');
+    prompt.className = 'q-prompt';
+    prompt.innerHTML = 'What is E in <code>areDuplicates(L)</code>?';
+    qa.appendChild(prompt);
+
+    const stack = document.createElement('div');
+    stack.className = 'options-stack';
+    let latestWrongMsg = null;
+
+    STEP5_OPTS.forEach(opt => {
+      if (s5.right && !opt.right) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option-btn code-opt';
+      btn.setAttribute('data-focus-id', `s5-${opt.id}`);
+      if (s5.right && opt.right) {
+        btn.classList.add('is-right');
+        btn.disabled = true;
+        btn.textContent = '✓ ' + opt.label;
+      } else if (s5.wrong[opt.id]) {
+        btn.classList.add('is-wrong');
+        btn.textContent = '✗ ' + opt.label;
+        latestWrongMsg = s5.wrongLast === opt.id ? opt.msg : latestWrongMsg;
+      } else {
+        btn.textContent = opt.label;
+      }
+      btn.addEventListener('click', () => {
+        if (opt.right) {
+          s5.right = true;
+          s5.flashCode = true;
+          renderAll({ focusId: 'btn-next', checkChangedCode: true });
+          scheduleTimer(() => { s5.flashCode = false; }, 800);
+        } else {
+          s5.wrong[opt.id] = true;
+          s5.wrongLast = opt.id;
+          renderAll({ focusId: `s5-${opt.id}`, keepQuestionInView: true });
+        }
+      });
+      stack.appendChild(btn);
+    });
+    qa.appendChild(stack);
+
+    if (s5.right) {
+      const exp = document.createElement('p');
+      exp.className = 'feedback-text right';
+      exp.innerHTML = 'The <code>&lt;E&gt;</code> before the return type makes this a generic method. The compiler infers E from the argument: L holds Strings, so E = String.';
+      qa.appendChild(exp);
+
+      const sum = document.createElement('p');
+      sum.className = 'summary-text';
+      sum.innerHTML = 'The <code>&lt;E&gt;</code> before the return type makes a generic method, and the compiler infers E from the argument.';
+      qa.appendChild(sum);
+    } else if (latestWrongMsg) {
+      const fb = document.createElement('p');
+      fb.className = 'feedback-text wrong';
+      fb.textContent = latestWrongMsg;
+      qa.appendChild(fb);
+    }
+
+    wrap.appendChild(qa);
+    elStage.innerHTML = '';
+    elStage.appendChild(wrap);
+  }
+
+  /* =========================================================================
+   * STEP 6 — HELPER CLASSES
+   * ========================================================================= */
+  const STEP6_OPTS = [
+    { id: 'obj', label: 'Object', right: false, msg: 'The node knows its E. No need to fall back to Object.' },
+    { id: 'int', label: 'Integer', right: true },
+    { id: 'node', label: 'ListNode<Integer>', right: false, msg: "That's the node. getElement() returns what's inside it." }
+  ];
+
+  function renderStep6() {
+    const s6 = state.step6;
+    elInstruction.textContent = 'A list is built from nodes. Fill in the missing type.';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'main-content';
+
+    const codePanel = makeCodePanel('List and ListNode helper classes', false);
+    const hl = s6.flashCode ? 'hl-changed' : '';
+    const lastLine = s6.right
+      ? `<span class="code-line ${hl}"><span class="accent-type">Integer</span> x = p.getElement();</span>`
+      : `<span class="code-line"><span class="blank-token">???</span> x = p.getElement();</span>`;
+
+    codePanel.innerHTML = [
+      `<span class="code-line"><span class="tok-com">// our course's List ADT</span></span>`,
+      `<span class="code-line"><span class="tok-com">// (not java.util.List)</span></span>`,
+      `<span class="code-line">List&lt;Integer&gt; myList = ...;</span>`,
+      `<span class="code-line">ListNode&lt;Integer&gt; p =</span>`,
+      `<span class="code-line">    myList.getFirst();</span>`,
+      lastLine
+    ].join('');
+    wrap.appendChild(codePanel);
+
+    if (s6.right) {
+      const chain = document.createElement('div');
+      chain.className = 'chain-wrap';
+      chain.id = 's6Chain';
+      chain.setAttribute('aria-label', 'Integer flows from List to ListNode to element');
+      chain.innerHTML = `
+        <span>List&lt;<span class="accent-type">Integer</span>&gt;</span>
+        <span aria-hidden="true">↓</span>
+        <span>ListNode&lt;<span class="accent-type">Integer</span>&gt;</span>
+        <span aria-hidden="true">↓</span>
+        <span class="accent-type">Integer</span>
+      `;
+      wrap.appendChild(chain);
+    }
+
+    const qa = makeQuestionArea();
+    const prompt = document.createElement('p');
+    prompt.className = 'q-prompt';
+    prompt.innerHTML = 'What type goes in place of <code>???</code>?';
+    qa.appendChild(prompt);
+
+    const stack = document.createElement('div');
+    stack.className = 'options-stack';
+    let latestWrongMsg = null;
+
+    STEP6_OPTS.forEach(opt => {
+      if (s6.right && !opt.right) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option-btn code-opt';
+      btn.setAttribute('data-focus-id', `s6-${opt.id}`);
+      if (s6.right && opt.right) {
+        btn.classList.add('is-right');
+        btn.disabled = true;
+        btn.textContent = '✓ ' + opt.label;
+      } else if (s6.wrong[opt.id]) {
+        btn.classList.add('is-wrong');
+        btn.textContent = '✗ ' + opt.label;
+        latestWrongMsg = s6.wrongLast === opt.id ? opt.msg : latestWrongMsg;
+      } else {
+        btn.textContent = opt.label;
+      }
+      btn.addEventListener('click', () => {
+        if (opt.right) {
+          s6.right = true;
+          s6.flashCode = true;
+          renderAll({ focusId: 'btn-back', checkChangedCode: true });
+          scheduleTimer(() => { s6.flashCode = false; }, 800);
+        } else {
+          s6.wrong[opt.id] = true;
+          s6.wrongLast = opt.id;
+          renderAll({ focusId: `s6-${opt.id}`, keepQuestionInView: true });
+        }
+      });
+      stack.appendChild(btn);
+    });
+    qa.appendChild(stack);
+
+    if (s6.right) {
+      const exp = document.createElement('p');
+      exp.className = 'feedback-text right';
+      exp.textContent = 'The list and its nodes must agree on E. Integer flows from the list to the node to the element.';
+      qa.appendChild(exp);
+
+      const sum = document.createElement('p');
+      sum.className = 'summary-text';
+      sum.textContent = 'A collection and its helper classes share the same type argument E.';
+      qa.appendChild(sum);
+
+      const teaser = document.createElement('p');
+      teaser.className = 'teaser-text';
+      teaser.textContent = 'Next page: what happens to E when the program runs.';
+      qa.appendChild(teaser);
+    } else if (latestWrongMsg) {
+      const fb = document.createElement('p');
+      fb.className = 'feedback-text wrong';
+      fb.textContent = latestWrongMsg;
+      qa.appendChild(fb);
+    }
+
+    wrap.appendChild(qa);
+    elStage.innerHTML = '';
+    elStage.appendChild(wrap);
+  }
+
+  /* =========================================================================
+   * MASTER RENDER + KEYBOARD NAVIGATION
+   * ========================================================================= */
+  function renderAll(opts) {
+    const o = opts || {};
+    renderChrome();
+    switch (state.currentStep) {
+      case 1: renderStep1(); break;
+      case 2: renderStep2(); break;
+      case 3: renderStep3(); break;
+      case 4: renderStep4(); break;
+      case 5: renderStep5(); break;
+      case 6: renderStep6(); break;
+    }
+    if (o.focusId) {
+      restoreFocus(o.focusId, o.fallbackFocusId);
+    }
+    handleScrolling(o);
+  }
+
+  btnBack.addEventListener('click', () => {
+    const prev = state.currentStep - 1;
+    setStep(prev, { focusId: prev === 1 ? 'btn-next' : 'btn-back' });
+  });
+
+  btnReset.addEventListener('click', () => resetCurrentStep());
+
+  btnNext.addEventListener('click', () => {
+    const next = state.currentStep + 1;
+    setStep(next, { focusId: next === STEPS.length ? 'btn-back' : 'btn-next' });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.target && e.target.closest && e.target.closest('.code-panel')) return;
+    if (e.key === 'ArrowLeft' && state.currentStep > 1) {
+      e.preventDefault();
+      const prev = state.currentStep - 1;
+      setStep(prev, { focusId: prev === 1 ? 'btn-next' : 'btn-back' });
+    } else if (e.key === 'ArrowRight' && state.currentStep < STEPS.length) {
+      e.preventDefault();
+      const next = state.currentStep + 1;
+      setStep(next, { focusId: next === STEPS.length ? 'btn-back' : 'btn-next' });
+    }
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
