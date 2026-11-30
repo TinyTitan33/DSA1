@@ -1,0 +1,2430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Three ways to make a collection generic</title>
+  <style>
+    :root {
+      --bg: #F4EFE6;
+      --panel: #FFFFFF;
+      --panel-soft: #FAF7F2;
+      --ink: #2B2B2E;
+      --muted: #6B6B70;
+      --border: #DDD5C7;
+      --border-strong: #C5B9A5;
+      --orange: #E8710A;
+      --orange-soft: #FDF0E4;
+      --green: #2F7D5B;
+      --green-soft: #E9F5EF;
+      --red: #C0392B;
+      --red-soft: #FCECEB;
+      --blue: #3E6FA8;
+      --blue-soft: #EBF2FA;
+      --code-bg: #F7F3EB;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --dur: 480ms;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :root {
+        --dur: 0ms;
+      }
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      padding: 10px;
+      background: var(--bg);
+      color: var(--ink);
+      overflow-x: hidden;
+    }
+
+    .app {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .intro-line {
+      margin: 0;
+      padding: 2px 2px 0;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+
+    /* Step Bar */
+    .step-bar {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .step-tab {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .step-tab:hover {
+      border-color: var(--border-strong);
+      background: var(--panel-soft);
+    }
+
+    .step-tab[aria-current="step"] {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg);
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    .step-tab[aria-current="step"] .step-num {
+      background: var(--orange);
+      color: #FFFFFF;
+    }
+
+    .step-label {
+      display: none;
+    }
+
+    @media (min-width: 760px) {
+      .step-bar {
+        display: flex;
+      }
+      .step-tab {
+        flex: 1 1 auto;
+        padding: 6px 10px;
+      }
+      .step-label {
+        display: inline;
+        white-space: nowrap;
+      }
+    }
+
+    .no-trans, .no-trans * {
+      transition: none !important;
+      animation: none !important;
+    }
+
+    /* Main Card (the only bordered card) */
+    .stage {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step-panel[hidden] {
+      display: none;
+    }
+
+    .step-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .step-title {
+      margin: 0;
+      font-size: clamp(18px, 2.5vw, 21px);
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    /* Buttons */
+    button {
+      font-family: var(--font-sans);
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    .stmt.is-candidate:focus-visible,
+    table[tabindex="-1"]:focus-visible {
+      outline: 3px solid var(--orange);
+      outline-offset: 2px;
+    }
+
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+
+    .btn-primary {
+      background: var(--orange);
+      color: #FFFFFF;
+      border-color: var(--orange);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #CF6206;
+      border-color: #CF6206;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .text-link-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .text-link-btn:hover:not(:disabled) {
+      color: var(--ink);
+    }
+
+    .text-link-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+      text-decoration: none;
+    }
+
+    /* Layout inside steps */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (min-width: 640px) {
+      .split-grid {
+        grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+        gap: 18px;
+      }
+    }
+
+    .stack-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* Step 1 dual code grid */
+    .duet-code {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    @media (min-width: 640px) {
+      .duet-code.has-copy {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+    }
+
+    .copy-slide {
+      animation: slideInCard var(--dur) cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes slideInCard {
+      from {
+        opacity: 0;
+        transform: translateX(18px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    /* Code blocks */
+    .code-block {
+      background: var(--code-bg);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      min-width: 0;
+      transition: opacity 200ms ease;
+    }
+
+    .code-block[hidden] {
+      display: none;
+    }
+
+    .code-block.is-dimmed {
+      opacity: 0.5;
+    }
+
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .pseudo-tag {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--orange-soft);
+      color: #8A3F00;
+    }
+
+    .code-body {
+      padding: 4px 0 8px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--ink);
+    }
+
+    @media (min-width: 420px) {
+      .code-body {
+        font-size: 14px;
+      }
+    }
+
+    .code-line {
+      padding: 1px 8px;
+      white-space: pre;
+      border-left: 3px solid transparent;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .code-line[hidden] {
+      display: none;
+    }
+
+    @media (min-width: 420px) {
+      .code-line {
+        padding: 1px 10px;
+      }
+    }
+
+    /* Statement wrapper (supports single and multi-line statements) */
+    .stmt {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 44px;
+      margin: 2px 4px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-left: 3px solid transparent;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .stmt > .code-line {
+      padding: 0;
+      border-left: none;
+      transition: none;
+    }
+
+    .stmt.is-candidate {
+      cursor: pointer;
+      outline: 1px dashed var(--border-strong);
+      outline-offset: -2px;
+    }
+
+    .stmt.is-candidate:hover,
+    .stmt.is-candidate:focus-visible {
+      outline: 2px solid var(--orange);
+      outline-offset: -2px;
+      background: var(--orange-soft);
+    }
+
+    .stmt.is-wrong-tap {
+      border-left: 3px dashed var(--red);
+      background: var(--red-soft);
+    }
+
+    .code-line.is-active,
+    .stmt.is-active {
+      background: var(--orange-soft);
+      border-left-color: var(--orange);
+    }
+
+    .code-line.is-ok,
+    .stmt.is-ok {
+      background: var(--green-soft);
+      border-left-color: var(--green);
+    }
+
+    .code-line.is-err,
+    .stmt.is-err {
+      background: var(--red-soft);
+      border-left-color: var(--red);
+    }
+
+    .tok-kw {
+      color: #204A87;
+      font-weight: 600;
+    }
+
+    .tok-type {
+      color: #2B2B2E;
+      font-weight: 700;
+    }
+
+    .tok-diff {
+      background: var(--orange-soft);
+      color: #8A3F00;
+      border-bottom: 2px solid var(--orange);
+      padding: 0 2px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+
+    .tok-param {
+      background: var(--blue-soft);
+      color: #234770;
+      border-bottom: 2px dashed var(--blue);
+      padding: 0 2px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+
+    .tok-cmt {
+      color: #5E5E63;
+      font-style: italic;
+    }
+
+    .tok-str {
+      color: #8A3F00;
+    }
+
+    .tok-err-squig {
+      text-decoration-line: underline;
+      text-decoration-style: wavy;
+      text-decoration-color: var(--red);
+      text-underline-offset: 3px;
+      border-bottom: 2px dotted var(--red);
+      background: #FADBD8;
+      color: #781E14;
+      font-weight: 700;
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    /* Diagnostic banners */
+    .diag-banner {
+      padding: 6px 0 6px 12px;
+      border-left: 3px solid var(--red);
+      color: #6B170E;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      animation: fadePop 180ms ease;
+    }
+
+    .diag-banner[hidden] {
+      display: none;
+    }
+
+    .diag-banner code {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .diag-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--red);
+    }
+
+    @keyframes fadePop {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Question & Choices */
+    .question-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      animation: fadePop 180ms ease;
+    }
+
+    .question-block[hidden] {
+      display: none;
+    }
+
+    .question-text {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .question-text code {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      background: var(--code-bg);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    .predict-choices {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    @media (min-width: 460px) and (max-width: 639px), (min-width: 920px) {
+      .predict-choices:not(.is-stack):not(.is-two) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .predict-choices.is-two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .predict-choices.is-stack {
+      grid-template-columns: 1fr;
+    }
+
+    .choice-btn {
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--border-strong);
+      background: var(--panel-soft);
+      color: var(--ink);
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.25;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      text-align: center;
+    }
+
+    .predict-choices.is-stack .choice-btn {
+      justify-content: flex-start;
+      text-align: left;
+      padding: 10px 12px;
+    }
+
+    .choice-btn:hover:not(:disabled) {
+      border-color: var(--orange);
+      background: var(--orange-soft);
+    }
+
+    .choice-btn:disabled {
+      cursor: default;
+    }
+
+    .choice-btn.is-correct {
+      background: var(--green-soft);
+      border-color: var(--green);
+      color: #1B523B;
+      font-weight: 700;
+    }
+
+    .choice-btn.is-wrong {
+      background: var(--red-soft);
+      border-color: var(--red);
+      color: #6E1A11;
+      border-style: dashed;
+    }
+
+    .tap-hint {
+      margin: 0;
+      padding: 2px 0 2px 10px;
+      border-left: 3px dashed var(--red);
+      font-size: 13.5px;
+      color: #6E1A11;
+      animation: fadePop 160ms ease;
+    }
+
+    .tap-hint[hidden] {
+      display: none;
+    }
+
+
+    /* Steps 2-4 layout.
+       Wide screens: code + questions on the left, diagram stays in view on the right.
+       Narrow screens: one column ordered code, diagram, chips, caller code, questions,
+       so the code a question refers to sits right above it. */
+    @media (min-width: 640px) {
+      .qa-grid > .side-col {
+        position: sticky;
+        top: 10px;
+      }
+    }
+
+    @media (max-width: 639px) {
+      .qa-grid > .stack-col {
+        display: contents;
+      }
+      .qa-grid > .stack-col > * {
+        order: 5;
+      }
+      .qa-grid .o-code { order: 1; }
+      .qa-grid .o-diagram { order: 2; }
+      .qa-grid .o-chips { order: 3; }
+      .qa-grid .o-caller { order: 4; }
+    }
+
+    /* Answered questions shrink once the next one appears */
+    .question-block.is-done .predict-choices,
+    .question-block.is-done .tap-hint {
+      display: none;
+    }
+
+    .question-block.is-done .question-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .question-block.is-done .question-text code {
+      font-size: 12.5px;
+    }
+
+    /* Feedback */
+    .feedback-line {
+      margin: 0;
+      padding: 2px 0 2px 12px;
+      border-left: 3px solid var(--green);
+      font-size: 14px;
+      color: var(--ink);
+      background: transparent;
+      animation: fadePop 180ms ease;
+    }
+
+    .feedback-line[hidden] {
+      display: none;
+    }
+
+    .feedback-line.is-runtime {
+      border-left-color: var(--red);
+    }
+
+    .feedback-line.is-neutral {
+      border-left-color: var(--orange);
+    }
+
+    /* Diagram */
+    .diagram-area {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stack-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      max-height: 196px;
+    }
+
+    .svg-move {
+      transition: transform var(--dur) cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+    }
+
+    /* Copy-count plain text line */
+    .copy-count-line {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink);
+      text-align: center;
+    }
+
+    .copy-num {
+      display: inline-block;
+      font-weight: 700;
+      color: var(--blue);
+    }
+
+    .copy-num.pulse {
+      animation: countPulse var(--dur) ease;
+    }
+
+    @keyframes countPulse {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.28); color: var(--orange); }
+      100% { transform: scale(1); }
+    }
+
+    .prim-note {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .prim-note code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink);
+      background: var(--code-bg);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    /* Chips block */
+    .chips-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      animation: fadePop 180ms ease;
+    }
+
+    .chips-wrap[hidden] {
+      display: none;
+    }
+
+    .chips-prompt {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink);
+      text-align: center;
+    }
+
+    .three-note {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--green);
+      text-align: center;
+      animation: fadePop 180ms ease;
+    }
+
+    .three-note[hidden] {
+      display: none;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .type-chip {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 2px solid var(--border-strong);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .type-chip:hover {
+      background: var(--panel-soft);
+      border-color: var(--blue);
+    }
+
+    .type-chip.in-shelf {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: #1F4068;
+    }
+
+    .type-chip.is-active {
+      background: var(--orange-soft);
+      border-color: var(--orange);
+      color: #7D3900;
+    }
+
+    /* Step 5 Comparison Table */
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      background: #FFFFFF;
+      font-size: 12.5px;
+    }
+
+    @media (min-width: 480px) {
+      .compare-table {
+        font-size: 14px;
+      }
+    }
+
+    .compare-table th,
+    .compare-table td {
+      padding: 8px 5px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+      word-wrap: break-word;
+    }
+
+    @media (min-width: 600px) {
+      .compare-table th,
+      .compare-table td {
+        padding: 10px 10px;
+      }
+    }
+
+    .compare-table thead th {
+      color: var(--ink);
+      font-weight: 700;
+      border-bottom: 2px solid var(--border-strong);
+    }
+
+    .compare-table tbody th {
+      font-weight: 700;
+      color: var(--ink);
+      width: 31%;
+    }
+
+    .compare-table td {
+      text-align: center;
+    }
+
+    .compare-table thead th:not(:first-child) {
+      text-align: center;
+    }
+
+    .cell-reveal-btn {
+      min-height: 44px;
+      min-width: 44px;
+      width: 100%;
+      padding: 6px 4px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--panel-soft);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cell-reveal-btn:hover {
+      border-color: var(--orange);
+      background: var(--orange-soft);
+    }
+
+    .cell-answer {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      padding: 4px 2px;
+    }
+
+    .cell-answer.is-good {
+      color: var(--green);
+    }
+
+    .cell-answer.is-bad {
+      color: var(--red);
+    }
+
+    .table-actions {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .other-heading {
+      margin: 4px 0 6px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .other-text {
+      margin: 0 0 8px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .closing-line {
+      margin: 0;
+      padding: 8px 12px;
+      background: var(--green-soft);
+      border-left: 4px solid var(--green);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1B523B;
+    }
+
+    /* Footer Navigation (Next only) */
+    .step-nav {
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .step-nav[hidden] {
+      display: none;
+    }
+
+    /* Compact adjustments for short phone landscape viewports */
+    @media (max-height: 450px) and (min-width: 560px) {
+      body {
+        padding: 8px;
+      }
+      .app {
+        gap: 8px;
+      }
+      .stage {
+        padding: 10px 12px;
+        gap: 10px;
+      }
+      .step-panel {
+        gap: 10px;
+      }
+      .stack-svg {
+        max-height: 158px;
+      }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <p class="intro-line">Three ways to write one stack for many element types. For each, find out what the compiler knows, when a mistake is caught, and how many copies of the code exist.</p>
+
+    <nav class="step-bar" aria-label="Steps">
+      <button type="button" class="step-tab" data-step="1" aria-current="step" aria-label="Step 1: The problem">
+        <span class="step-num">1</span><span class="step-label">The problem</span>
+      </button>
+      <button type="button" class="step-tab" data-step="2" aria-label="Step 2: Textual copies">
+        <span class="step-num">2</span><span class="step-label">Textual copies</span>
+      </button>
+      <button type="button" class="step-tab" data-step="3" aria-label="Step 3: One Object stack">
+        <span class="step-num">3</span><span class="step-label">One Object stack</span>
+      </button>
+      <button type="button" class="step-tab" data-step="4" aria-label="Step 4: Java generics">
+        <span class="step-num">4</span><span class="step-label">Java generics</span>
+      </button>
+      <button type="button" class="step-tab" data-step="5" aria-label="Step 5: Compare">
+        <span class="step-num">5</span><span class="step-label">Compare</span>
+      </button>
+    </nav>
+
+    <main class="stage">
+      <!-- STEP 1 -->
+      <section id="step-1" class="step-panel" aria-labelledby="s1-title">
+        <div class="step-head">
+          <h2 id="s1-title" class="step-title">The problem</h2>
+        </div>
+
+        <div id="s1-duet" class="duet-code">
+          <div class="code-block">
+            <div class="code-head"><span>IntStack.java</span></div>
+            <div class="code-body" aria-label="IntStack class code">
+<div class="code-line"><span class="tok-kw">class</span> <span class="tok-type">IntStack</span> {</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">int</span>[] data =</div>
+<div class="code-line">      <span class="tok-kw">new</span> <span class="tok-type">int</span>[8];</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">int</span> top = 0;</div>
+<div class="code-line">  <span class="tok-kw">void</span> push(<span class="tok-type">int</span> x) {</div>
+<div class="code-line">    data[top++] = x;</div>
+<div class="code-line">  }</div>
+<div class="code-line">  <span class="tok-type">int</span> pop() {</div>
+<div class="code-line">    <span class="tok-kw">return</span> data[--top];</div>
+<div class="code-line">  }</div>
+<div class="code-line">}</div>
+            </div>
+          </div>
+
+          <div id="s1-string-card" class="code-block copy-slide" hidden>
+            <div class="code-head"><span>StringStack.java</span></div>
+            <div class="code-body" aria-label="StringStack class code with changes highlighted">
+<div class="code-line"><span class="tok-kw">class</span> <span class="tok-diff">String</span>Stack {</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-diff">String</span>[] data =</div>
+<div class="code-line">      <span class="tok-kw">new</span> <span class="tok-diff">String</span>[8];</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">int</span> top = 0;</div>
+<div class="code-line">  <span class="tok-kw">void</span> push(<span class="tok-diff">String</span> x) {</div>
+<div class="code-line">    data[top++] = x;</div>
+<div class="code-line">  }</div>
+<div class="code-line">  <span class="tok-diff">String</span> pop() {</div>
+<div class="code-line">    <span class="tok-kw">return</span> data[--top];</div>
+<div class="code-line">  }</div>
+<div class="code-line">}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="stack-col">
+            <div>
+              <button type="button" id="s1-add-btn" class="btn btn-primary">I also need a stack of Strings</button>
+            </div>
+            <p id="s1-feedback" class="feedback-line is-neutral" hidden>Same code, new type. Can we write it only once?</p>
+          </div>
+
+          <div class="diagram-area">
+            <svg id="s1-svg" class="stack-svg" viewBox="0 0 360 198" role="img" aria-label="Stack diagram showing IntStack holding int values">
+              <rect x="0" y="0" width="360" height="198" rx="8" fill="#FFFFFF" />
+              <g id="s1-left-bucket" class="svg-move" transform="translate(95, 0)">
+                <rect x="14" y="10" width="142" height="28" rx="6" fill="#EBF2FA" stroke="#3E6FA8" stroke-width="1.5" />
+                <text x="85" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="#20426A">IntStack</text>
+                <path d="M 30 56 L 30 162 L 140 162 L 140 56" fill="none" stroke="#2B2B2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="34" y1="128" x2="136" y2="128" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <line x1="34" y1="94" x2="136" y2="94" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <rect x="42" y="132" width="86" height="24" rx="5" fill="#3E6FA8" />
+                <text x="85" y="148" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">5 (int)</text>
+                <text x="85" y="183" text-anchor="middle" font-size="11" font-weight="600" fill="#6B6B70">only int fits here</text>
+              </g>
+
+              <g id="s1-right-bucket" class="svg-move" transform="translate(260, 0)" opacity="0">
+                <rect x="14" y="10" width="142" height="28" rx="6" fill="#FDF0E4" stroke="#E8710A" stroke-width="1.5" />
+                <text x="85" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="#8A3F00">StringStack</text>
+                <path d="M 30 56 L 30 162 L 140 162 L 140 56" fill="none" stroke="#2B2B2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="34" y1="128" x2="136" y2="128" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <line x1="34" y1="94" x2="136" y2="94" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <rect x="42" y="132" width="86" height="24" rx="5" fill="#E8710A" />
+                <text x="85" y="148" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">"hi"</text>
+                <text x="85" y="183" text-anchor="middle" font-size="11" font-weight="600" fill="#8A3F00">separate copy needed</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2 -->
+      <section id="step-2" class="step-panel" aria-labelledby="s2-title" hidden>
+        <div class="step-head">
+          <h2 id="s2-title" class="step-title">Textual copies</h2>
+          <button type="button" class="text-link-btn reset-btn" data-reset="2">Start over</button>
+        </div>
+
+        <div class="split-grid qa-grid">
+          <div class="stack-col">
+            <div class="code-block o-code">
+              <div class="code-head">
+                <span>Stack template</span>
+                <span class="pseudo-tag">Pseudo-code, not Java</span>
+              </div>
+              <div class="code-body" aria-label="Pseudo-code parametrised stack">
+<div class="code-line"><span id="s2-typedef-line" class="tok-cmt">// element = int</span></div>
+<div id="s2-copy-cmt" class="code-line" hidden><span class="tok-cmt">// one copy per element type</span></div>
+<div class="code-line"><span class="tok-kw">class</span> <span class="tok-type">Stack</span> {</div>
+<div class="code-line">  <span class="tok-param">element</span>[] data;</div>
+<div class="code-line">  <span class="tok-type">int</span> top = 0;</div>
+<div class="code-line">  <span class="tok-kw">void</span> push(<span class="tok-param">element</span> x) {</div>
+<div class="code-line">    data[top++] = x;</div>
+<div class="code-line">  }</div>
+<div class="code-line">  <span class="tok-param">element</span> pop() {</div>
+<div class="code-line">    <span class="tok-kw">return</span> data[--top];</div>
+<div class="code-line">  }</div>
+<div class="code-line">}</div>
+              </div>
+            </div>
+
+            <div id="s2-q1-block" class="question-block">
+              <p class="question-text">The program needs stacks of int, String and Person. How many copies of the Stack code end up in the program?</p>
+              <div class="predict-choices" data-predict="2-q1">
+                <button type="button" class="choice-btn" data-choice="1">1</button>
+                <button type="button" class="choice-btn" data-choice="3">3</button>
+                <button type="button" class="choice-btn" data-choice="items">Depends on how many items are pushed</button>
+              </div>
+            </div>
+
+            <p id="s2-q1-fb" class="feedback-line" hidden></p>
+
+            <div id="s2-caller-card" class="code-block o-caller" hidden>
+              <div class="code-head"><span>Using the int copy</span></div>
+              <div class="code-body" aria-label="Using the int copy">
+<div id="s2-c1" class="code-line">Stack s;</div>
+<div id="s2-c2" class="code-line">s.push(5);</div>
+<div id="s2-c3" class="code-line">s.push(<span id="s2-err-token">"hi"</span>);<span id="s2-err-cmt" class="tok-cmt"></span></div>
+              </div>
+            </div>
+
+            <div id="s2-diag" class="diag-banner" hidden>
+              <span class="diag-label">Compile error</span>
+              <code>type error: cannot push String onto Stack of int</code>
+            </div>
+
+            <div id="s2-q2-block" class="question-block" hidden>
+              <p class="question-text">Back to the int copy: this code pushes "hi". When is the mistake caught?</p>
+              <div class="predict-choices" data-predict="2-q2">
+                <button type="button" class="choice-btn" data-choice="compile">When compiling</button>
+                <button type="button" class="choice-btn" data-choice="run">When running</button>
+                <button type="button" class="choice-btn" data-choice="never">Never</button>
+              </div>
+            </div>
+
+            <p id="s2-q2-fb" class="feedback-line" hidden></p>
+          </div>
+
+          <div class="stack-col side-col">
+            <div class="diagram-area o-diagram">
+              <svg id="s2-svg" class="stack-svg" viewBox="0 0 360 198" role="img" aria-label="Stack diagram for textual copies">
+                <rect x="0" y="0" width="360" height="198" rx="8" fill="#FFFFFF" />
+                <rect id="s2-gate-rect" x="20" y="8" width="320" height="28" rx="6" fill="#FAF7F2" stroke="#C5B9A5" stroke-width="1.5" stroke-dasharray="5 3" />
+                <text id="s2-gate-text" x="180" y="26" text-anchor="middle" font-size="12" font-weight="700" fill="#2B2B2E">Compiler check</text>
+
+                <g id="s2-val-5" class="svg-move" transform="translate(0, -68)" opacity="0">
+                  <rect x="132" y="138" width="96" height="24" rx="5" fill="#2F7D5B" />
+                  <text x="180" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">5 (int)</text>
+                </g>
+
+                <g id="s2-val-hi" class="svg-move" transform="translate(0, -18)" opacity="0">
+                  <rect x="126" y="42" width="108" height="24" rx="5" fill="#FCECEB" stroke="#C0392B" stroke-width="2" />
+                  <text x="180" y="58" text-anchor="middle" font-size="12" font-weight="700" fill="#781E14" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">"hi" (String)</text>
+                </g>
+
+                <line id="s2-barrier" x1="112" y1="73" x2="248" y2="73" stroke="#C5B9A5" stroke-width="2" stroke-dasharray="4 3" />
+                <path d="M 118 82 L 118 168 L 242 168 L 242 82" fill="none" stroke="#2B2B2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="122" y1="134" x2="238" y2="134" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <line x1="122" y1="106" x2="238" y2="106" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <text id="s2-bucket-label" x="180" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#2B2B2E">Stack [int]</text>
+              </svg>
+
+              <p id="s2-copy-line" class="copy-count-line">Copies of the stack code: <span id="s2-copy-num" class="copy-num">1</span> <span id="s2-copy-list">(int)</span></p>
+            </div>
+
+            <div id="s2-chips-wrap" class="chips-wrap o-chips" hidden>
+              <p class="chips-prompt">Check it: add String and Person and watch the copy count.</p>
+              <div class="chip-row">
+                <button type="button" class="type-chip in-shelf is-active" data-s2-type="int">int</button>
+                <button type="button" class="type-chip" data-s2-type="String">+ String</button>
+                <button type="button" class="type-chip" data-s2-type="Person">+ Person</button>
+              </div>
+              <p id="s2-three-note" class="three-note" hidden>3 copies, one per type.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section id="step-3" class="step-panel" aria-labelledby="s3-title" hidden>
+        <div class="step-head">
+          <h2 id="s3-title" class="step-title">One Object stack</h2>
+          <button type="button" class="text-link-btn reset-btn" data-reset="3">Start over</button>
+        </div>
+
+        <div class="split-grid qa-grid">
+          <div class="stack-col">
+            <div class="code-block o-code">
+              <div class="code-head"><span>ObjectStack.java</span></div>
+              <div class="code-body" aria-label="ObjectStack class code">
+<div class="code-line"><span class="tok-kw">class</span> <span class="tok-type">ObjectStack</span> {</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">Object</span>[] data =</div>
+<div class="code-line">      <span class="tok-kw">new</span> <span class="tok-type">Object</span>[8];</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">int</span> top = 0;</div>
+<div class="code-line">  <span class="tok-kw">void</span> push(<span class="tok-type">Object</span> x) {</div>
+<div class="code-line">    data[top++] = x;</div>
+<div class="code-line">  }</div>
+<div class="code-line">  <span class="tok-type">Object</span> pop() {</div>
+<div class="code-line">    <span class="tok-kw">return</span> data[--top];</div>
+<div class="code-line">  }</div>
+<div class="code-line">}</div>
+              </div>
+            </div>
+
+            <div class="code-block o-caller">
+              <div class="code-head"><span>Caller code</span></div>
+              <div class="code-body" aria-label="Caller code using ObjectStack">
+<div id="s3-st-0" class="stmt" data-stmt="ctor"><div class="code-line">ObjectStack s =</div><div class="code-line">    <span class="tok-kw">new</span> ObjectStack();</div></div>
+<div class="code-line"><span class="tok-cmt">// 5 becomes an Integer</span></div>
+<div id="s3-st-1" class="stmt" data-stmt="push5"><div class="code-line">s.push(5);</div></div>
+<div id="s3-st-2" class="stmt" data-stmt="pushHi"><div class="code-line">s.push(<span class="tok-str">"hi"</span>);</div></div>
+<div id="s3-st-3" class="stmt" data-stmt="pop"><div class="code-line">Integer a = (Integer) s.pop();</div></div>
+              </div>
+            </div>
+
+            <div id="s3-diag" class="diag-banner" hidden>
+              <span class="diag-label">Runtime error</span>
+              <code>ClassCastException: String cannot be cast to Integer (shortened)</code>
+            </div>
+
+            <div id="s3-q1-block" class="question-block">
+              <p class="question-text">Does <code>s.push("hi")</code> compile?</p>
+              <div class="predict-choices is-two" data-predict="3-q1">
+                <button type="button" class="choice-btn" data-choice="yes">Yes</button>
+                <button type="button" class="choice-btn" data-choice="no">No</button>
+              </div>
+            </div>
+
+            <p id="s3-q1-fb" class="feedback-line" hidden></p>
+
+            <div id="s3-q2-block" class="question-block" hidden>
+              <p class="question-text">The program compiles and starts running. Tap the line where it fails.</p>
+              <p id="s3-q2-hint" class="tap-hint" hidden></p>
+            </div>
+
+            <p id="s3-q2-fb" class="feedback-line is-runtime" hidden></p>
+
+            <div id="s3-q3-block" class="question-block" hidden>
+              <p class="question-text">Why does that line need the <code>(Integer)</code> cast at all?</p>
+              <div class="predict-choices is-stack" data-predict="3-q3">
+                <button type="button" class="choice-btn" data-choice="object">The compiler only knows that pop() returns an Object</button>
+                <button type="button" class="choice-btn" data-choice="faster">Casts make the code run faster</button>
+                <button type="button" class="choice-btn" data-choice="remove">pop() removes the item, so it has to be converted</button>
+              </div>
+            </div>
+
+            <p id="s3-q3-fb" class="feedback-line" hidden></p>
+          </div>
+
+          <div class="stack-col side-col">
+            <div class="diagram-area o-diagram">
+              <svg id="s3-svg" class="stack-svg" viewBox="0 0 360 198" role="img" aria-label="Stack diagram for ObjectStack">
+                <rect x="0" y="0" width="360" height="198" rx="8" fill="#FFFFFF" />
+                <rect id="s3-gate-rect" x="20" y="8" width="320" height="28" rx="6" fill="#FAF7F2" stroke="#C5B9A5" stroke-width="1.5" stroke-dasharray="5 3" />
+                <text id="s3-gate-text" x="180" y="26" text-anchor="middle" font-size="12" font-weight="700" fill="#2B2B2E">Compiler check</text>
+
+                <g id="s3-val-5" class="svg-move" transform="translate(0, -70)" opacity="0">
+                  <rect x="128" y="138" width="104" height="24" rx="5" fill="#3E6FA8" />
+                  <text x="180" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">Integer(5)</text>
+                </g>
+
+                <g id="s3-val-hi" class="svg-move" transform="translate(0, -64)" opacity="0">
+                  <rect id="s3-hi-rect" x="128" y="106" width="104" height="24" rx="5" fill="#E8710A" stroke="#8A3F00" stroke-width="1.5" />
+                  <text id="s3-hi-text" x="180" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">"hi" (String)</text>
+                </g>
+
+                <path d="M 118 78 L 118 168 L 242 168 L 242 78" fill="none" stroke="#2B2B2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="122" y1="134" x2="238" y2="134" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <line x1="122" y1="102" x2="238" y2="102" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <text x="180" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#2B2B2E">data: Object[]</text>
+              </svg>
+
+              <p class="copy-count-line">Copies of the stack code: <span class="copy-num">1</span></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section id="step-4" class="step-panel" aria-labelledby="s4-title" hidden>
+        <div class="step-head">
+          <h2 id="s4-title" class="step-title">Java generics</h2>
+          <button type="button" class="text-link-btn reset-btn" data-reset="4">Start over</button>
+        </div>
+
+        <div class="split-grid qa-grid">
+          <div class="stack-col">
+            <div class="code-block o-code">
+              <div class="code-head"><span>MyStack.java</span></div>
+              <div class="code-body" aria-label="MyStack generic class code">
+<div class="code-line"><span class="tok-kw">class</span> <span class="tok-type">MyStack</span>&lt;<span class="tok-param">E</span>&gt; {</div>
+<div class="code-line">  <span class="tok-cmt">// can't create new E[8]</span></div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">Object</span>[] data =</div>
+<div class="code-line">      <span class="tok-kw">new</span> <span class="tok-type">Object</span>[8];</div>
+<div class="code-line">  <span class="tok-kw">private</span> <span class="tok-type">int</span> top = 0;</div>
+<div class="code-line">  <span class="tok-kw">void</span> push(<span class="tok-param">E</span> x) {</div>
+<div class="code-line">    data[top++] = x;</div>
+<div class="code-line">  }</div>
+<div class="code-line">  <span class="tok-cmt">// the only cast, hidden</span></div>
+<div class="code-line">  <span class="tok-cmt">// inside the class</span></div>
+<div class="code-line">  @SuppressWarnings(<span class="tok-str">"unchecked"</span>)</div>
+<div class="code-line">  <span class="tok-param">E</span> pop() {</div>
+<div class="code-line">    <span class="tok-kw">return</span> (<span class="tok-param">E</span>) data[--top];</div>
+<div class="code-line">  }</div>
+<div class="code-line">}</div>
+              </div>
+            </div>
+
+            <div id="s4-caller-card" class="code-block o-caller">
+              <div class="code-head"><span>Caller code</span></div>
+              <div class="code-body" aria-label="Caller code using MyStack of Integer">
+<div id="s4-st-0" class="stmt" data-stmt="decl"><div class="code-line">MyStack&lt;Integer&gt; s =</div><div class="code-line">    <span class="tok-kw">new</span> MyStack&lt;&gt;();</div></div>
+<div id="s4-st-1" class="stmt" data-stmt="push5"><div class="code-line">s.push(5);</div></div>
+<div id="s4-st-2" class="stmt" data-stmt="pushHi"><div class="code-line">s.push(<span id="s4-err-token">"hi"</span>);<span id="s4-err-cmt" class="tok-cmt"></span></div></div>
+<div id="s4-st-3" class="stmt" data-stmt="pop"><div class="code-line">Integer a = s.pop();</div></div>
+              </div>
+            </div>
+
+            <div id="s4-diag" class="diag-banner" hidden>
+              <span class="diag-label">Compile error</span>
+              <code>incompatible types: String cannot be converted to Integer</code>
+            </div>
+
+            <div id="s4-q1-block" class="question-block">
+              <p class="question-text">Tap the line the compiler rejects.</p>
+              <p id="s4-q1-hint" class="tap-hint" hidden></p>
+            </div>
+
+            <p id="s4-q1-fb" class="feedback-line" hidden></p>
+
+            <div id="s4-q2-block" class="question-block" hidden>
+              <p class="question-text">A program uses both <code>MyStack&lt;Integer&gt;</code> and <code>MyStack&lt;String&gt;</code>. What is actually stored in their <code>data</code> arrays while the program runs?</p>
+              <div class="predict-choices" data-predict="4-q2">
+                <button type="button" class="choice-btn" data-choice="typed">Integer[] and String[]</button>
+                <button type="button" class="choice-btn" data-choice="object">Object[] in both</button>
+                <button type="button" class="choice-btn" data-choice="e">E[] in both</button>
+              </div>
+            </div>
+
+            <p id="s4-q2-fb" class="feedback-line" hidden></p>
+          </div>
+
+          <div class="stack-col side-col">
+            <div class="diagram-area o-diagram">
+              <svg id="s4-svg" class="stack-svg" viewBox="0 0 360 198" role="img" aria-label="Stack diagram for MyStack generic class">
+                <rect x="0" y="0" width="360" height="198" rx="8" fill="#FFFFFF" />
+                <rect id="s4-gate-rect" x="20" y="8" width="320" height="28" rx="6" fill="#FAF7F2" stroke="#C5B9A5" stroke-width="1.5" stroke-dasharray="5 3" />
+                <text id="s4-gate-text" x="180" y="26" text-anchor="middle" font-size="12" font-weight="700" fill="#2B2B2E">Compiler check</text>
+
+                <g id="s4-val-5" class="svg-move" transform="translate(0, -68)" opacity="0">
+                  <rect x="128" y="138" width="104" height="24" rx="5" fill="#2F7D5B" />
+                  <text x="180" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">5 (Integer)</text>
+                </g>
+
+                <g id="s4-val-hi" class="svg-move" transform="translate(0, -18)" opacity="0">
+                  <rect x="126" y="42" width="108" height="24" rx="5" fill="#FCECEB" stroke="#C0392B" stroke-width="2" />
+                  <text x="180" y="58" text-anchor="middle" font-size="12" font-weight="700" fill="#781E14" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">"hi" (String)</text>
+                </g>
+
+                <line id="s4-barrier" x1="112" y1="73" x2="248" y2="73" stroke="#C5B9A5" stroke-width="2" stroke-dasharray="4 3" />
+                <path d="M 118 82 L 118 168 L 242 168 L 242 82" fill="none" stroke="#2B2B2E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                <line x1="122" y1="134" x2="238" y2="134" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <line x1="122" y1="106" x2="238" y2="106" stroke="#DDD5C7" stroke-width="1" stroke-dasharray="4 3" />
+                <text id="s4-bucket-label" x="180" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#2B2B2E">MyStack&lt;Integer&gt;</text>
+              </svg>
+
+              <p class="copy-count-line">Copies of the stack code: <span id="s4-copy-num" class="copy-num">1</span></p>
+              <p class="prim-note">The element type must be a class: <code>MyStack&lt;int&gt;</code> isn't allowed, use <code>MyStack&lt;Integer&gt;</code>.</p>
+            </div>
+
+            <div id="s4-chips-wrap" class="chips-wrap o-chips" hidden>
+              <p class="chips-prompt">Try other element types: the copy count stays at 1.</p>
+              <div class="chip-row">
+                <button type="button" class="type-chip is-active" data-s4-type="Integer">Integer</button>
+                <button type="button" class="type-chip" data-s4-type="String">String</button>
+                <button type="button" class="type-chip" data-s4-type="Person">Person</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 5 -->
+      <section id="step-5" class="step-panel" aria-labelledby="s5-title" hidden>
+        <div class="step-head">
+          <h2 id="s5-title" class="step-title">Compare</h2>
+        </div>
+
+        <table id="s5-table" class="compare-table" tabindex="-1" aria-label="Comparison of three ways to make a collection generic">
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              <th scope="col">Textual copies</th>
+              <th scope="col">One Object stack</th>
+              <th scope="col">Java generics</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">What the compiler knows about the elements</th>
+              <td data-cell="0">
+                <button type="button" class="cell-reveal-btn" data-answer="the real type" data-tone="good" aria-label="Reveal What the compiler knows about the elements for Textual copies">?</button>
+              </td>
+              <td data-cell="1">
+                <button type="button" class="cell-reveal-btn" data-answer="only Object" data-tone="bad" aria-label="Reveal What the compiler knows about the elements for One Object stack">?</button>
+              </td>
+              <td data-cell="2">
+                <button type="button" class="cell-reveal-btn" data-answer="E, e.g. Integer" data-tone="good" aria-label="Reveal What the compiler knows about the elements for Java generics">?</button>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Mistake caught</th>
+              <td data-cell="3">
+                <button type="button" class="cell-reveal-btn" data-answer="compile" data-tone="good" aria-label="Reveal Mistake caught for Textual copies">?</button>
+              </td>
+              <td data-cell="4">
+                <button type="button" class="cell-reveal-btn" data-answer="run" data-tone="bad" aria-label="Reveal Mistake caught for One Object stack">?</button>
+              </td>
+              <td data-cell="5">
+                <button type="button" class="cell-reveal-btn" data-answer="compile" data-tone="good" aria-label="Reveal Mistake caught for Java generics">?</button>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Copies of the code</th>
+              <td data-cell="6">
+                <button type="button" class="cell-reveal-btn" data-answer="one per type" data-tone="bad" aria-label="Reveal Copies of the code for Textual copies">?</button>
+              </td>
+              <td data-cell="7">
+                <button type="button" class="cell-reveal-btn" data-answer="one" data-tone="good" aria-label="Reveal Copies of the code for One Object stack">?</button>
+              </td>
+              <td data-cell="8">
+                <button type="button" class="cell-reveal-btn" data-answer="one" data-tone="good" aria-label="Reveal Copies of the code for Java generics">?</button>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Casts in the caller's code</th>
+              <td data-cell="9">
+                <button type="button" class="cell-reveal-btn" data-answer="no" data-tone="good" aria-label="Reveal Casts in the caller's code for Textual copies">?</button>
+              </td>
+              <td data-cell="10">
+                <button type="button" class="cell-reveal-btn" data-answer="yes" data-tone="bad" aria-label="Reveal Casts in the caller's code for One Object stack">?</button>
+              </td>
+              <td data-cell="11">
+                <button type="button" class="cell-reveal-btn" data-answer="no" data-tone="good" aria-label="Reveal Casts in the caller's code for Java generics">?</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="table-actions">
+          <button type="button" id="s5-show-all" class="text-link-btn">Show all</button>
+        </div>
+
+        <div>
+          <h3 class="other-heading">Other approaches</h3>
+          <p class="other-text">Combination: an element that can hold a few common types directly (a union or variant record), with an Object-style fallback for everything else. It avoids wrapping common values, but you must keep track of which type is stored.</p>
+          <p class="other-text">Script languages (Python, JavaScript): variables have no fixed type, so there is no type parameter at all and you are responsible for what goes in. Python type hints mainly help the editor.</p>
+        </div>
+
+        <p class="closing-line">Java generics: checked like separate copies, stored like Object.</p>
+      </section>
+
+      <div id="live-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+      <footer id="step-nav" class="step-nav">
+        <button type="button" id="next-btn" class="btn btn-primary">Next</button>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      function isReducedMotion() {
+        return reducedMotionQuery.matches;
+      }
+
+      const state = {
+        step: 1,
+        s1Added: false,
+        s2Copies: ["int"],
+        s2ActiveType: "int",
+        s2Q1Answer: null,
+        s2Q2Shown: false,
+        s2Q2Answer: null,
+        s3Q1Answer: null,
+        s3Q2Active: false,
+        s3Q2Done: false,
+        s3Q2WrongTaps: 0,
+        s3Q3Answer: null,
+        s4ActiveType: "Integer",
+        s4Q1Active: true,
+        s4Q1Done: false,
+        s4Q1WrongTaps: 0,
+        s4Q2Answer: null
+      };
+
+      const pendingTimers = [];
+      function schedule(fn, ms) {
+        if (isReducedMotion()) {
+          fn();
+          return;
+        }
+        const entry = { id: 0, fn: fn };
+        entry.id = window.setTimeout(function () {
+          const idx = pendingTimers.indexOf(entry);
+          if (idx !== -1) pendingTimers.splice(idx, 1);
+          fn();
+        }, ms);
+        pendingTimers.push(entry);
+      }
+
+      function flushTimers() {
+        if (!pendingTimers.length) return;
+        const remaining = pendingTimers.splice(0, pendingTimers.length);
+        remaining.forEach(function (entry) {
+          window.clearTimeout(entry.id);
+        });
+        document.documentElement.classList.add("no-trans");
+        remaining.forEach(function (entry) {
+          entry.fn();
+        });
+        void document.documentElement.offsetHeight;
+        document.documentElement.classList.remove("no-trans");
+      }
+
+      function clearTimers() {
+        while (pendingTimers.length) {
+          window.clearTimeout(pendingTimers.pop().id);
+        }
+      }
+
+      const announcer = document.getElementById("live-announcer");
+      function announce(msg, forStep) {
+        if (forStep !== undefined && forStep !== state.step) return;
+        announcer.textContent = "";
+        window.setTimeout(function () {
+          if (forStep !== undefined && forStep !== state.step) return;
+          announcer.textContent = msg;
+        }, 20);
+      }
+
+      function revealScroll(el, forStep) {
+        if (forStep !== undefined && forStep !== state.step) return;
+        el.scrollIntoView({
+          block: "nearest",
+          behavior: isReducedMotion() ? "auto" : "smooth"
+        });
+      }
+
+      function pulseEl(el) {
+        if (isReducedMotion()) return;
+        el.classList.remove("pulse");
+        void el.offsetWidth;
+        el.classList.add("pulse");
+      }
+
+      /* Navigation */
+      const stepTabs = Array.from(document.querySelectorAll(".step-tab"));
+      const panels = [1, 2, 3, 4, 5].map(function (n) {
+        return document.getElementById("step-" + n);
+      });
+      const stepNav = document.getElementById("step-nav");
+      const nextBtn = document.getElementById("next-btn");
+
+      function goToStep(stepNum) {
+        state.step = stepNum;
+        flushTimers();
+        panels.forEach(function (panel, idx) {
+          panel.hidden = idx + 1 !== stepNum;
+        });
+        stepTabs.forEach(function (tab) {
+          const isCur = Number(tab.dataset.step) === stepNum;
+          if (isCur) {
+            tab.setAttribute("aria-current", "step");
+          } else {
+            tab.removeAttribute("aria-current");
+          }
+        });
+        const isLast = stepNum === 5;
+        stepNav.hidden = isLast;
+        nextBtn.hidden = isLast;
+      }
+
+      stepTabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          goToStep(Number(tab.dataset.step));
+        });
+      });
+
+      nextBtn.addEventListener("click", function () {
+        if (state.step < 5) goToStep(state.step + 1);
+      });
+
+      /* Reusable "tap the line" helper */
+      function setupTapStatements(items, onCorrect, onWrong) {
+        items.forEach(function (item) {
+          item.el.setAttribute("role", "button");
+          item.el.setAttribute("tabindex", "0");
+          item.el.setAttribute("aria-label", item.label);
+          item.el.classList.add("is-candidate");
+          item.el.classList.remove("is-wrong-tap");
+
+          function activate() {
+            if (!item.el.classList.contains("is-candidate")) return;
+            if (item.isCorrect) {
+              clearTapStatements(items);
+              onCorrect();
+            } else {
+              item.el.classList.add("is-wrong-tap");
+              onWrong(item.hint);
+            }
+          }
+
+          item.el._tapHandler = activate;
+          item.el._keyHandler = function (e) {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              activate();
+            }
+          };
+          item.el.addEventListener("click", item.el._tapHandler);
+          item.el.addEventListener("keydown", item.el._keyHandler);
+        });
+      }
+
+      function clearTapStatements(items) {
+        items.forEach(function (item) {
+          item.el.removeAttribute("role");
+          item.el.removeAttribute("tabindex");
+          item.el.removeAttribute("aria-label");
+          item.el.classList.remove("is-candidate", "is-wrong-tap");
+          if (item.el._tapHandler) {
+            item.el.removeEventListener("click", item.el._tapHandler);
+            item.el._tapHandler = null;
+          }
+          if (item.el._keyHandler) {
+            item.el.removeEventListener("keydown", item.el._keyHandler);
+            item.el._keyHandler = null;
+          }
+        });
+      }
+
+      /* STEP 1 */
+      const s1Duet = document.getElementById("s1-duet");
+      const s1StringCard = document.getElementById("s1-string-card");
+      const s1AddBtn = document.getElementById("s1-add-btn");
+      const s1LeftBucket = document.getElementById("s1-left-bucket");
+      const s1RightBucket = document.getElementById("s1-right-bucket");
+      const s1Feedback = document.getElementById("s1-feedback");
+      const s1Svg = document.getElementById("s1-svg");
+
+      function applyStep1() {
+        if (state.s1Added) {
+          s1Duet.classList.add("has-copy");
+          s1StringCard.hidden = false;
+          s1AddBtn.disabled = true;
+          s1AddBtn.textContent = "StringStack added";
+          s1LeftBucket.setAttribute("transform", "translate(6, 0)");
+          s1RightBucket.setAttribute("transform", "translate(184, 0)");
+          s1RightBucket.setAttribute("opacity", "1");
+          s1Svg.setAttribute("aria-label", "IntStack and StringStack side by side, each a separate copy");
+          s1Feedback.hidden = false;
+        } else {
+          s1Duet.classList.remove("has-copy");
+          s1StringCard.hidden = true;
+          s1AddBtn.disabled = false;
+          s1AddBtn.textContent = "I also need a stack of Strings";
+          s1LeftBucket.setAttribute("transform", "translate(95, 0)");
+          s1RightBucket.setAttribute("transform", "translate(260, 0)");
+          s1RightBucket.setAttribute("opacity", "0");
+          s1Svg.setAttribute("aria-label", "Stack diagram showing IntStack holding int values");
+          s1Feedback.hidden = true;
+        }
+      }
+
+      s1AddBtn.addEventListener("click", function () {
+        if (state.s1Added) return;
+        state.s1Added = true;
+        applyStep1();
+        announce("StringStack added beside IntStack. Same code, new type. Can we write it only once?", 1);
+      });
+
+      /* STEP 2 */
+      const s2TypedefLine = document.getElementById("s2-typedef-line");
+      const s2CopyCmt = document.getElementById("s2-copy-cmt");
+      const s2Q1Block = document.getElementById("s2-q1-block");
+      const s2Q1Fb = document.getElementById("s2-q1-fb");
+      const s2CallerCard = document.getElementById("s2-caller-card");
+      const s2Q2Block = document.getElementById("s2-q2-block");
+      const s2Q2Fb = document.getElementById("s2-q2-fb");
+      const s2CopyNum = document.getElementById("s2-copy-num");
+      const s2CopyList = document.getElementById("s2-copy-list");
+      const s2ChipsWrap = document.getElementById("s2-chips-wrap");
+      const s2ThreeNote = document.getElementById("s2-three-note");
+      const s2TypeButtons = Array.from(document.querySelectorAll("[data-s2-type]"));
+      const s2BucketLabel = document.getElementById("s2-bucket-label");
+      const s2GateRect = document.getElementById("s2-gate-rect");
+      const s2GateText = document.getElementById("s2-gate-text");
+      const s2Barrier = document.getElementById("s2-barrier");
+      const s2Val5 = document.getElementById("s2-val-5");
+      const s2ValHi = document.getElementById("s2-val-hi");
+      const s2Line2 = document.getElementById("s2-c2");
+      const s2Line3 = document.getElementById("s2-c3");
+      const s2ErrToken = document.getElementById("s2-err-token");
+      const s2ErrCmt = document.getElementById("s2-err-cmt");
+      const s2Diag = document.getElementById("s2-diag");
+
+      function renderStep2Copies(pulse) {
+        s2CopyNum.textContent = String(state.s2Copies.length);
+        s2CopyList.textContent = "(" + state.s2Copies.join(", ") + ")";
+        if (pulse) pulseEl(s2CopyNum);
+
+        s2TypeButtons.forEach(function (btn) {
+          const t = btn.dataset.s2Type;
+          const inShelf = state.s2Copies.indexOf(t) !== -1;
+          btn.classList.toggle("in-shelf", inShelf);
+          btn.classList.toggle("is-active", t === state.s2ActiveType);
+          btn.textContent = inShelf ? t : "+ " + t;
+        });
+        s2TypedefLine.textContent = "// element = " + state.s2ActiveType;
+        s2BucketLabel.textContent = "Stack [" + state.s2ActiveType + "]";
+      }
+
+      function setStep2IntErrorState(show) {
+        if (show) {
+          s2CallerCard.classList.remove("is-dimmed");
+          s2Line2.classList.remove("is-ok");
+          s2Line3.classList.add("is-err");
+          s2ErrToken.classList.add("tok-err-squig");
+          s2ErrCmt.textContent = " // compile error";
+          s2Diag.hidden = false;
+          s2Val5.setAttribute("transform", "translate(0, 0)");
+          s2Val5.setAttribute("opacity", "1");
+          s2ValHi.setAttribute("transform", "translate(0, 0)");
+          s2ValHi.setAttribute("opacity", "1");
+          s2GateRect.setAttribute("fill", "#FCECEB");
+          s2GateRect.setAttribute("stroke", "#C0392B");
+          s2GateRect.setAttribute("stroke-dasharray", "none");
+          s2Barrier.setAttribute("stroke", "#C0392B");
+          s2Barrier.setAttribute("stroke-dasharray", "none");
+          s2GateText.setAttribute("fill", "#781E14");
+          s2GateText.textContent = "\"hi\" is not an int: error";
+        } else {
+          s2Line2.classList.remove("is-ok");
+          s2Line3.classList.remove("is-err");
+          s2ErrToken.classList.remove("tok-err-squig");
+          s2ErrCmt.textContent = "";
+          s2Diag.hidden = true;
+          s2Val5.setAttribute("transform", "translate(0, -68)");
+          s2Val5.setAttribute("opacity", "0");
+          s2ValHi.setAttribute("transform", "translate(0, -18)");
+          s2ValHi.setAttribute("opacity", "0");
+        }
+      }
+
+      function clearStep2Visual() {
+        s2CallerCard.classList.remove("is-dimmed");
+        setStep2IntErrorState(false);
+        s2GateRect.setAttribute("fill", "#FAF7F2");
+        s2GateRect.setAttribute("stroke", "#C5B9A5");
+        s2GateRect.setAttribute("stroke-dasharray", "5 3");
+        s2Barrier.setAttribute("stroke", "#C5B9A5");
+        s2Barrier.setAttribute("stroke-dasharray", "4 3");
+        s2GateText.setAttribute("fill", "#2B2B2E");
+        s2GateText.textContent = "Compiler check";
+      }
+
+      function handleStep2Q1(picked) {
+        markPredictButtons("2-q1", picked, "3");
+        const prefix = picked === "3" ? "Right." : "Not quite.";
+        s2CopyCmt.hidden = false;
+        s2Q1Fb.textContent = prefix + " Three. Each element type gets its own copy of the code, written for that type.";
+        s2Q1Fb.hidden = false;
+        s2ChipsWrap.hidden = false;
+        announce(s2Q1Fb.textContent, 2);
+        revealScroll(s2ChipsWrap, 2);
+      }
+
+      s2TypeButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          flushTimers();
+          const t = btn.dataset.s2Type;
+          const added = state.s2Copies.indexOf(t) === -1;
+          if (added) {
+            state.s2Copies.push(t);
+          }
+          state.s2ActiveType = t;
+          renderStep2Copies(added);
+
+          if (t === "int") {
+            setStep2IntErrorState(Boolean(state.s2Q2Answer));
+            if (!state.s2Q2Answer) {
+              clearStep2Visual();
+            }
+          } else {
+            setStep2IntErrorState(false);
+            if (state.s2Q2Answer) {
+              s2CallerCard.classList.add("is-dimmed");
+            }
+            s2GateRect.setAttribute("fill", "#EBF2FA");
+            s2GateRect.setAttribute("stroke", "#3E6FA8");
+            s2GateRect.setAttribute("stroke-dasharray", "none");
+            s2Barrier.setAttribute("stroke", "#3E6FA8");
+            s2Barrier.setAttribute("stroke-dasharray", "4 3");
+            s2GateText.setAttribute("fill", "#20426A");
+            s2GateText.textContent = "Separate copy compiled for " + t;
+          }
+
+          if (state.s2Copies.length === 3 && !state.s2Q2Shown) {
+            state.s2Q2Shown = true;
+            state.s2ActiveType = "int";
+            renderStep2Copies(false);
+            clearStep2Visual();
+            s2ThreeNote.hidden = false;
+            s2Q1Block.classList.add("is-done");
+            s2CallerCard.hidden = false;
+            s2Q2Block.hidden = false;
+            announce("3 copies, one per type. Back to the int copy: this code pushes \"hi\". When is the mistake caught?", 2);
+            revealScroll(s2Q2Block, 2);
+          } else {
+            announce(added ? "Added copy for " + t + ". Copies of the stack code: " + state.s2Copies.length + "." : "Showing copy for " + t + ".", 2);
+          }
+        });
+      });
+
+      function runStep2Q2Reveal(picked) {
+        clearTimers();
+        state.s2ActiveType = "int";
+        renderStep2Copies(false);
+        clearStep2Visual();
+        markPredictButtons("2-q2", picked, "compile");
+
+        schedule(function () {
+          s2Line2.classList.add("is-ok");
+          s2Val5.setAttribute("transform", "translate(0, 0)");
+          s2Val5.setAttribute("opacity", "1");
+          s2GateRect.setAttribute("fill", "#E9F5EF");
+          s2GateRect.setAttribute("stroke", "#2F7D5B");
+          s2GateRect.setAttribute("stroke-dasharray", "none");
+          s2Barrier.setAttribute("stroke", "#2F7D5B");
+          s2GateText.setAttribute("fill", "#1B523B");
+          s2GateText.textContent = "5 is an int: OK";
+        }, 40);
+
+        schedule(function () {
+          setStep2IntErrorState(true);
+          const prefix = picked === "compile" ? "Right." : "Not quite.";
+          s2Q2Fb.textContent = prefix + " Caught when compiling. Each copy is written for one real type, so the compiler checks every push.";
+          s2Q2Fb.hidden = false;
+          announce(s2Q2Fb.textContent, 2);
+        }, 560);
+      }
+
+      /* STEP 3 */
+      const s3St0 = document.getElementById("s3-st-0");
+      const s3St1 = document.getElementById("s3-st-1");
+      const s3St2 = document.getElementById("s3-st-2");
+      const s3St3 = document.getElementById("s3-st-3");
+      const s3GateRect = document.getElementById("s3-gate-rect");
+      const s3GateText = document.getElementById("s3-gate-text");
+      const s3Val5 = document.getElementById("s3-val-5");
+      const s3ValHi = document.getElementById("s3-val-hi");
+      const s3HiRect = document.getElementById("s3-hi-rect");
+      const s3Diag = document.getElementById("s3-diag");
+      const s3Q1Block = document.getElementById("s3-q1-block");
+      const s3Q1Fb = document.getElementById("s3-q1-fb");
+      const s3Q2Block = document.getElementById("s3-q2-block");
+      const s3Q2Hint = document.getElementById("s3-q2-hint");
+      const s3Q2Fb = document.getElementById("s3-q2-fb");
+      const s3Q3Block = document.getElementById("s3-q3-block");
+      const s3Q3Fb = document.getElementById("s3-q3-fb");
+
+      const s3TapItems = [
+        {
+          el: s3St0,
+          label: "Line: ObjectStack s = new ObjectStack();",
+          isCorrect: false,
+          hint: "Creating the stack works fine."
+        },
+        {
+          el: s3St1,
+          label: "Line: s.push(5);",
+          isCorrect: false,
+          hint: "5 is stored as an Integer. No problem here."
+        },
+        {
+          el: s3St2,
+          label: "Line: s.push(\"hi\");",
+          isCorrect: false,
+          hint: "Storing \"hi\" works, because it is an Object. The trouble comes later."
+        },
+        {
+          el: s3St3,
+          label: "Line: Integer a = (Integer) s.pop();",
+          isCorrect: true,
+          hint: ""
+        }
+      ];
+
+      function clearStep3Visual() {
+        [s3St0, s3St1, s3St2, s3St3].forEach(function (el) {
+          el.classList.remove("is-active", "is-ok", "is-err");
+        });
+        s3Val5.setAttribute("transform", "translate(0, -70)");
+        s3Val5.setAttribute("opacity", "0");
+        s3ValHi.setAttribute("transform", "translate(0, -64)");
+        s3ValHi.setAttribute("opacity", "0");
+        s3HiRect.setAttribute("fill", "#E8710A");
+        s3HiRect.setAttribute("stroke", "#8A3F00");
+        s3Diag.hidden = true;
+        s3GateRect.setAttribute("fill", "#FAF7F2");
+        s3GateRect.setAttribute("stroke", "#C5B9A5");
+        s3GateRect.setAttribute("stroke-dasharray", "5 3");
+        s3GateText.setAttribute("fill", "#2B2B2E");
+        s3GateText.textContent = "Compiler check";
+      }
+
+      function activateStep3Q2() {
+        state.s3Q2Active = true;
+        s3Q1Block.classList.add("is-done");
+        s3Q2Block.hidden = false;
+        setupTapStatements(
+          s3TapItems,
+          function () {
+            state.s3Q2Active = false;
+            state.s3Q2Done = true;
+            s3Q2Hint.hidden = true;
+            s3Q2Hint.textContent = "";
+            runStep3Q2Reveal();
+          },
+          function (hintText) {
+            state.s3Q2WrongTaps += 1;
+            s3Q2Hint.textContent = hintText;
+            s3Q2Hint.hidden = false;
+            announce(hintText, 3);
+          }
+        );
+        revealScroll(s3Q2Block, 3);
+      }
+
+      function runStep3Q1Reveal(picked) {
+        clearTimers();
+        clearStep3Visual();
+        markPredictButtons("3-q1", picked, "yes");
+
+        schedule(function () {
+          s3St0.classList.add("is-ok");
+          s3GateRect.setAttribute("fill", "#E9F5EF");
+          s3GateRect.setAttribute("stroke", "#2F7D5B");
+          s3GateRect.setAttribute("stroke-dasharray", "none");
+          s3GateText.setAttribute("fill", "#1B523B");
+          s3GateText.textContent = "Compiles: any Object is allowed";
+        }, 40);
+
+        schedule(function () {
+          s3St0.classList.remove("is-ok");
+          s3St1.classList.add("is-active");
+          s3Val5.setAttribute("transform", "translate(0, 0)");
+          s3Val5.setAttribute("opacity", "1");
+          s3GateText.textContent = "5 becomes an Integer";
+        }, 560);
+
+        schedule(function () {
+          s3St1.classList.remove("is-active");
+          s3St2.classList.add("is-active");
+          s3ValHi.setAttribute("transform", "translate(0, 0)");
+          s3ValHi.setAttribute("opacity", "1");
+          s3GateText.textContent = "\"hi\" is an Object, allowed";
+        }, 1120);
+
+        schedule(function () {
+          s3St2.classList.remove("is-active");
+          const prefix = picked === "yes" ? "Right." : "Not quite.";
+          s3Q1Fb.textContent = prefix + " It compiles. push takes an Object, and a String is an Object, so the compiler has nothing to complain about.";
+          s3Q1Fb.hidden = false;
+          announce(s3Q1Fb.textContent, 3);
+          activateStep3Q2();
+        }, 1580);
+      }
+
+      function runStep3Q2Reveal() {
+        clearTimers();
+        s3St0.classList.remove("is-active", "is-ok", "is-err");
+        s3St1.classList.remove("is-active", "is-ok", "is-err");
+        s3St2.classList.remove("is-active", "is-ok", "is-err");
+        s3Val5.setAttribute("transform", "translate(0, 0)");
+        s3Val5.setAttribute("opacity", "1");
+        s3ValHi.setAttribute("transform", "translate(0, 0)");
+        s3ValHi.setAttribute("opacity", "1");
+
+        schedule(function () {
+          s3St3.classList.add("is-err");
+          s3ValHi.setAttribute("transform", "translate(0, -64)");
+          s3HiRect.setAttribute("fill", "#C0392B");
+          s3HiRect.setAttribute("stroke", "#781E14");
+          s3GateRect.setAttribute("fill", "#FCECEB");
+          s3GateRect.setAttribute("stroke", "#C0392B");
+          s3GateRect.setAttribute("stroke-dasharray", "none");
+          s3GateText.setAttribute("fill", "#781E14");
+          s3GateText.textContent = "pop() returns \"hi\", cast fails";
+          s3Diag.hidden = false;
+        }, 40);
+
+        schedule(function () {
+          const prefix = state.s3Q2WrongTaps === 0 ? "Right." : "Found it.";
+          s3Q2Fb.textContent = prefix + " pop() returns the top item, which is \"hi\". Casting it to Integer throws a ClassCastException while the program runs. The compiler couldn't see this coming.";
+          s3Q2Fb.hidden = false;
+          s3Q2Block.classList.add("is-done");
+          s3Q3Block.hidden = false;
+          announce(s3Q2Fb.textContent, 3);
+          revealScroll(s3Q3Block, 3);
+        }, 560);
+      }
+
+      function handleStep3Q3(picked) {
+        markPredictButtons("3-q3", picked, "object");
+        const prefix = picked === "object" ? "Right." : "Not quite.";
+        s3Q3Fb.textContent = prefix + " The stack has forgotten the element type, so the caller must restore it with a cast, and the compiler has to trust that cast.";
+        s3Q3Fb.hidden = false;
+        announce(s3Q3Fb.textContent, 3);
+      }
+
+      /* STEP 4 */
+      const s4CallerCard = document.getElementById("s4-caller-card");
+      const s4TypeButtons = Array.from(document.querySelectorAll("[data-s4-type]"));
+      const s4CopyNum = document.getElementById("s4-copy-num");
+      const s4ChipsWrap = document.getElementById("s4-chips-wrap");
+      const s4BucketLabel = document.getElementById("s4-bucket-label");
+      const s4GateRect = document.getElementById("s4-gate-rect");
+      const s4GateText = document.getElementById("s4-gate-text");
+      const s4Barrier = document.getElementById("s4-barrier");
+      const s4St0 = document.getElementById("s4-st-0");
+      const s4St1 = document.getElementById("s4-st-1");
+      const s4St2 = document.getElementById("s4-st-2");
+      const s4St3 = document.getElementById("s4-st-3");
+      const s4ErrToken = document.getElementById("s4-err-token");
+      const s4ErrCmt = document.getElementById("s4-err-cmt");
+      const s4Val5 = document.getElementById("s4-val-5");
+      const s4ValHi = document.getElementById("s4-val-hi");
+      const s4Diag = document.getElementById("s4-diag");
+      const s4Q1Block = document.getElementById("s4-q1-block");
+      const s4Q1Hint = document.getElementById("s4-q1-hint");
+      const s4Q1Fb = document.getElementById("s4-q1-fb");
+      const s4Q2Block = document.getElementById("s4-q2-block");
+      const s4Q2Fb = document.getElementById("s4-q2-fb");
+
+      const s4TapItems = [
+        {
+          el: s4St0,
+          label: "Line: MyStack<Integer> s = new MyStack<>();",
+          isCorrect: false,
+          hint: "Creating a MyStack<Integer> is fine."
+        },
+        {
+          el: s4St1,
+          label: "Line: s.push(5);",
+          isCorrect: false,
+          hint: "5 becomes an Integer, which matches E = Integer."
+        },
+        {
+          el: s4St2,
+          label: "Line: s.push(\"hi\");",
+          isCorrect: true,
+          hint: ""
+        },
+        {
+          el: s4St3,
+          label: "Line: Integer a = s.pop();",
+          isCorrect: false,
+          hint: "pop() returns E, which is Integer here, so this needs no cast."
+        }
+      ];
+
+      function renderStep4Type(pulse) {
+        s4TypeButtons.forEach(function (btn) {
+          btn.classList.toggle("is-active", btn.dataset.s4Type === state.s4ActiveType);
+        });
+        s4BucketLabel.textContent = "MyStack<" + state.s4ActiveType + ">";
+        if (pulse) pulseEl(s4CopyNum);
+      }
+
+      function setStep4ErrorState(show) {
+        if (show) {
+          s4CallerCard.classList.remove("is-dimmed");
+          s4St0.classList.remove("is-ok");
+          s4St1.classList.remove("is-ok");
+          s4St2.classList.add("is-err");
+          s4ErrToken.classList.add("tok-err-squig");
+          s4ErrCmt.textContent = " // compile error";
+          s4Diag.hidden = false;
+          s4Val5.setAttribute("transform", "translate(0, 0)");
+          s4Val5.setAttribute("opacity", "1");
+          s4ValHi.setAttribute("transform", "translate(0, 0)");
+          s4ValHi.setAttribute("opacity", "1");
+          s4GateRect.setAttribute("fill", "#FCECEB");
+          s4GateRect.setAttribute("stroke", "#C0392B");
+          s4GateRect.setAttribute("stroke-dasharray", "none");
+          s4Barrier.setAttribute("stroke", "#C0392B");
+          s4Barrier.setAttribute("stroke-dasharray", "none");
+          s4GateText.setAttribute("fill", "#781E14");
+          s4GateText.textContent = "\"hi\" is not an Integer: error";
+        } else {
+          s4St0.classList.remove("is-ok");
+          s4St1.classList.remove("is-ok");
+          s4St2.classList.remove("is-err");
+          s4ErrToken.classList.remove("tok-err-squig");
+          s4ErrCmt.textContent = "";
+          s4Diag.hidden = true;
+          s4Val5.setAttribute("transform", "translate(0, -68)");
+          s4Val5.setAttribute("opacity", "0");
+          s4ValHi.setAttribute("transform", "translate(0, -18)");
+          s4ValHi.setAttribute("opacity", "0");
+        }
+      }
+
+      function clearStep4Visual() {
+        s4CallerCard.classList.remove("is-dimmed");
+        setStep4ErrorState(false);
+        s4GateRect.setAttribute("fill", "#FAF7F2");
+        s4GateRect.setAttribute("stroke", "#C5B9A5");
+        s4GateRect.setAttribute("stroke-dasharray", "5 3");
+        s4Barrier.setAttribute("stroke", "#C5B9A5");
+        s4Barrier.setAttribute("stroke-dasharray", "4 3");
+        s4GateText.setAttribute("fill", "#2B2B2E");
+        s4GateText.textContent = "Compiler check";
+      }
+
+      function activateStep4Q1() {
+        state.s4Q1Active = true;
+        setupTapStatements(
+          s4TapItems,
+          function () {
+            state.s4Q1Active = false;
+            state.s4Q1Done = true;
+            s4Q1Hint.hidden = true;
+            s4Q1Hint.textContent = "";
+            runStep4Q1Reveal();
+          },
+          function (hintText) {
+            state.s4Q1WrongTaps += 1;
+            s4Q1Hint.textContent = hintText;
+            s4Q1Hint.hidden = false;
+            announce(hintText, 4);
+          }
+        );
+      }
+
+      function runStep4Q1Reveal() {
+        clearTimers();
+        state.s4ActiveType = "Integer";
+        renderStep4Type(false);
+        clearStep4Visual();
+
+        schedule(function () {
+          s4St0.classList.add("is-ok");
+          s4GateRect.setAttribute("fill", "#E9F5EF");
+          s4GateRect.setAttribute("stroke", "#2F7D5B");
+          s4GateRect.setAttribute("stroke-dasharray", "none");
+          s4Barrier.setAttribute("stroke", "#2F7D5B");
+          s4GateText.setAttribute("fill", "#1B523B");
+          s4GateText.textContent = "Compiler checks E as Integer";
+        }, 40);
+
+        schedule(function () {
+          s4St0.classList.remove("is-ok");
+          s4St1.classList.add("is-ok");
+          s4Val5.setAttribute("transform", "translate(0, 0)");
+          s4Val5.setAttribute("opacity", "1");
+          s4GateText.textContent = "5 is an Integer: OK";
+        }, 560);
+
+        schedule(function () {
+          setStep4ErrorState(true);
+          const prefix = state.s4Q1WrongTaps === 0 ? "Right." : "Found it.";
+          s4Q1Fb.textContent = prefix + " The compiler knows E is Integer, so it rejects \"hi\" before the program ever runs. For the same reason, the last line needs no cast.";
+          s4Q1Fb.hidden = false;
+          s4Q1Block.classList.add("is-done");
+          s4Q2Block.hidden = false;
+          announce(s4Q1Fb.textContent, 4);
+          revealScroll(s4Q2Block, 4);
+        }, 1120);
+      }
+
+      function handleStep4Q2(picked) {
+        markPredictButtons("4-q2", picked, "object");
+        const prefix = picked === "object" ? "Right." : "Not quite.";
+        s4Q2Fb.textContent = prefix + " Both use the same single MyStack class, so both store Objects. It is safe because the compiler already checked every push. Checked like separate copies, stored like Object.";
+        s4Q2Fb.hidden = false;
+        s4ChipsWrap.hidden = false;
+        announce(s4Q2Fb.textContent, 4);
+        revealScroll(s4ChipsWrap, 4);
+      }
+
+      s4TypeButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          flushTimers();
+          state.s4ActiveType = btn.dataset.s4Type;
+          renderStep4Type(true);
+
+          if (state.s4ActiveType === "Integer") {
+            setStep4ErrorState(state.s4Q1Done);
+            if (!state.s4Q1Done) {
+              clearStep4Visual();
+            }
+          } else {
+            setStep4ErrorState(false);
+            s4CallerCard.classList.add("is-dimmed");
+            s4GateRect.setAttribute("fill", "#EBF2FA");
+            s4GateRect.setAttribute("stroke", "#3E6FA8");
+            s4GateRect.setAttribute("stroke-dasharray", "none");
+            s4Barrier.setAttribute("stroke", "#3E6FA8");
+            s4Barrier.setAttribute("stroke-dasharray", "4 3");
+            s4GateText.setAttribute("fill", "#20426A");
+            s4GateText.textContent = "Checked as " + state.s4ActiveType + ", same single copy";
+          }
+          announce("MyStack<" + state.s4ActiveType + "> selected. Copies of the stack code: 1.", 4);
+        });
+      });
+
+      /* Multiple-choice button helpers */
+      function markPredictButtons(groupId, picked, correct) {
+        const group = document.querySelector('[data-predict="' + groupId + '"]');
+        const buttons = Array.from(group.querySelectorAll(".choice-btn"));
+        buttons.forEach(function (btn) {
+          btn.disabled = true;
+          const val = btn.dataset.choice;
+          if (val === correct) {
+            btn.classList.add("is-correct");
+            btn.textContent = btn.dataset.origLabel + " ✓";
+          } else if (val === picked) {
+            btn.classList.add("is-wrong");
+            btn.textContent = btn.dataset.origLabel + " ✗";
+          }
+        });
+      }
+
+      function resetPredictButtons(groupId) {
+        const group = document.querySelector('[data-predict="' + groupId + '"]');
+        const buttons = Array.from(group.querySelectorAll(".choice-btn"));
+        buttons.forEach(function (btn) {
+          btn.disabled = false;
+          btn.classList.remove("is-correct", "is-wrong");
+          btn.textContent = btn.dataset.origLabel;
+        });
+      }
+
+      document.querySelectorAll(".choice-btn").forEach(function (btn) {
+        btn.dataset.origLabel = btn.textContent;
+        btn.addEventListener("click", function () {
+          const groupId = btn.closest("[data-predict]").dataset.predict;
+          const choice = btn.dataset.choice;
+          if (groupId === "2-q1" && !state.s2Q1Answer) {
+            state.s2Q1Answer = choice;
+            handleStep2Q1(choice);
+          } else if (groupId === "2-q2" && !state.s2Q2Answer) {
+            state.s2Q2Answer = choice;
+            runStep2Q2Reveal(choice);
+          } else if (groupId === "3-q1" && !state.s3Q1Answer) {
+            state.s3Q1Answer = choice;
+            runStep3Q1Reveal(choice);
+          } else if (groupId === "3-q3" && !state.s3Q3Answer) {
+            state.s3Q3Answer = choice;
+            handleStep3Q3(choice);
+          } else if (groupId === "4-q2" && !state.s4Q2Answer) {
+            state.s4Q2Answer = choice;
+            handleStep4Q2(choice);
+          }
+        });
+      });
+
+      /* STEP 5 Recall Table (with keyboard focus management) */
+      const s5Table = document.getElementById("s5-table");
+      const showAllBtn = document.getElementById("s5-show-all");
+      const tableCells = Array.from(document.querySelectorAll("#step-5 td[data-cell]"));
+
+      function revealCell(btn) {
+        const td = btn.parentElement;
+        const answer = btn.dataset.answer;
+        const tone = btn.dataset.tone;
+        const span = document.createElement("span");
+        span.className = "cell-answer " + (tone === "good" ? "is-good" : "is-bad");
+        span.textContent = answer;
+        td.innerHTML = "";
+        td.appendChild(span);
+      }
+
+      function updateShowAllBtn() {
+        const remaining = document.querySelectorAll("#step-5 .cell-reveal-btn").length;
+        showAllBtn.disabled = remaining === 0;
+      }
+
+      tableCells.forEach(function (td) {
+        const btn = td.querySelector(".cell-reveal-btn");
+        if (!btn) return;
+        btn.addEventListener("click", function () {
+          const allBtnsBefore = Array.from(document.querySelectorAll("#step-5 .cell-reveal-btn"));
+          const idx = allBtnsBefore.indexOf(btn);
+          revealCell(btn);
+          updateShowAllBtn();
+          const remaining = Array.from(document.querySelectorAll("#step-5 .cell-reveal-btn"));
+          if (remaining.length > 0) {
+            const nextFocus = allBtnsBefore[idx + 1] && allBtnsBefore[idx + 1].isConnected
+              ? allBtnsBefore[idx + 1]
+              : remaining[0];
+            nextFocus.focus();
+          } else {
+            s5Table.focus();
+          }
+          announce("Revealed: " + btn.dataset.answer, 5);
+        });
+      });
+
+      showAllBtn.addEventListener("click", function () {
+        const buttons = Array.from(document.querySelectorAll("#step-5 .cell-reveal-btn"));
+        buttons.forEach(revealCell);
+        updateShowAllBtn();
+        s5Table.focus();
+        announce("All comparison answers shown.", 5);
+      });
+
+      /* Resets (Steps 2-4) */
+      function resetStep(stepNum) {
+        clearTimers();
+        if (stepNum === 2) {
+          state.s2Copies = ["int"];
+          state.s2ActiveType = "int";
+          state.s2Q1Answer = null;
+          state.s2Q2Shown = false;
+          state.s2Q2Answer = null;
+          resetPredictButtons("2-q1");
+          resetPredictButtons("2-q2");
+          renderStep2Copies(false);
+          clearStep2Visual();
+          s2CopyCmt.hidden = true;
+          s2Q1Block.classList.remove("is-done");
+          s2Q1Fb.hidden = true;
+          s2ChipsWrap.hidden = true;
+          s2ThreeNote.hidden = true;
+          s2CallerCard.hidden = true;
+          s2Q2Block.hidden = true;
+          s2Q2Fb.hidden = true;
+          announce("Textual copies started over.", 2);
+        } else if (stepNum === 3) {
+          state.s3Q1Answer = null;
+          state.s3Q2Active = false;
+          state.s3Q2Done = false;
+          state.s3Q2WrongTaps = 0;
+          state.s3Q3Answer = null;
+          clearTapStatements(s3TapItems);
+          resetPredictButtons("3-q1");
+          resetPredictButtons("3-q3");
+          clearStep3Visual();
+          s3Q1Block.classList.remove("is-done");
+          s3Q2Block.classList.remove("is-done");
+          s3Q1Fb.hidden = true;
+          s3Q2Block.hidden = true;
+          s3Q2Hint.hidden = true;
+          s3Q2Hint.textContent = "";
+          s3Q2Fb.hidden = true;
+          s3Q3Block.hidden = true;
+          s3Q3Fb.hidden = true;
+          announce("One Object stack started over.", 3);
+        } else if (stepNum === 4) {
+          state.s4ActiveType = "Integer";
+          state.s4Q1Active = true;
+          state.s4Q1Done = false;
+          state.s4Q1WrongTaps = 0;
+          state.s4Q2Answer = null;
+          clearTapStatements(s4TapItems);
+          resetPredictButtons("4-q2");
+          renderStep4Type(false);
+          clearStep4Visual();
+          s4Q1Block.classList.remove("is-done");
+          s4Q1Hint.hidden = true;
+          s4Q1Hint.textContent = "";
+          s4Q1Fb.hidden = true;
+          s4Q2Block.hidden = true;
+          s4Q2Fb.hidden = true;
+          s4ChipsWrap.hidden = true;
+          activateStep4Q1();
+          announce("Java generics started over.", 4);
+        }
+      }
+
+      document.querySelectorAll(".reset-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          resetStep(Number(btn.dataset.reset));
+        });
+      });
+
+      /* Initialize */
+      applyStep1();
+      renderStep2Copies(false);
+      clearStep2Visual();
+      clearStep3Visual();
+      renderStep4Type(false);
+      clearStep4Visual();
+      activateStep4Q1();
+      goToStep(1);
+    })();
+  </script>
+</body>
+</html>
