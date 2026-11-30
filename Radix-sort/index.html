@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Radix sort: one digit at a time</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101510;
+    --surface: #182118;
+    --surface-2: #1f2b1f;
+    --border: #2f452f;
+    --ink: #dff5d8;
+    --muted: #8db38a;
+    --green: #7cff6b;
+    --amber: #ffb547;
+    --red: #ff6b6b;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { overflow-x: hidden; }
+  html, body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+  }
+  button { font: inherit; color: inherit; touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+  .app {
+    max-width: 980px;
+    margin: 0 auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 0;
+  }
+
+  /* Header: title + progress */
+  .head { display: flex; flex-direction: column; gap: 6px; }
+  .head-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .brand { font-size: 0.85rem; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+  .step-count { font-size: 0.85rem; font-weight: 700; color: var(--amber); }
+  .step-title { margin: 0; font-size: 1.25rem; color: var(--green); }
+  .progress { display: flex; gap: 4px; }
+  .progress span { flex: 1; height: 5px; border-radius: 3px; background: var(--border); }
+  .progress span.done { background: var(--muted); }
+  .progress span.now { background: var(--green); }
+
+  /* The one instruction */
+  .prompt {
+    border-left: 6px solid var(--green);
+    background: rgba(124, 255, 107, 0.08);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .prompt.choose { border-left-color: var(--amber); background: rgba(255, 181, 71, 0.08); }
+  .prompt.watch { border-left-color: var(--muted); background: rgba(141, 179, 138, 0.08); }
+  .say { font-size: 1.12rem; font-weight: 600; }
+  .say b { color: var(--green); }
+  .prompt.choose .say b { color: var(--amber); }
+  .fb { font-size: 0.92rem; color: var(--muted); }
+  .fb.ok { color: var(--green); }
+  .fb.warn { color: var(--amber); }
+  .fb.bad { color: var(--red); }
+
+  /* Stage */
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .note {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.98rem;
+  }
+  .note b { color: var(--green); }
+  .note.warn { border-color: var(--red); }
+  .note.warn b { color: var(--red); }
+  .note.ok { border-color: var(--green); }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .card {
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    font-weight: 700;
+    min-width: 58px;
+    min-height: 46px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.25s, transform 0.2s, border-color 0.2s;
+  }
+  .card .d { color: var(--muted); }
+  .card .d.on { color: var(--green); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .card.ink .d { color: var(--ink); }
+  .card.ink .d.on { color: var(--green); }
+  .card.now { border-color: var(--green); transform: translateY(-3px); box-shadow: 0 0 0 3px rgba(124, 255, 107, 0.2); }
+  .card.gone { opacity: 0.3; }
+  .card.tie { border-color: var(--amber); background: rgba(255, 181, 71, 0.1); }
+  .card.bad { border-color: var(--red); background: rgba(255, 107, 107, 0.1); }
+  .card.good { border-color: var(--green); }
+  .card.ghost { opacity: 0.45; border-style: dashed; }
+  .card .x { font-size: 0.7rem; color: var(--red); }
+  .caption { text-align: center; font-family: var(--mono); font-size: 0.9rem; color: var(--muted); }
+  .caption b { color: var(--green); }
+
+  /* Bins */
+  .bins { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+  .bin {
+    min-height: 112px;
+    border: 2px solid var(--amber);
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    background: var(--bg);
+    padding: 4px 3px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 3px;
+  }
+  button.bin { cursor: pointer; }
+  button.bin:hover { background: var(--surface-2); }
+  .bin.hint { box-shadow: inset 0 0 0 3px var(--green); }
+  .bin.stack { border-color: var(--red); border-style: dashed; }
+  .bin-items { width: 100%; display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; }
+  .chip {
+    width: 100%;
+    max-width: 64px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    padding: 1px 2px;
+  }
+  .chip.tie { border-color: var(--amber); color: var(--amber); }
+  .chip.out { border: 2px solid var(--green); }
+  .bin.stack .chip.out { border-color: var(--red); }
+  .bin-num {
+    width: 100%;
+    text-align: center;
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--amber);
+    border-top: 1px solid var(--border);
+    padding-top: 2px;
+  }
+  .bin.stack .bin-num { color: var(--red); }
+  .bin-out { display: block; font-family: var(--sans); font-size: 0.62rem; color: var(--muted); }
+
+  /* Buttons */
+  .btn {
+    min-height: 46px;
+    min-width: 46px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--green); color: #101510; border-color: var(--green); font-weight: 800; }
+  .center { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+  .ask {
+    background: var(--surface-2);
+    border: 2px solid var(--amber);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ask p { margin: 0; font-weight: 600; font-size: 1.02rem; }
+  .ask .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .payoff {
+    text-align: center;
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: var(--green);
+    border: 2px solid var(--green);
+    border-radius: 10px;
+    padding: 10px;
+    background: rgba(124, 255, 107, 0.08);
+  }
+
+  /* Point at what to press */
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(124, 255, 107, 0.6); }
+    70% { box-shadow: 0 0 0 10px rgba(124, 255, 107, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(124, 255, 107, 0); }
+  }
+  @keyframes zone {
+    0%, 100% { outline-color: rgba(124, 255, 107, 0.2); }
+    50% { outline-color: rgba(124, 255, 107, 0.9); }
+  }
+  .btn.primary, .nav .next.ready { animation: pulse 1.8s ease-out infinite; }
+  .zone { outline: 2px dashed rgba(124, 255, 107, 0.6); outline-offset: 4px; border-radius: 10px; animation: zone 1.8s ease-in-out infinite; }
+
+  /* Recap table */
+  .table { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    font-family: var(--mono);
+    font-weight: 700;
+  }
+  button.col { cursor: pointer; }
+  .col.seen { border-color: var(--green); }
+  .col-head { font-family: var(--sans); font-size: 0.72rem; color: var(--muted); text-align: center; line-height: 1.2; min-height: 2.4em; }
+  .col .d { color: var(--muted); }
+  .col.seen .d { color: var(--ink); }
+  .col .d.on { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+  .list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+  .code {
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    background: #0b0f0b;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--green);
+    border-radius: 6px;
+    padding: 8px 10px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* Bottom navigation: always on screen */
+  .nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0 12px;
+    background: linear-gradient(to bottom, rgba(16, 21, 16, 0), var(--bg) 30%);
+  }
+  .nav .next[hidden] { display: none; }
+  .nav .next.ready { background: var(--green); color: #101510; border-color: var(--green); font-weight: 800; }
+  .nav .finish { color: var(--green); font-weight: 700; }
+
+  @media (max-width: 639px) {
+    .bins { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .bin { min-height: 88px; }
+    .card { min-width: 54px; font-size: 1.02rem; }
+    .say { font-size: 1.04rem; }
+    .step-title { font-size: 1.1rem; }
+    .code { font-size: 0.78rem; }
+  }
+
+  /* Phone held sideways: everything important on one screen */
+  @media (max-height: 460px) and (orientation: landscape) {
+    .app { gap: 6px; padding-top: 6px; }
+    .head-top { display: none; }
+    .head { flex-direction: row; align-items: center; gap: 12px; }
+    .step-title { font-size: 0.95rem; white-space: nowrap; }
+    .progress { flex: 1; }
+    .prompt { padding: 5px 10px; }
+    .say { font-size: 0.92rem; }
+    .fb { font-size: 0.8rem; }
+    .stage { padding: 6px 8px; gap: 6px; }
+    .note { padding: 6px 8px; font-size: 0.86rem; }
+    .row { gap: 4px; flex-wrap: nowrap; }
+    .card { min-width: 0; flex: 1 1 0; min-height: 34px; padding: 2px; font-size: 0.86rem; }
+    .bins { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+    .bin { min-height: 58px; }
+    .chip { font-size: 0.66rem; padding: 0 1px; line-height: 1.25; }
+    .bin-items { gap: 1px; }
+    .label { font-size: 0.68rem; }
+    .ask { padding: 6px 8px; gap: 6px; }
+    .payoff { font-size: 1rem; padding: 4px; }
+    .nav { padding: 4px 0 6px; }
+    .table .col { gap: 1px; padding: 3px 2px; font-size: 0.8rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; }
+    .btn.primary, .nav .next.ready, .zone { animation: none !important; }
+    .btn.primary, .nav .next.ready { box-shadow: 0 0 0 3px rgba(124, 255, 107, 0.4); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <div class="head-top">
+      <span class="brand">Radix sort: one digit at a time</span>
+      <span class="step-count" id="stepCount"></span>
+    </div>
+    <h1 class="step-title" id="stepTitle"></h1>
+    <div class="progress" id="progress" aria-hidden="true"></div>
+  </header>
+
+  <section class="prompt" id="prompt" aria-live="polite">
+    <div class="say" id="say"></div>
+    <div class="fb" id="fb" hidden></div>
+  </section>
+
+  <main class="stage" id="stage"></main>
+
+  <nav class="nav" aria-label="Step navigation">
+    <button type="button" class="btn" id="back">&#9664; Back</button>
+    <span class="finish" id="finish" hidden>&#10003; Finished</span>
+    <button type="button" class="btn next" id="next" hidden>Next &#9654;</button>
+  </nav>
+</div>
+
+<script>
+"use strict";
+
+// ===========================================================================
+// Data and algorithm (the handout's example, p. 75)
+// ===========================================================================
+const EX = [123, 345, 543, 233, 533, 325, 343, 231, 324];
+
+function dig(v, pos) { return Number(String(v).padStart(3, "0")[pos]); } // pos 0 = first, 2 = last
+function emptyBins() { return Array.from({ length: 10 }, () => []); }
+function binPass(row, pos, stack = false) {
+  const bins = emptyBins();
+  row.forEach((v) => bins[dig(v, pos)].push(v));
+  return bins.flatMap((b) => (stack ? b.slice().reverse() : b));
+}
+function binsOf(row, pos) {
+  const bins = emptyBins();
+  row.forEach((v) => bins[dig(v, pos)].push(v));
+  return bins;
+}
+const P1 = binPass(EX, 2);
+const P2 = binPass(P1, 1);
+const P3 = binPass(P2, 0);
+const M1 = binPass(EX, 0);
+const M2 = binPass(M1, 1);
+const M3 = binPass(M2, 2);
+const STACK3 = binPass(P2, 0, true);
+
+function same(a, b) { return a.length === b.length && a.every((v, i) => v === b[i]); }
+function selfTest() {
+  const checks = [
+    same(P1, [231, 123, 543, 233, 533, 343, 324, 345, 325]), // handout column 2
+    same(P2, [123, 324, 325, 231, 233, 533, 543, 343, 345]), // handout column 3
+    same(P3, [123, 231, 233, 324, 325, 343, 345, 533, 543]), // handout column 4
+    same(M3, [231, 123, 233, 533, 343, 543, 324, 325, 345]),
+    same(STACK3, [123, 233, 231, 345, 343, 325, 324, 543, 533]),
+  ];
+  checks.forEach((ok, i) => console.assert(ok, "selfTest " + i));
+  return checks.every(Boolean);
+}
+
+function wrongPairs(row) {
+  const bad = new Set();
+  for (let i = 0; i + 1 < row.length; i++) if (row[i] > row[i + 1]) { bad.add(i); bad.add(i + 1); }
+  return bad;
+}
+
+// ===========================================================================
+// Tiny step engine
+// ===========================================================================
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DROP_MS = REDUCED ? 150 : 650;
+const COLLECT_MS = REDUCED ? 150 : 550;
+const S = { step: 0, token: 0 };
+let ctx = {};
+
+function later(ms, fn) {
+  const t = S.token;
+  setTimeout(() => { if (t === S.token) fn(); }, ms);
+}
+
+function numHTML(v, pos, cls = "", extra = "") {
+  const s = String(v).padStart(3, "0");
+  const ds = [0, 1, 2].map((i) => `<span class="d${i === pos ? " on" : ""}">${s[i]}</span>`).join("");
+  return `<span class="card ${cls}">${`<span>${ds}</span>`}${extra}</span>`;
+}
+
+function binsHTML(bins, o = {}) {
+  return `<div class="bins${o.tappable ? " zone" : ""}">${bins.map((items, b) => {
+    const tag = o.tappable ? "button" : "div";
+    const attrs = o.tappable ? `type="button" data-act="bin" data-v="${b}" aria-label="Bin ${b}"` : "";
+    const outIdx = o.exit && items.length ? (o.exit === "stack" ? items.length - 1 : 0) : -1;
+    const chips = items.map((v, i) => {
+      const cls = ["chip", o.ties && o.ties.includes(v) ? "tie" : "", i === outIdx ? "out" : ""].filter(Boolean).join(" ");
+      return `<span class="${cls}">${v}</span>`;
+    }).join("");
+    const cls = ["bin", o.hint === b ? "hint" : "", o.exit === "stack" ? "stack" : ""].filter(Boolean).join(" ");
+    const outCap = o.exit ? `<span class="bin-out">out ${o.exit === "stack" ? "top &#8593;" : "bottom &#8595;"}</span>` : "";
+    return `<${tag} class="${cls}" ${attrs}><span class="bin-items">${chips}</span><span class="bin-num">${b}${outCap}</span></${tag}>`;
+  }).join("")}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// A pass with bins: tap a few cards, the rest drop, then the student collects
+// ---------------------------------------------------------------------------
+const DIGIT_NAME = ["first", "middle", "last"];
+
+function newPass(row, pos, taps, extra = {}) {
+  return { row: row.slice(), pos, taps, tapped: 0, bins: emptyBins(), drop: 0, out: [], phase: "tap", hint: -1, fb: null, done: false, ...extra };
+}
+
+function dropOne(st) {
+  const v = st.row[st.drop];
+  st.bins[dig(v, st.pos)].push(v);
+  st.drop++;
+}
+
+function autoDrop(st) {
+  if (st.drop >= st.row.length) {
+    st.phase = "collect";
+    st.fb = { tone: "ok", text: "All 9 numbers are in their bins." };
+    paint();
+    return;
+  }
+  dropOne(st);
+  paint();
+  later(DROP_MS, () => autoDrop(st));
+}
+
+function collectBins(st, mode, onDone) {
+  let b = 0;
+  const tick = () => {
+    while (b < 10 && st.bins[b].length === 0) b++;
+    if (b >= 10) { onDone(); paint(); return; }
+    const items = st.bins[b];
+    st.out.push(...(mode === "stack" ? items.slice().reverse() : items));
+    st.bins[b] = [];
+    st.fb = { tone: "", text: `Bin ${b} emptied: ${(mode === "stack" ? items.slice().reverse() : items).join(", ")}` };
+    b++;
+    paint();
+    later(COLLECT_MS, tick);
+  };
+  tick();
+}
+
+function passTap(st, bin) {
+  if (st.phase !== "tap") return;
+  const v = st.row[st.drop];
+  const want = dig(v, st.pos);
+  if (bin === want) {
+    dropOne(st);
+    st.tapped++;
+    st.hint = -1;
+    st.fb = { tone: "ok", text: `Yes: ${v} goes into bin ${want}.` };
+    if (st.tapped >= st.taps) {
+      st.phase = "auto";
+      st.fb = { tone: "ok", text: `Yes: ${v} goes into bin ${want}. You've got it, the rest drop by themselves.` };
+      later(DROP_MS, () => autoDrop(st));
+    }
+  } else {
+    st.hint = want;
+    st.fb = { tone: "warn", text: `Not bin ${bin}. The underlined ${DIGIT_NAME[st.pos]} digit of ${v} is ${want}.` };
+  }
+  paint();
+}
+
+function passSay(st, passNo, doneText) {
+  if (st.phase === "predict") return { kind: "choose", html: "&#129300; Make a prediction: choose an answer below." };
+  if (st.phase === "tap") return { kind: "tap", html: `&#128071; Tap the bin for <b>${st.row[st.drop]}</b>. Use its underlined <b>${DIGIT_NAME[st.pos]} digit</b>.` };
+  if (st.phase === "auto") return { kind: "watch", html: "&#128064; Watch the other numbers drop into their bins." };
+  if (st.phase === "collect") return { kind: "tap", html: "&#128071; Tap <b>Collect</b> to empty the bins in order: 0, 1, 2 &#8230; 9." };
+  if (st.phase === "collecting") return { kind: "watch", html: "&#128064; Watch: bin 0 first, then bin 1, and so on. Inside a bin, the oldest number comes out first." };
+  return { kind: "done", html: `&#9989; ${doneText} Tap <b>Next</b>.` };
+}
+
+function passView(st, o = {}) {
+  const inBins = ["tap", "auto", "predict", "collect"].includes(st.phase);
+  const ties = o.ties || [];
+  let rowHTML;
+  if (inBins) {
+    rowHTML = st.row.map((v, i) => {
+      const cls = [
+        i < st.drop ? "gone" : "",
+        st.phase !== "predict" && i === st.drop ? "now" : "",
+        ties.includes(v) ? "tie" : "",
+      ].filter(Boolean).join(" ");
+      return numHTML(v, st.pos, cls);
+    }).join("");
+  } else {
+    rowHTML = st.out.map((v) => numHTML(v, st.pos, ["ink", ties.includes(v) ? "tie" : "", o.final && st.done ? "good" : ""].filter(Boolean).join(" "))).join("");
+  }
+  const rowLabel = st.phase === "collect" ? "Numbers (all in the bins now)" : inBins ? (o.inLabel || "Numbers") : st.done ? `After pass ${o.passNo}` : "Collected so far";
+  const caption = st.done
+    ? `<div class="caption">${DIGIT_NAME[st.pos][0].toUpperCase() + DIGIT_NAME[st.pos].slice(1)} digits now: <b>${st.out.map((v) => dig(v, st.pos)).join(" ")}</b> &#8594; in order</div>`
+    : "";
+  return `
+    ${o.before || ""}
+    <div class="label">${rowLabel}</div>
+    <div class="row">${rowHTML}</div>
+    ${caption}
+    ${o.afterRow || ""}
+    ${st.phase === "collect" ? `<div class="center"><button type="button" class="btn primary" data-act="collect">Collect 0 &#8594; 9</button></div>` : ""}
+    ${st.done ? "" : `<div class="label">Bins 0&#8211;9, by the ${DIGIT_NAME[st.pos]} digit</div>${binsHTML(st.bins, { tappable: st.phase === "tap", hint: st.hint, ties })}`}
+  `;
+}
+
+function passCollect(st, onDone) {
+  if (st.phase !== "collect") return;
+  st.phase = "collecting";
+  collectBins(st, "queue", () => {
+    st.phase = "done";
+    st.done = true;
+    st.fb = onDone ? onDone() : null;
+  });
+  paint();
+}
+
+// ===========================================================================
+// The seven screens
+// ===========================================================================
+const STEPS = [
+  // 1 ------------------------------------------------------------------------
+  {
+    title: "The challenge",
+    init: () => ({ done: true }),
+    say: () => ({ kind: "tap", html: "&#128071; Read the rule, then tap <b>Next</b> to start." }),
+    view: () => `
+      <div class="note"><b>The rule:</b> sort these 9 numbers, but you may <b>never compare</b> two numbers.<br>
+      <b>The trick:</b> drop each number into a bin (0&#8211;9) by <b>one digit</b>. Do it three times: last digit, middle digit, first digit.</div>
+      <div class="label">Start</div>
+      <div class="row">${EX.map((v) => numHTML(v, -1, "ink")).join("")}</div>
+      <div class="label">Goal</div>
+      <div class="row">${P3.map((v) => numHTML(v, -1, "ghost")).join("")}</div>
+    `,
+  },
+  // 2 ------------------------------------------------------------------------
+  {
+    title: "Pass 1: the last digit",
+    init: () => newPass(EX, 2, 4),
+    say: (st) => passSay(st, 1, "Pass 1 sorted the numbers by their last digit."),
+    view: (st) => passView(st, { passNo: 1 }),
+    on: (st, act, v) => {
+      if (act === "bin") passTap(st, v);
+      if (act === "collect") passCollect(st, () => ({ tone: "ok", text: "Notice: 0 comparisons so far." }));
+    },
+  },
+  // 3 ------------------------------------------------------------------------
+  {
+    title: "Pass 2: the middle digit",
+    init: () => newPass(P1, 1, 0, { phase: "predict", qfb: "" }),
+    say: (st) => passSay(st, 2, "324 is still before 325."),
+    view: (st) => passView(st, {
+      passNo: 2,
+      ties: [324, 325],
+      inLabel: "After pass 1",
+      before: st.phase === "predict" ? `
+        <div class="ask zone">
+          <p>324 and 325 both have middle digit 2. Where will they be after this pass?</p>
+          <div class="opts">
+            <button type="button" class="btn" data-act="q" data-v="1">Next to each other, 325 first</button>
+            <button type="button" class="btn" data-act="q" data-v="2">Next to each other, 324 first</button>
+            <button type="button" class="btn" data-act="q" data-v="3">Far apart</button>
+          </div>
+        </div>` : "",
+    }),
+    on: (st, act, v) => {
+      if (act === "q" && st.phase === "predict") {
+        if (v === 2) {
+          st.phase = "auto";
+          st.fb = { tone: "ok", text: "Good prediction. A bin keeps numbers in the order they arrive, and 324 arrives first. Let's watch." };
+          later(DROP_MS, () => autoDrop(st));
+        } else if (v === 1) {
+          st.fb = { tone: "warn", text: "Not quite. 324 arrives at bin 2 first, and a bin lets the oldest number out first." };
+        } else {
+          st.fb = { tone: "warn", text: "Look at the middle digits: both are 2, so they land in the same bin." };
+        }
+        paint();
+      }
+      if (act === "collect") passCollect(st, () => ({ tone: "ok", text: "The tie kept its order: 324, then 325." }));
+    },
+  },
+  // 4 ------------------------------------------------------------------------
+  {
+    title: "Pass 3: the first digit",
+    init: () => newPass(P2, 0, 3),
+    say: (st) => passSay(st, 3, "The numbers are sorted."),
+    view: (st) => passView(st, {
+      passNo: 3,
+      final: true,
+      inLabel: "After pass 2",
+      afterRow: st.done ? `<div class="payoff">&#9989; Sorted! 3 passes &#183; 0 comparisons</div>` : "",
+    }),
+    on: (st, act, v) => {
+      if (act === "bin") passTap(st, v);
+      if (act === "collect") passCollect(st, () => ({ tone: "ok", text: "Each pass looked at one digit only, and no two numbers were ever compared." }));
+    },
+  },
+  // 5 ------------------------------------------------------------------------
+  {
+    title: "Why start from the last digit?",
+    init: () => ({ phase: "predict", shown: 0, done: false, fb: null }),
+    say: (st) => {
+      if (st.phase === "predict") return { kind: "choose", html: "&#129300; Make a prediction: choose an answer below." };
+      if (st.phase === "running") return { kind: "watch", html: "&#128064; Watch the three passes, first digit first." };
+      return { kind: "done", html: "&#9989; The last pass decides the main order. Tap <b>Next</b>." };
+    },
+    view: (st) => {
+      const rows = [M1, M2, M3];
+      const names = ["first", "middle", "last"];
+      const pos = [0, 1, 2];
+      const bad = st.done ? wrongPairs(M3) : new Set();
+      let html = "";
+      if (st.phase === "predict") {
+        html += `
+          <div class="ask zone">
+            <p>Same numbers, opposite order: sort by the <b>first</b> digit, then the middle, then the <b>last</b>. Will they end up sorted?</p>
+            <div class="opts">
+              <button type="button" class="btn" data-act="q" data-v="1">Yes, sorted</button>
+              <button type="button" class="btn" data-act="q" data-v="2">No, not sorted</button>
+            </div>
+          </div>`;
+      }
+      if (st.done) {
+        html += `<div class="note warn"><b>Not sorted.</b> Only the last digits are in order (1 3 3 3 3 3 4 5 5), because the last pass sorted by the last digit and mixed up everything before it.<br>
+          The last pass decides the main order, so it must use the <b>most important</b> digit. That's why radix sort starts from the last digit.</div>`;
+      }
+      html += `<div class="label">Start</div><div class="row">${EX.map((v) => numHTML(v, -1, "ink")).join("")}</div>`;
+      for (let i = 0; i < st.shown; i++) {
+        const last = i === 2;
+        html += `<div class="label">Pass ${i + 1}: by the ${names[i]} digit</div>
+          <div class="row">${rows[i].map((v, k) => numHTML(v, pos[i], last && bad.has(k) ? "ink bad" : "ink", last && bad.has(k) ? `<span class="x">&#10007;</span>` : "")).join("")}</div>`;
+      }
+      return html;
+    },
+    on: (st, act, v) => {
+      if (act !== "q" || st.phase !== "predict") return;
+      st.phase = "running";
+      st.fb = v === 2
+        ? { tone: "ok", text: "Good instinct. Let's check." }
+        : { tone: "", text: "Let's check." };
+      const show = () => {
+        st.shown++;
+        if (st.shown >= 3) {
+          st.phase = "done";
+          st.done = true;
+          st.fb = v === 2
+            ? { tone: "ok", text: "You predicted it: the result is not sorted." }
+            : { tone: "warn", text: "Surprise: the result is not sorted." };
+        } else {
+          later(REDUCED ? 200 : 900, show);
+        }
+        paint();
+      };
+      later(REDUCED ? 200 : 700, show);
+      paint();
+    },
+  },
+  // 6 ------------------------------------------------------------------------
+  {
+    title: "Why must the bins be queues?",
+    init: () => ({ phase: "predict", bins: binsOf(P2, 0), out: [], mode: "stack", done: false, fb: null }),
+    say: (st) => {
+      if (st.phase === "predict") return { kind: "choose", html: "&#129300; Make a prediction: choose an answer below." };
+      if (st.phase === "running") return { kind: "watch", html: `&#128064; Watch the bins empty, ${st.mode === "stack" ? "newest" : "oldest"} number first.` };
+      if (st.phase === "stackdone") return { kind: "tap", html: "&#128071; Now tap <b>Try queue bins</b> to empty the same bins the normal way." };
+      return { kind: "done", html: "&#9989; Every pass must keep ties in their earlier order. Tap <b>Next</b>." };
+    },
+    view: (st) => {
+      const bad = st.phase === "stackdone" ? wrongPairs(st.out) : new Set();
+      const ties = [231, 233, 324, 325, 343, 345, 533, 543];
+      let html = `<div class="note">This is pass 3 again, with the bins already filled. A normal bin is a <b>queue</b>: the oldest number comes out first. A <b>stack</b> works the other way: the newest number comes out first.</div>`;
+      if (st.phase === "predict") {
+        html += `
+          <div class="ask zone">
+            <p>If these bins are <b>stacks</b>, will the result still be sorted?</p>
+            <div class="opts">
+              <button type="button" class="btn" data-act="q" data-v="1">Yes, still sorted</button>
+              <button type="button" class="btn" data-act="q" data-v="2">No, not sorted</button>
+            </div>
+          </div>`;
+      }
+      if (st.out.length) {
+        html += `<div class="label">Result (${st.mode === "stack" ? "stack bins" : "queue bins"})</div>
+          <div class="row">${st.out.map((v, k) => numHTML(v, 0, ["ink", bad.has(k) ? "bad" : "", st.done ? "good" : ""].filter(Boolean).join(" "), bad.has(k) ? `<span class="x">&#10007;</span>` : "")).join("")}</div>`;
+      }
+      if (st.phase === "stackdone") {
+        html += `<div class="note warn"><b>Not sorted.</b> 324 and 325 have the same first digit. Pass 2 had already put 324 first, but the stack flipped them, and the same happened to the other ties.<br>
+          So every pass must keep ties in their earlier order: it must be <b>stable</b>.</div>
+          <div class="center"><button type="button" class="btn primary" data-act="queue">Try queue bins</button></div>`;
+      }
+      if (st.done) html += `<div class="note ok">With queue bins, ties keep their order and the result is sorted.</div>`;
+      if (!st.done && st.phase !== "stackdone") {
+        html += `<div class="label">Bins 0&#8211;9, by the first digit (${st.mode === "stack" ? "stacks" : "queues"})</div>
+          ${binsHTML(st.bins, { exit: st.mode, ties })}`;
+      }
+      return html;
+    },
+    on: (st, act, v) => {
+      if (act === "q" && st.phase === "predict") {
+        st.phase = "running";
+        st.fb = v === 2 ? { tone: "ok", text: "Let's check your prediction." } : { tone: "", text: "Let's check." };
+        paint();
+        later(DROP_MS, () => collectBins(st, "stack", () => {
+          st.phase = "stackdone";
+          st.fb = v === 2
+            ? { tone: "ok", text: "You predicted it: stack bins broke the order." }
+            : { tone: "warn", text: "Surprise: stack bins broke the order." };
+        }));
+      }
+      if (act === "queue" && st.phase === "stackdone") {
+        st.mode = "queue";
+        st.bins = binsOf(P2, 0);
+        st.out = [];
+        st.phase = "running";
+        st.fb = null;
+        paint();
+        later(DROP_MS, () => collectBins(st, "queue", () => {
+          st.phase = "done";
+          st.done = true;
+          st.fb = { tone: "ok", text: "Sorted again." };
+        }));
+      }
+    },
+  },
+  // 7 ------------------------------------------------------------------------
+  {
+    title: "Recap",
+    init: () => ({ seen: [], done: false }),
+    say: (st) => st.done
+      ? { kind: "done", html: "&#9989; Finished! The next page shows how real code does this without bins." }
+      : { kind: "tap", html: `&#128071; Tap each <b>sorted column</b> to see which digit it was sorted by (${st.seen.length} of 3).` },
+    view: (st) => {
+      const cols = [
+        { rows: EX, head: "Start", pos: -1, key: -1 },
+        { rows: P1, head: "After pass 1 (last)", pos: 2, key: 1 },
+        { rows: P2, head: "After pass 2 (middle)", pos: 1, key: 2 },
+        { rows: P3, head: "After pass 3 (first)", pos: 0, key: 3 },
+      ];
+      const table = cols.map((c) => {
+        const seen = st.seen.includes(c.key);
+        const tag = c.key > 0 ? "button" : "div";
+        const attrs = c.key > 0 ? `type="button" data-act="col" data-v="${c.key}"` : "";
+        const nums = c.rows.map((v) => {
+          const s = String(v).padStart(3, "0");
+          return `<span>${[0, 1, 2].map((i) => `<span class="d${seen && i === c.pos ? " on" : ""}">${s[i]}</span>`).join("")}</span>`;
+        }).join("");
+        return `<${tag} class="col${seen || c.key < 0 ? " seen" : ""}" ${attrs}><span class="col-head">${c.head}</span>${nums}</${tag}>`;
+      }).join("");
+      return `
+        <div class="label">The table from the handout (p. 75)</div>
+        <div class="table${st.done ? "" : " zone"}">${table}</div>
+        ${st.done ? `
+          <div class="note">
+            <ol class="list">
+              <li>Sort <b>one digit at a time</b> with bins: no two numbers are ever compared.</li>
+              <li>Start with the <b>last digit</b>. The last pass uses the most important digit, so it decides the main order.</li>
+              <li>Every pass must be <b>stable</b>: ties keep their earlier order (bins are queues).</li>
+            </ol>
+          </div>
+          <div class="label">In Java, one digit of x</div>
+          <div class="code">int digit = (x / pow10) % 10;   // pow10 = 1, 10, 100</div>` : ""}
+      `;
+    },
+    on: (st, act, v) => {
+      if (act !== "col") return;
+      if (!st.seen.includes(v)) st.seen.push(v);
+      st.done = st.seen.length >= 3;
+      paint();
+    },
+  },
+];
+
+// ===========================================================================
+// Painting and navigation
+// ===========================================================================
+const $ = (id) => document.getElementById(id);
+
+function paint() {
+  const step = STEPS[S.step];
+  $("stepCount").textContent = `Step ${S.step + 1} of ${STEPS.length}`;
+  $("stepTitle").textContent = step.title;
+  $("progress").innerHTML = STEPS.map((_, i) => `<span class="${i < S.step ? "done" : i === S.step ? "now" : ""}"></span>`).join("");
+
+  const say = step.say(ctx);
+  $("prompt").className = `prompt ${say.kind === "choose" ? "choose" : say.kind === "watch" ? "watch" : ""}`;
+  $("say").innerHTML = say.html;
+  const fb = ctx.fb;
+  $("fb").hidden = !fb;
+  if (fb) {
+    $("fb").className = `fb ${fb.tone || ""}`;
+    $("fb").textContent = fb.text;
+  }
+
+  $("stage").innerHTML = step.view(ctx);
+
+  const last = S.step === STEPS.length - 1;
+  $("back").disabled = S.step === 0;
+  $("next").hidden = !ctx.done || last;
+  $("next").classList.toggle("ready", !!ctx.done);
+  $("finish").hidden = !(last && ctx.done);
+}
+
+function go(i) {
+  S.step = Math.max(0, Math.min(STEPS.length - 1, i));
+  S.token++;
+  ctx = STEPS[S.step].init();
+  paint();
+  window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
+}
+
+$("stage").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const step = STEPS[S.step];
+  if (step.on) step.on(ctx, el.dataset.act, Number(el.dataset.v));
+});
+$("back").addEventListener("click", () => go(S.step - 1));
+$("next").addEventListener("click", () => go(S.step + 1));
+
+window.__selfTestPassed = selfTest();
+document.documentElement.dataset.selfTest = window.__selfTestPassed ? "pass" : "fail";
+go(0);
+</script>
+</body>
+</html>
