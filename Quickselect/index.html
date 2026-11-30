@@ -1,0 +1,4983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quickselect: find the k-th smallest — Data Structures and Algorithms I</title>
+  <style>
+    /* =========================================================================
+       LAVENDER FIELD PALETTE (Locked light theme)
+       #F4F1FA  Background
+       #FFFFFF  Surface
+       #2D2545  Ink / Still-in-play border
+       #6E6688  Muted
+       #7B3FE4  Target slot k (flag)
+       #E0663D  Pivot (orange) — #BF471F used only for small text AA contrast
+       #C9C3D6  Out-of-play fill (at 50% opacity, struck through)
+       #2F9E6B  Found (green) — #257D55 used only for small text AA contrast
+    ========================================================================= */
+    :root {
+      color-scheme: light;
+      --bg: #F4F1FA;
+      --surface: #FFFFFF;
+      --ink: #2D2545;
+      --muted: #6E6688;
+      --target: #7B3FE4;
+      --pivot: #E0663D;
+      --pivot-text: #BF471F;
+      --thrown: #C9C3D6;
+      --found: #2F9E6B;
+      --found-text: #257D55;
+
+      --border-soft: rgba(110, 102, 136, 0.28);
+      --border-med: rgba(110, 102, 136, 0.45);
+      --tint-ink: rgba(45, 37, 69, 0.08);
+      --tint-target: rgba(123, 63, 228, 0.12);
+      --tint-pivot: rgba(224, 102, 61, 0.14);
+      --tint-found: rgba(47, 158, 107, 0.14);
+      --thrown-fill: rgba(201, 195, 214, 0.5);
+
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --radius: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      padding: 6px 6px 18px;
+      min-height: 100vh;
+    }
+
+    @media (min-width: 600px) {
+      body {
+        padding: 12px 14px 24px;
+      }
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       TOP STEP BAR
+    ========================================================================= */
+    .step-bar {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 6px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .step-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-counter {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .step-short-mobile {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    @media (min-width: 760px) {
+      .step-short-mobile {
+        display: none;
+      }
+    }
+
+    .step-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-tab {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .step-tab .tab-label {
+      display: none;
+    }
+
+    @media (min-width: 760px) {
+      .step-tab .tab-label {
+        display: inline;
+      }
+    }
+
+    .step-tab[aria-selected="true"] {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    .step-tab:hover:not([aria-selected="true"]) {
+      background: var(--tint-ink);
+    }
+
+    /* =========================================================================
+       PROMPT & CONTROLS STRIP
+    ========================================================================= */
+    .top-card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .prompt-header {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .step-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+
+    .step-instruction {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .step-subcontrols {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .control-dock {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .nav-group,
+    .anim-group,
+    .speed-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+    }
+
+    .btn:hover:not(:disabled):not(.btn-primary) {
+      background: var(--tint-ink);
+    }
+
+    .btn.btn-primary {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      color: var(--muted);
+    }
+
+    .btn-chip {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-chip[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    .btn-chip:hover:not([aria-pressed="true"]):not(:disabled) {
+      background: var(--tint-ink);
+    }
+
+    .btn-chip.is-suggested-next {
+      border-width: 2.5px;
+      border-color: var(--target);
+      background: var(--tint-target);
+      color: var(--ink);
+    }
+
+    .speed-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .speed-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .speed-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .speed-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--surface);
+      border-color: var(--ink);
+    }
+
+    .stepper-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1.5px solid var(--border-med);
+      border-radius: 8px;
+      padding: 2px;
+    }
+
+    .stepper-btn {
+      min-width: 44px;
+      min-height: 44px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stepper-btn:hover:not(:disabled) {
+      background: var(--tint-ink);
+    }
+
+    .stepper-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .stepper-val {
+      padding: 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .info-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-med);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .info-pill.is-target {
+      border-color: var(--target);
+      background: var(--tint-target);
+      color: var(--target);
+    }
+
+    .info-pill.is-pivot {
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+      color: var(--pivot-text);
+    }
+
+    /* =========================================================================
+       WORKSPACE GRID
+    ========================================================================= */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+
+    @media (min-width: 920px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1.18fr) minmax(360px, 1fr);
+      }
+      .workspace.is-single-col {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (min-width: 1200px) {
+      .app {
+        max-width: 1240px;
+      }
+      .workspace {
+        grid-template-columns: minmax(0, 1.12fr) minmax(490px, 1fr);
+      }
+      .workspace.is-single-col {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .visual-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    /* =========================================================================
+       COUNTERS, CAPTION & ACTIVE CODE STRIP
+    ========================================================================= */
+    .counters-bar {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .counters-list {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .counter-pill {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      font-size: 13px;
+    }
+
+    .counter-label {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .counter-val {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .caption-bar {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-left: 4px solid var(--ink);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+    }
+
+    .caption-bar.is-found {
+      border-left-color: var(--found);
+    }
+
+    .code-strip {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-left: 4px solid var(--target);
+      border-radius: var(--radius);
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       PREDICT CARD (Step 2, Step 3, Step 4)
+    ========================================================================= */
+    .predict-card {
+      background: var(--surface);
+      border: 2px solid var(--target);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .predict-question {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .tok-k {
+      color: var(--target);
+      font-weight: 700;
+    }
+
+    .tok-div {
+      color: var(--pivot-text);
+      font-weight: 700;
+    }
+
+    .predict-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .predict-btn {
+      flex: 1 1 130px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .predict-btn:hover:not(:disabled) {
+      background: var(--tint-ink);
+    }
+
+    .predict-btn.is-chosen-wrong {
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+      color: var(--ink);
+    }
+
+    .predict-btn.is-chosen-right {
+      border-color: var(--found);
+      background: var(--tint-found);
+      color: var(--ink);
+    }
+
+    .predict-feedback-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .predict-feedback {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .predict-feedback.is-good {
+      color: var(--found-text);
+    }
+
+    /* =========================================================================
+       ARRAY STAGE (Flag, Pivot Tray, Tiles, Pointers, Sorted Row, Bracket, Bar)
+    ========================================================================= */
+    .array-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pivot-tray {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 36px;
+    }
+
+    .pivot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 2.5px solid var(--pivot);
+      background: var(--tint-pivot);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .pivot-tag {
+      background: var(--pivot-text);
+      color: var(--surface);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .pivot-status-hint {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .array-stage {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .flag-row {
+      margin-bottom: 4px;
+    }
+
+    .flag-row,
+    .array-grid,
+    .pointer-row,
+    .index-row,
+    .sorted-grid {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 3px;
+      align-items: center;
+    }
+
+    @media (min-width: 560px) {
+      .flag-row,
+      .array-grid,
+      .pointer-row,
+      .index-row,
+      .sorted-grid {
+        gap: 8px;
+      }
+    }
+
+    .flag-cell {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      min-height: 28px;
+    }
+
+    .k-flag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 5px;
+      border-radius: 6px;
+      background: var(--target);
+      color: var(--surface);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      position: relative;
+    }
+
+    .k-flag-pill::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -5px;
+      transform: translateX(-50%);
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 5px solid var(--target);
+    }
+
+    /* Compact mobile badges (< 560px or short landscape) prevent overlap */
+    .badge-short {
+      display: inline;
+    }
+    .badge-full {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    @media (min-width: 560px) and (min-height: 461px) {
+      .badge-short {
+        display: none;
+      }
+      .badge-full {
+        position: static;
+        width: auto;
+        height: auto;
+        overflow: visible;
+        clip: auto;
+      }
+    }
+
+    .array-tile {
+      position: relative;
+      height: 50px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
+      background: var(--surface);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      user-select: none;
+      transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, opacity 180ms ease;
+    }
+
+    @media (min-width: 560px) {
+      .array-tile {
+        height: 56px;
+        font-size: 20px;
+      }
+    }
+
+    button.array-tile {
+      min-height: 44px;
+      width: 100%;
+    }
+
+    button.array-tile:hover {
+      background: var(--tint-target);
+    }
+
+    .array-tile.is-target-col {
+      box-shadow: 0 0 0 2px var(--tint-target);
+    }
+
+    .array-tile.is-guessed {
+      border-color: var(--target);
+      background: var(--tint-target);
+    }
+
+    .array-tile.is-empty-slot {
+      border-style: dashed;
+      border-color: var(--muted);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: clamp(9px, 2.2vw, 11px);
+      letter-spacing: -0.02em;
+      font-family: var(--font-sans);
+    }
+
+    .array-tile.is-pivot {
+      border-width: 3px;
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+      color: var(--ink);
+    }
+
+    .array-tile.is-comparing {
+      box-shadow: 0 0 0 3px var(--ink);
+    }
+
+    .array-tile.is-med3-cand {
+      border-style: dashed;
+      border-color: var(--pivot);
+    }
+
+    .array-tile.is-thrown {
+      background: var(--thrown-fill);
+      border: 1.5px solid rgba(110, 102, 136, 0.55);
+      color: rgba(45, 37, 69, 0.68);
+    }
+
+    .array-tile.is-thrown::after {
+      content: "";
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 50%;
+      height: 1.5px;
+      background: var(--muted);
+      transform: rotate(-16deg);
+      pointer-events: none;
+    }
+
+    .array-tile.is-found {
+      border-width: 3px;
+      border-color: var(--found);
+      background: var(--tint-found);
+      color: var(--ink);
+    }
+
+    .tile-badge {
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.2;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .tile-badge.is-pivot-badge {
+      background: var(--pivot-text);
+      color: var(--surface);
+    }
+
+    .tile-badge.is-found-badge {
+      background: var(--found-text);
+      color: var(--surface);
+    }
+
+    .tile-badge.is-guess-badge {
+      background: var(--target);
+      color: var(--surface);
+    }
+
+    .pointer-cell {
+      min-height: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 2px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .ptr-badge {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--ink);
+      color: var(--surface);
+      line-height: 1.2;
+    }
+
+    .ptr-badge.is-r {
+      background: var(--pivot-text);
+    }
+
+    .index-cell {
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .index-cell.is-target {
+      color: var(--target);
+      font-weight: 700;
+    }
+
+    /* "If sorted:" ghost row */
+    .sorted-row-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-top: 2px;
+    }
+
+    .sorted-row-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .sorted-tile {
+      height: 28px;
+      border-radius: 6px;
+      border: 1px dashed var(--border-med);
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .sorted-tile.is-sorted-k {
+      border: 2px solid var(--target);
+      background: var(--tint-target);
+      color: var(--target);
+    }
+
+    .sorted-tile.is-sorted-pivot {
+      border: 2px solid var(--pivot);
+      background: var(--tint-pivot);
+      color: var(--ink);
+    }
+
+    .sorted-tile.is-sorted-pivot::before {
+      content: "";
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2px;
+      height: 7px;
+      background: var(--pivot);
+    }
+
+    /* Search window bracket under indices */
+    .window-track {
+      position: relative;
+      height: 36px;
+      margin-top: 2px;
+    }
+
+    .window-bracket {
+      position: absolute;
+      top: 0;
+      height: 14px;
+      border-left: 2.5px solid var(--ink);
+      border-right: 2.5px solid var(--ink);
+      border-bottom: 2.5px solid var(--ink);
+      border-bottom-left-radius: 4px;
+      border-bottom-right-radius: 4px;
+      transition: left 220ms ease, width 220ms ease;
+    }
+
+    .window-bracket.is-found {
+      border-color: var(--found);
+    }
+
+    .window-label {
+      position: absolute;
+      top: 17px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      background: var(--surface);
+      padding: 0 4px;
+    }
+
+    /* Shrinking bar */
+    .shrinking-box {
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .shrinking-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .shrinking-title {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .shrinking-trail {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .shrinking-track {
+      height: 16px;
+      border-radius: 999px;
+      background: var(--thrown-fill);
+      border: 1px solid var(--border-med);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .shrinking-fill {
+      height: 100%;
+      background: var(--ink);
+      border-radius: 999px;
+      transition: width 240ms ease, background-color 200ms ease;
+    }
+
+    .shrinking-fill.is-found {
+      background: var(--found);
+    }
+
+    .out-of-play-legend {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    /* Mobile Step 1 wrapped guess pad (<560px or landscape short) */
+    .guess-pad {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    @media (min-width: 560px) and (min-height: 461px) {
+      .guess-pad {
+        display: none;
+      }
+    }
+
+    .guess-pad-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .guess-pad-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .guess-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .guess-btn.is-guessed {
+      border-color: var(--target);
+      background: var(--tint-target);
+    }
+
+    /* =========================================================================
+       TABLES, CHALLENGE, STEP 4 RULER, STEP 5 ICICLE & GROWTH, STEP 6 CHECK
+    ========================================================================= */
+    .ref-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-med);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .challenge-banner {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--tint-target);
+      border: 1.5px solid var(--target);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .challenge-banner.is-solved {
+      background: var(--tint-found);
+      border-color: var(--found);
+    }
+
+    .data-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .data-table th,
+    .data-table td {
+      padding: 7px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+
+    .data-table th {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .data-table td {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .data-table tr.is-latest td {
+      background: var(--tint-target);
+    }
+
+    .mono-num {
+      font-family: var(--font-mono);
+    }
+
+    .table-foot-note {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    /* Step 4 Stacked Halving Picture & Ruler */
+    .halving-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pivot-compare-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    @media (min-width: 560px) {
+      .pivot-compare-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .compare-mini-card {
+      background: var(--bg);
+      border: 1.5px solid var(--border-med);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .compare-mini-card.is-bad {
+      border-color: var(--pivot);
+    }
+
+    .compare-mini-card.is-good {
+      border-color: var(--found);
+    }
+
+    .compare-mini-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .compare-mini-stat {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .compare-mini-sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .stacked-halving-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .stacked-bar {
+      display: flex;
+      align-items: stretch;
+      height: 32px;
+      border-radius: 8px;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    .stack-seg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      border-right: 1px solid var(--surface);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .stack-seg:last-child {
+      border-right: 0;
+    }
+
+    .stack-seg.s1 { width: 50%; background: var(--ink); color: var(--surface); }
+    .stack-seg.s2 { width: 25%; background: var(--target); color: var(--surface); }
+    .stack-seg.s3 { width: 12.5%; background: var(--found-text); color: var(--surface); }
+    .stack-seg.s4 { width: 6.25%; background: var(--muted); color: var(--surface); }
+    .stack-seg.s5 { width: 6.25%; background: var(--thrown-fill); color: var(--ink); }
+
+    .stacked-ruler {
+      position: relative;
+      height: 18px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .ruler-tick {
+      position: absolute;
+      top: 0;
+      white-space: nowrap;
+    }
+
+    .ruler-tick.t0 { left: 0; }
+    .ruler-tick.t50 { left: 50%; transform: translateX(-50%); }
+    .ruler-tick.t75 { left: 75%; transform: translateX(-50%); }
+    .ruler-tick.t100 { right: 0; }
+
+    /* Step 5 Icicle Chart */
+    .icicle-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .icicle-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .icicle-row {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 3px;
+      align-items: stretch;
+    }
+
+    @media (min-width: 560px) {
+      .icicle-row {
+        gap: 6px;
+      }
+    }
+
+    .icicle-node {
+      min-height: 28px;
+      padding: 2px 3px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .icicle-node.is-visited {
+      border: 2px solid var(--found);
+      background: var(--tint-found);
+      color: var(--ink);
+    }
+
+    .icicle-node.is-qs-only {
+      border: 1.5px solid var(--border-med);
+      background: var(--thrown-fill);
+      color: var(--muted);
+    }
+
+    .icicle-node.is-leaf {
+      border-style: dashed;
+      font-size: 10px;
+    }
+
+    .icicle-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    /* Step 5 Scale bars, Copy-first, Final 3-method card */
+    .scale-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .bar-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .bar-track-wrap {
+      position: relative;
+      padding-bottom: 22px;
+    }
+
+    .bar-track {
+      height: 22px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-med);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 6px;
+      transition: width 240ms ease;
+    }
+
+    .bar-fill.is-qsel {
+      background: var(--found);
+    }
+
+    .bar-fill.is-qs {
+      background: var(--pivot);
+    }
+
+    .ref-mark {
+      position: absolute;
+      top: 0;
+      bottom: 18px;
+      width: 2px;
+      background: var(--ink);
+      pointer-events: none;
+    }
+
+    .ref-mark-label {
+      position: absolute;
+      bottom: 0;
+      transform: translateX(-50%);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .ref-mark-label.is-left-edge {
+      transform: none;
+    }
+
+    .ref-mark-label.is-right-edge {
+      transform: translateX(-100%);
+    }
+
+    .copy-java-line {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .copy-compare {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .copy-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-med);
+    }
+
+    .copy-row.is-safe {
+      border-color: var(--found);
+      background: var(--tint-found);
+    }
+
+    .copy-row.is-mutated {
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+    }
+
+    .copy-row-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .copy-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .copy-chip {
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border-med);
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .copy-chip.is-moved {
+      border-color: var(--pivot);
+      color: var(--pivot-text);
+    }
+
+    .methods-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .method-item {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .method-item.is-highlight {
+      border: 2px solid var(--found);
+      background: var(--tint-found);
+    }
+
+    .method-item.is-muted-row {
+      color: var(--muted);
+    }
+
+    .method-cost {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      background: var(--surface);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-med);
+    }
+
+    /* Step 6 Check Panel */
+    .check-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .check-progress {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .check-q {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .check-opts {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .check-opt-btn {
+      min-height: 44px;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--ink);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .check-opt-btn:hover:not(:disabled) {
+      background: var(--tint-ink);
+    }
+
+    .check-opt-btn.is-wrong {
+      border-color: var(--pivot);
+      background: var(--tint-pivot);
+    }
+
+    .check-opt-btn.is-right {
+      border-color: var(--found);
+      background: var(--tint-found);
+    }
+
+    .check-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .check-summary {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .check-score-big {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--found-text);
+    }
+
+    /* =========================================================================
+       CODE PANEL (Collapsible on phones)
+    ========================================================================= */
+    .side-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .side-toggle-btn {
+      min-height: 44px;
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      border: 1.5px solid var(--border-med);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    @media (min-width: 920px) {
+      .side-toggle-btn {
+        display: none;
+      }
+    }
+
+    .side-drawer.is-collapsed {
+      display: none;
+    }
+
+    @media (min-width: 920px) {
+      .side-drawer.is-collapsed {
+        display: block;
+      }
+    }
+
+    .code-panel {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .code-scroll {
+      overflow-x: auto;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      padding: 6px 0;
+    }
+
+    .code-lines {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      min-width: max-content;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: baseline;
+      padding: 1px 10px 1px 6px;
+      border-left: 3px solid transparent;
+      white-space: pre;
+      color: var(--ink);
+    }
+
+    .code-line.is-comment {
+      color: var(--muted);
+    }
+
+    .code-line.is-active {
+      background: var(--tint-target);
+      border-left-color: var(--target);
+      font-weight: 700;
+    }
+
+    .code-ln {
+      display: inline-block;
+      width: 22px;
+      color: var(--muted);
+      font-weight: 600;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .vars-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .var-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
+    }
+
+    .code-note {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       PHONE LANDSCAPE COMPACT MODE (e.g. 667x375)
+       Keep visual stage and primary action visible together without scrolling
+    ========================================================================= */
+    @media (max-height: 460px) and (min-width: 520px) {
+      body {
+        padding: 4px 8px 6px;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: minmax(250px, 1fr) minmax(0, 1.32fr);
+        grid-template-rows: auto 1fr;
+        gap: 6px 8px;
+        align-items: start;
+      }
+
+      .step-bar {
+        grid-column: 1 / -1;
+        padding: 3px 8px;
+      }
+
+      .top-card {
+        grid-column: 1;
+        padding: 6px 8px;
+        gap: 6px;
+      }
+
+      .step-title {
+        font-size: 14px;
+      }
+
+      .step-instruction {
+        font-size: 12px;
+        line-height: 1.25;
+      }
+
+      .step-subcontrols {
+        gap: 8px;
+      }
+
+      .control-dock {
+        padding-top: 6px;
+        gap: 8px;
+        justify-content: flex-start;
+      }
+
+      .nav-group,
+      .anim-group {
+        display: contents;
+      }
+
+      .speed-group {
+        gap: 8px;
+      }
+
+      .btn, .btn-chip, .speed-btn, .step-tab, .stepper-btn {
+        min-height: 44px;
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+
+      .workspace {
+        grid-column: 2;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+      }
+
+      .counters-bar {
+        padding: 4px 8px;
+        gap: 6px;
+      }
+
+      .counter-pill {
+        padding: 2px 8px;
+        font-size: 12px;
+      }
+
+      .panel {
+        padding: 6px 8px;
+      }
+
+      .array-panel {
+        gap: 4px;
+      }
+
+      .pivot-tray {
+        min-height: 22px;
+      }
+
+      .array-tile {
+        height: 36px;
+        font-size: 15px;
+      }
+
+      .sorted-tile {
+        height: 22px;
+        font-size: 11px;
+      }
+
+      .flag-cell {
+        min-height: 22px;
+      }
+
+      .window-track {
+        height: 24px;
+      }
+
+      .window-label {
+        top: 11px;
+        font-size: 11px;
+      }
+
+      .shrinking-box {
+        padding-top: 3px;
+        gap: 3px;
+      }
+
+      .shrinking-track {
+        height: 10px;
+      }
+
+      .caption-bar {
+        padding: 5px 8px;
+        font-size: 12px;
+        min-height: 30px;
+      }
+
+      .code-strip {
+        padding: 4px 8px;
+        font-size: 11px;
+      }
+
+      .side-toggle-btn {
+        min-height: 44px;
+      }
+    }
+
+    /* =========================================================================
+       REDUCED MOTION
+    ========================================================================= */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Step bar -->
+    <header class="step-bar" aria-label="Lesson steps">
+      <div class="step-meta">
+        <span class="step-counter" id="stepCounter">Step 1 of 6</span>
+        <span class="step-short-mobile" id="stepShortMobile">The question</span>
+      </div>
+      <div class="step-tabs" role="tablist" aria-label="Select step">
+        <button type="button" class="step-tab" role="tab" data-step="1" aria-selected="true" tabindex="0">
+          <span>1</span><span class="tab-label">Question</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="2" aria-selected="false" tabindex="-1">
+          <span>2</span><span class="tab-label">Choose side</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="3" aria-selected="false" tabindex="-1">
+          <span>3</span><span class="tab-label">Any k</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="4" aria-selected="false" tabindex="-1">
+          <span>4</span><span class="tab-label">Pivots</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="5" aria-selected="false" tabindex="-1">
+          <span>5</span><span class="tab-label">Scale up</span>
+        </button>
+        <button type="button" class="step-tab" role="tab" data-step="6" aria-selected="false" tabindex="-1">
+          <span>6</span><span class="tab-label">Check</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Instruction + Controls -->
+    <section class="top-card" aria-label="Step prompt and controls">
+      <div class="prompt-header">
+        <h1 class="step-title" id="stepTitle">The selection problem</h1>
+        <p class="step-instruction" id="stepInstruction">k is a position, counted from 0: the slot the number would sit in if the array were sorted. k = 3 means the 4th smallest. Which number is it? Tap your guess.</p>
+      </div>
+
+      <div class="step-subcontrols" id="stepSubcontrols"></div>
+
+      <div class="control-dock">
+        <div class="nav-group">
+          <button type="button" class="btn" id="btnBack">← Back</button>
+          <button type="button" class="btn" id="btnNext">Next →</button>
+        </div>
+
+        <div class="anim-group" id="animGroup">
+          <button type="button" class="btn" id="btnStep">Step ▸</button>
+          <button type="button" class="btn" id="btnPlay">Play ▶</button>
+          <button type="button" class="btn" id="btnReset">Reset ↺</button>
+          <div class="speed-group" id="speedGroup" role="group" aria-label="Animation speed">
+            <span class="speed-label" id="speedLbl">Speed</span>
+            <div class="speed-seg" aria-labelledby="speedLbl">
+              <button type="button" class="speed-btn" data-speed="slow" aria-pressed="false">Slow</button>
+              <button type="button" class="speed-btn" data-speed="normal" aria-pressed="true">Normal</button>
+              <button type="button" class="speed-btn" data-speed="fast" aria-pressed="false">Fast</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="anim-group" id="step5ResetGroup" hidden>
+          <button type="button" class="btn" id="btnResetStep5">Reset ↺</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="sr-only" id="ariaLiveRegion" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Main workspace -->
+    <main class="workspace" id="workspace" aria-label="Interactive quickselect workspace">
+      <div class="visual-col">
+        <!-- Counters -->
+        <div class="counters-bar" id="countersBar">
+          <div class="counters-list">
+            <div class="counter-pill">
+              <span class="counter-label">partitions</span>
+              <span class="counter-val" id="valPartitions">0</span>
+            </div>
+            <div class="counter-pill">
+              <span class="counter-label">compareTo calls</span>
+              <span class="counter-val" id="valComps">0</span>
+            </div>
+          </div>
+          <span class="info-pill is-target" id="targetPill">
+            <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+              <path fill="currentColor" d="M3 1.5a.75.75 0 0 1 .75.75V3h8.5a.5.5 0 0 1 .4.8L10.9 6.25l1.75 2.45a.5.5 0 0 1-.4.8h-8.5v4.25a.75.75 0 0 1-1.5 0V2.25A.75.75 0 0 1 3 1.5Z"/>
+            </svg>
+            <span id="targetPillText">k = 3 (4th smallest)</span>
+          </span>
+        </div>
+
+        <!-- Array Stage (Steps 1-4) -->
+        <section class="panel array-panel" id="arrayPanel" aria-label="Array and search window">
+          <div class="pivot-tray">
+            <div class="pivot-badge" id="liftedPivotBadge" hidden>
+              <span class="pivot-tag">pivot</span>
+              <span id="liftedPivotVal">7</span>
+            </div>
+            <span class="pivot-status-hint" id="pivotStatusHint">i = 0, j = 8 (9 in play)</span>
+          </div>
+
+          <div class="array-stage">
+            <div class="flag-row" id="flagRow" aria-hidden="true"></div>
+            <div class="array-grid" id="arrayGrid"></div>
+            <div class="pointer-row" id="pointerRow" aria-hidden="true"></div>
+            <div class="index-row" id="indexRow" aria-hidden="true"></div>
+
+            <!-- "If sorted:" ghost row -->
+            <div class="sorted-row-wrap" id="sortedRowWrap" hidden>
+              <span class="sorted-row-label">If sorted:</span>
+              <div class="sorted-grid" id="sortedGrid"></div>
+            </div>
+
+            <div class="window-track" id="windowTrack">
+              <div class="window-bracket" id="windowBracket"></div>
+              <span class="window-label" id="windowLabel">i = 0, j = 8 · 9 in play</span>
+            </div>
+          </div>
+
+          <div class="shrinking-box">
+            <div class="shrinking-head">
+              <span class="shrinking-title" id="shrinkingTitle">Still in play: 9 of 9</span>
+              <span class="shrinking-trail" id="shrinkingTrail">9</span>
+            </div>
+            <div class="shrinking-track" aria-hidden="true">
+              <div class="shrinking-fill" id="shrinkingFill" style="width:100%;"></div>
+            </div>
+          </div>
+
+          <p class="out-of-play-legend" id="outOfPlayLegend" hidden>Grey = out of play (still in the array, just ignored)</p>
+
+          <!-- Narrow mobile tap-target safe guess buttons for Step 1 -->
+          <div class="guess-pad" id="guessPad" hidden>
+            <span class="guess-pad-label">Tap a number to guess:</span>
+            <div class="guess-pad-grid" id="guessPadGrid"></div>
+          </div>
+        </section>
+
+        <!-- Predict Prompt Card (Steps 2, 3, 4) -->
+        <section class="predict-card" id="predictCard" hidden aria-label="Predict next step">
+          <p class="predict-question" id="predictQuestion"></p>
+          <div class="predict-actions" id="predictActions"></div>
+          <div class="predict-feedback-row" id="predictFeedbackRow" hidden>
+            <p class="predict-feedback" id="predictFeedback"></p>
+            <button type="button" class="btn" id="btnShowMe" hidden>Show me</button>
+          </div>
+        </section>
+
+        <!-- Caption Line -->
+        <div class="caption-bar" id="captionBar">
+          <span id="captionText">Tap a number to make your guess, or press Next to skip ahead.</span>
+        </div>
+
+        <!-- One-line active Java code strip (always visible on Steps 1-5) -->
+        <div class="code-strip" id="activeCodeStrip" aria-label="Current Java line"></div>
+
+        <!-- Step 3: Challenge, Runs Table & Full Quicksort Reference -->
+        <section class="panel" id="step3Panel" hidden aria-label="Quickselect runs by target k">
+          <div class="panel-head">
+            <h2 class="panel-title">Runs on [7, 2, 9, 4, 1, 8, 3, 6, 5]</h2>
+          </div>
+          <div class="challenge-banner" id="step3Challenge">
+            Challenge: find a k that finishes in just 1 partition.
+          </div>
+          <div class="ref-banner">
+            <span>Full quicksort on this input (sorts everything):</span>
+            <strong class="mono-num">27 compareTo calls</strong>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Target</th>
+                  <th>Answer</th>
+                  <th>Partitions</th>
+                  <th>compareTo</th>
+                  <th>Still in play</th>
+                </tr>
+              </thead>
+              <tbody id="step3TableBody"></tbody>
+            </table>
+          </div>
+          <p class="table-foot-note">With only 9 elements the saving is small (e.g. 25 vs 27). Step 5 shows what happens with 10 000.</p>
+        </section>
+
+        <!-- Step 4: Pivot Comparison & Stacked Halving Picture -->
+        <section class="panel" id="step4Panel" hidden aria-label="Good versus bad pivots">
+          <div class="panel-head">
+            <h2 class="panel-title">Bad pivots vs good pivots on [1..9] (k = 8)</h2>
+          </div>
+          <div class="halving-wrap">
+            <div class="pivot-compare-grid">
+              <div class="compare-mini-card is-bad" id="s4FirstCard">
+                <span class="compare-mini-title">First pivot rule</span>
+                <span class="compare-mini-stat" id="s4FirstStat">Not run yet</span>
+                <span class="compare-mini-sub" id="s4FirstSub">Drops only 1 element per round → O(n²)</span>
+              </div>
+              <div class="compare-mini-card is-good" id="s4Med3Card">
+                <span class="compare-mini-title">Median of three rule</span>
+                <span class="compare-mini-stat" id="s4Med3Stat">Not run yet</span>
+                <span class="compare-mini-sub" id="s4Med3Sub">Usually close to halving → O(n) on average (worst case is still O(n²))</span>
+              </div>
+            </div>
+
+            <div class="stacked-halving-box" id="halvingPicture" hidden>
+              <div class="shrinking-head">
+                <span class="shrinking-title">Perfect halving: n + n/2 + n/4 + … &lt; 2n</span>
+                <span class="shrinking-trail">2n bound</span>
+              </div>
+              <div class="stacked-bar" role="img" aria-label="Stacked bar showing n plus n/2 plus n/4 plus n/8 adding up to just under 2n">
+                <div class="stack-seg s1">n</div>
+                <div class="stack-seg s2">n/2</div>
+                <div class="stack-seg s3">n/4</div>
+                <div class="stack-seg s4">n/8</div>
+                <div class="stack-seg s5">…</div>
+              </div>
+              <div class="stacked-ruler" aria-hidden="true">
+                <span class="ruler-tick t0">0</span>
+                <span class="ruler-tick t50">n</span>
+                <span class="ruler-tick t75">1.5n</span>
+                <span class="ruler-tick t100">2n</span>
+              </div>
+              <p class="code-note">Real pivots don't split exactly in half, so real counts are a few times n. They still grow like n, not like n log n.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 5 Top: Quicksort vs Quickselect Icicle Chart -->
+        <section class="panel" id="step5IciclePanel" hidden aria-label="Quicksort both branches versus quickselect one branch">
+          <div class="panel-head">
+            <h2 class="panel-title">Quicksort follows both sides. Quickselect follows one.</h2>
+          </div>
+          <div class="icicle-controls" id="s5IcicleControls"></div>
+          <div class="icicle-grid" id="s5IcicleGrid"></div>
+          <div class="icicle-meta">
+            <span id="s5IcicleCounts">quicksort: 5 partitions · quickselect: 2 partitions</span>
+            <span>Green = quickselect &amp; quicksort · Grey = only quicksort does these</span>
+          </div>
+        </section>
+
+        <!-- Step 5: Scale up & Growth Table -->
+        <section class="panel" id="step5ScalePanel" hidden aria-label="Large input comparison and growth table">
+          <div class="panel-head">
+            <h2 class="panel-title" id="s5Title">Median search (n = 1 000, Median of three)</h2>
+            <span class="info-pill is-target" id="s5AnswerBadge">Median = —</span>
+          </div>
+          <div class="scale-bars" id="s5Bars">
+            <div class="bar-row">
+              <div class="bar-head">
+                <span>Quickselect (O(n) average)</span>
+                <span class="mono-num" id="s5QselVal">—</span>
+              </div>
+              <div class="bar-track-wrap">
+                <div class="bar-track">
+                  <div class="bar-fill is-qsel" id="s5QselFill" style="width:0%;"></div>
+                </div>
+                <div class="ref-mark" id="s5Mark2n" style="left:10%;"></div>
+                <div class="ref-mark-label" id="s5Lbl2n" style="left:10%;">perfect halving (2n)</div>
+              </div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-head">
+                <span>Quicksort (O(n log n))</span>
+                <span class="mono-num" id="s5QsVal">—</span>
+              </div>
+              <div class="bar-track-wrap">
+                <div class="bar-track">
+                  <div class="bar-fill is-qs" id="s5QsFill" style="width:0%;"></div>
+                </div>
+                <div class="ref-mark" id="s5MarkNLogN" style="left:70%;"></div>
+                <div class="ref-mark-label" id="s5LblNLogN" style="left:70%;">n log₂ n</div>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="panel-title" style="margin:6px 0 6px;">Growth</h3>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>n</th>
+                  <th>quickselect calls</th>
+                  <th>÷ n</th>
+                  <th>quicksort calls</th>
+                  <th>÷ n</th>
+                </tr>
+              </thead>
+              <tbody id="s5GrowthBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" id="step5CopyPanel" hidden aria-label="Array mutation and copy toggle">
+          <div class="panel-head">
+            <h2 class="panel-title">Does the original array change?</h2>
+          </div>
+          <div class="copy-compare" id="s5CopyCompare"></div>
+        </section>
+
+        <section class="panel" id="step5MethodsPanel" hidden aria-label="Three ways to find the k-th smallest">
+          <div class="panel-head">
+            <h2 class="panel-title">Three ways to find the k-th smallest</h2>
+          </div>
+          <ul class="methods-list" id="s5MethodsList"></ul>
+        </section>
+
+        <!-- Step 6: Quick Check -->
+        <section class="panel check-card" id="step6Panel" hidden aria-label="Quick check questions"></section>
+      </div>
+
+      <!-- Code Panel -->
+      <aside class="side-col" id="sideCol" aria-label="Java quickselect code">
+        <button type="button" class="side-toggle-btn" id="sideToggleBtn" aria-expanded="false" aria-controls="sideDrawer">
+          <span>Java code (quickselect)</span>
+          <span class="info-pill" id="sideSummaryBadge">Line 2</span>
+        </button>
+
+        <div class="side-drawer is-collapsed" id="sideDrawer">
+          <section class="code-panel">
+            <div class="panel-head" style="margin-bottom:2px;">
+              <h2 class="panel-title">Handout code (Java 21)</h2>
+              <span class="info-pill is-pivot" id="codeRulePill">Rule: First</span>
+            </div>
+            <div class="code-scroll">
+              <ol class="code-lines" id="codeLines">
+                <li class="code-line is-comment" data-line="0"><span class="code-ln"> </span>// returns the element that would be at index k if A were sorted (k = 0 is the smallest)</li>
+                <li class="code-line" data-line="1"><span class="code-ln">1</span>public static &lt;E extends Comparable&lt;? super E&gt;&gt; E quickselect(E[] A, int k) {</li>
+                <li class="code-line" data-line="2"><span class="code-ln">2</span>  int i = 0, j = A.length - 1;</li>
+                <li class="code-line" data-line="3"><span class="code-ln">3</span>  while (i &lt; j) {</li>
+                <li class="code-line" data-line="4"><span class="code-ln">4</span>    int div = partition(A, i, j);      // pivot now at its final index div</li>
+                <li class="code-line" data-line="5"><span class="code-ln">5</span>    if (k == div) return A[k];         // found it</li>
+                <li class="code-line" data-line="6"><span class="code-ln">6</span>    if (k &lt; div) j = div - 1;          // k is on the left: keep only the left</li>
+                <li class="code-line" data-line="7"><span class="code-ln">7</span>    else         i = div + 1;          // k is on the right: keep only the right</li>
+                <li class="code-line" data-line="8"><span class="code-ln">8</span>  }</li>
+                <li class="code-line" data-line="9"><span class="code-ln">9</span>  return A[k];                         // one element left: it is the answer</li>
+                <li class="code-line" data-line="10"><span class="code-ln">10</span>}</li>
+              </ol>
+            </div>
+            <div class="vars-strip" id="varsStrip"></div>
+            <p class="code-note"><code>partition</code> uses page 3's empty-slot method. Scanning pointers are L and R.</p>
+          </section>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Toggle to true once priority queues have been covered in the course
+      const PQ_TAUGHT = false;
+
+      /* =======================================================================
+         1. UTILITIES & HELPERS
+      ======================================================================= */
+      function ordinal(n) {
+        const num = n + 1;
+        const mod100 = num % 100;
+        if (mod100 >= 11 && mod100 <= 13) return num + "th";
+        switch (num % 10) {
+          case 1: return num + "st";
+          case 2: return num + "nd";
+          case 3: return num + "rd";
+          default: return num + "th";
+        }
+      }
+
+      function formatK(k, n) {
+        if (n && k === 0) return "k = 0 (smallest)";
+        if (n && k === Math.floor(n / 2)) return "k = " + k + " (median)";
+        if (n && k === n - 1) return "k = " + k + " (largest)";
+        return "k = " + k + " (" + ordinal(k) + " smallest)";
+      }
+
+      function formatNum(num) {
+        return Number(num).toLocaleString("en-US").replace(/,/g, " ");
+      }
+
+      function createRng(seed) {
+        let s = (seed >>> 0) || 1;
+        return function () {
+          s = (s + 0x6D2B79F5) >>> 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function generateRandomArray(n, seed) {
+        const rng = createRng(seed);
+        const arr = new Array(n);
+        for (let idx = 0; idx < n; idx++) {
+          arr[idx] = Math.floor(rng() * (n * 5)) + 1;
+        }
+        return arr;
+      }
+
+      function prefersReducedMotion() {
+        return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      }
+
+      const CODE_STRIP_TEXT = {
+        2: "2  int i = 0, j = A.length - 1;",
+        3: "3  while (i < j) {",
+        4: "4  int div = partition(A, i, j);  // pivot at final index div",
+        5: "5  if (k == div) return A[k];  // found it",
+        6: "6  if (k < div) j = div - 1;  // keep only the left",
+        7: "7  else i = div + 1;  // keep only the right",
+        9: "9  return A[k];  // one element left: it is the answer"
+      };
+
+      /* =======================================================================
+         2. CORE ALGORITHM ENGINE (Unchanged compareTo counting)
+      ======================================================================= */
+      function pickPivotIndex(A, i, j, rule) {
+        if (rule === "first") return i;
+        const m = (i + j) >> 1;
+        const a = A[i], b = A[m], c = A[j];
+        if ((a <= b && b <= c) || (c <= b && b <= a)) return m;
+        if ((b <= a && a <= c) || (c <= a && a <= b)) return i;
+        return j;
+      }
+
+      function runQuickselect(inputArray, k, rule, opts) {
+        const options = opts || {};
+        const recordFrames = Boolean(options.recordFrames);
+        const A = options.mutateInPlace ? inputArray : inputArray.slice();
+        const n = A.length;
+
+        let i = 0;
+        let j = n - 1;
+        let partitions = 0;
+        let compareToCalls = 0;
+        const rounds = [];
+        const inPlayHistory = [n];
+        const frames = [];
+
+        function pushFrame(info) {
+          if (!recordFrames) return;
+          frames.push({
+            array: A.slice(),
+            i: info.i !== undefined ? info.i : i,
+            j: info.j !== undefined ? info.j : j,
+            k: k,
+            div: info.div !== undefined ? info.div : null,
+            liftedPivot: info.liftedPivot !== undefined ? info.liftedPivot : null,
+            gapIdx: info.gapIdx !== undefined ? info.gapIdx : null,
+            pointers: info.pointers ? Object.assign({}, info.pointers) : null,
+            comparingIdx: info.comparingIdx !== undefined ? info.comparingIdx : null,
+            med3: info.med3 ? Object.assign({}, info.med3) : null,
+            justLandedDiv: info.justLandedDiv !== undefined ? info.justLandedDiv : null,
+            foundIdx: info.foundIdx !== undefined ? info.foundIdx : null,
+            partitions: partitions,
+            compareToCalls: compareToCalls,
+            inPlayHistory: inPlayHistory.slice(),
+            codeLine: info.codeLine || 3,
+            vars: info.vars ? Object.assign({}, info.vars) : { i: i, j: j, k: k },
+            phase: info.phase,
+            caption: info.caption || ""
+          });
+        }
+
+        if (recordFrames) {
+          pushFrame({
+            phase: "init",
+            codeLine: 2,
+            vars: { i: i, j: j, k: k },
+            caption: "Ready: search window is i = " + i + ", j = " + j + " (" + n + " in play)."
+          });
+        }
+
+        while (i < j) {
+          const origI = i;
+          const origJ = j;
+          const pidx = pickPivotIndex(A, origI, origJ, rule);
+
+          if (recordFrames && rule === "med3") {
+            const mid = (origI + origJ) >> 1;
+            pushFrame({
+              phase: "detail",
+              codeLine: 4,
+              med3: { indices: [origI, mid, origJ], chosen: pidx },
+              vars: { i: origI, j: origJ, k: k, pivot: A[pidx] },
+              caption: "Median of three: check indices " + origI + ", " + mid + ", " + origJ + " → pivot " + A[pidx] + "."
+            });
+          }
+
+          const pivot = A[pidx];
+          const origLeftVal = A[origI];
+          if (pidx !== origI) {
+            A[pidx] = origLeftVal;
+          }
+          if (recordFrames) {
+            A[origI] = null;
+            pushFrame({
+              phase: "detail",
+              codeLine: 4,
+              liftedPivot: pivot,
+              gapIdx: origI,
+              pointers: { L: origI, R: origJ },
+              vars: { i: origI, j: origJ, k: k, L: origI, R: origJ, pivot: pivot },
+              caption: pidx !== origI
+                ? "Lift pivot " + pivot + " from index " + pidx + "; move " + origLeftVal + " to " + pidx + ", empty slot at " + origI + "."
+                : "Lift pivot " + pivot + " from index " + origI + ", leaving an empty slot."
+            });
+          }
+
+          let ptrL = origI;
+          let ptrR = origJ;
+          while (ptrL < ptrR) {
+            while (ptrL < ptrR) {
+              compareToCalls++;
+              const valR = A[ptrR];
+              if (pivot < valR) {
+                if (recordFrames) {
+                  pushFrame({
+                    phase: "detail",
+                    codeLine: 4,
+                    liftedPivot: pivot,
+                    gapIdx: ptrL,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrR,
+                    vars: { i: origI, j: origJ, k: k, L: ptrL, R: ptrR, pivot: pivot },
+                    caption: "Compare " + valR + " (index " + ptrR + ") with pivot " + pivot + ": larger, stays right."
+                  });
+                }
+                ptrR--;
+              } else {
+                if (recordFrames) {
+                  pushFrame({
+                    phase: "detail",
+                    codeLine: 4,
+                    liftedPivot: pivot,
+                    gapIdx: ptrL,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrR,
+                    vars: { i: origI, j: origJ, k: k, L: ptrL, R: ptrR, pivot: pivot },
+                    caption: "Compare " + valR + " (index " + ptrR + ") with pivot " + pivot + ": smaller or equal, R stops."
+                  });
+                }
+                break;
+              }
+            }
+
+            if (ptrL < ptrR) {
+              const movedR = A[ptrR];
+              A[ptrL] = movedR;
+              if (recordFrames) {
+                A[ptrR] = null;
+                pushFrame({
+                  phase: "detail",
+                  codeLine: 4,
+                  liftedPivot: pivot,
+                  gapIdx: ptrR,
+                  pointers: { L: ptrL, R: ptrR },
+                  vars: { i: origI, j: origJ, k: k, L: ptrL, R: ptrR, pivot: pivot },
+                  caption: "Move " + movedR + " into the empty slot at index " + ptrL + "."
+                });
+              }
+            }
+
+            while (ptrL < ptrR) {
+              compareToCalls++;
+              const valL = A[ptrL];
+              if (pivot >= valL) {
+                if (recordFrames) {
+                  pushFrame({
+                    phase: "detail",
+                    codeLine: 4,
+                    liftedPivot: pivot,
+                    gapIdx: ptrR,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrL,
+                    vars: { i: origI, j: origJ, k: k, L: ptrL, R: ptrR, pivot: pivot },
+                    caption: "Compare " + valL + " (index " + ptrL + ") with pivot " + pivot + ": smaller or equal, stays left."
+                  });
+                }
+                ptrL++;
+              } else {
+                if (recordFrames) {
+                  pushFrame({
+                    phase: "detail",
+                    codeLine: 4,
+                    liftedPivot: pivot,
+                    gapIdx: ptrR,
+                    pointers: { L: ptrL, R: ptrR },
+                    comparingIdx: ptrL,
+                    vars: { i: origI, j: origJ, k: k, L: ptrL, R: ptrR, pivot: pivot },
+                    caption: "Compare " + valL + " (index " + ptrL + ") with pivot " + pivot + ": larger, L stops."
+                  });
+                }
+                break;
+              }
+            }
+
+            if (ptrL < ptrR) {
+              const movedL = A[ptrL];
+              A[ptrR] = movedL;
+              if (recordFrames) {
+                A[ptrL] = null;
+                pushFrame({
+                  phase: "detail",
+                  codeLine: 4,
+                  liftedPivot: pivot,
+                  gapIdx: ptrL,
+                  pointers: { L: ptrL, R: ptrR },
+                  vars: { i: origI, j: origJ, k: k, L: ptrL, R: ptrR, pivot: pivot },
+                  caption: "Move " + movedL + " into the empty slot at index " + ptrR + "."
+                });
+              }
+            }
+          }
+
+          const div = ptrL;
+          A[div] = pivot;
+          partitions++;
+
+          if (recordFrames) {
+            pushFrame({
+              phase: "pivot-landed",
+              codeLine: 5,
+              div: div,
+              justLandedDiv: div,
+              vars: { i: origI, j: origJ, k: k, div: div, pivot: pivot },
+              caption: "Pivot " + pivot + " lands at index " + div + ", and " + pivot + " is also at index " + div + " in sorted order. Everything left of it is smaller and everything right is bigger, so the pivot is already in its sorted place."
+            });
+          }
+
+          if (k === div) {
+            inPlayHistory.push(1);
+            rounds.push({
+              i: origI,
+              j: origJ,
+              pivotValue: pivot,
+              div: div,
+              side: "pivot",
+              stillInPlayAfter: 1
+            });
+            if (recordFrames) {
+              pushFrame({
+                phase: "found",
+                codeLine: 5,
+                i: div,
+                j: div,
+                div: div,
+                foundIdx: div,
+                vars: { i: div, j: div, k: k, div: div, pivot: pivot },
+                caption: "k == div (" + k + "): pivot " + A[k] + " is " + formatK(k, n) + "!"
+              });
+            }
+            return {
+              answer: A[k],
+              k: k,
+              partitions: partitions,
+              compareToCalls: compareToCalls,
+              rounds: rounds,
+              inPlayHistory: inPlayHistory,
+              array: A,
+              frames: frames
+            };
+          }
+
+          if (k < div) {
+            j = div - 1;
+            const remain = j - i + 1;
+            inPlayHistory.push(remain);
+            rounds.push({
+              i: origI,
+              j: origJ,
+              pivotValue: pivot,
+              div: div,
+              side: "left",
+              stillInPlayAfter: remain
+            });
+            if (recordFrames) {
+              if (i === j) {
+                pushFrame({
+                  phase: "found",
+                  codeLine: 9,
+                  i: i,
+                  j: j,
+                  div: div,
+                  foundIdx: i,
+                  vars: { i: i, j: j, k: k, div: div },
+                  caption: "k < div, so j = div − 1 = " + j + ". Only 1 element left in play: " + A[k] + " is " + formatK(k, n) + "."
+                });
+              } else {
+                pushFrame({
+                  phase: "window-shrunk",
+                  codeLine: 6,
+                  i: i,
+                  j: j,
+                  div: div,
+                  vars: { i: i, j: j, k: k, div: div },
+                  caption: "k < div, so j = div − 1 = " + j + ". The pivot at div is already final, so it leaves the window. Ignore the right side from now on."
+                });
+              }
+            }
+          } else {
+            i = div + 1;
+            const remain = j - i + 1;
+            inPlayHistory.push(remain);
+            rounds.push({
+              i: origI,
+              j: origJ,
+              pivotValue: pivot,
+              div: div,
+              side: "right",
+              stillInPlayAfter: remain
+            });
+            if (recordFrames) {
+              if (i === j) {
+                pushFrame({
+                  phase: "found",
+                  codeLine: 9,
+                  i: i,
+                  j: j,
+                  div: div,
+                  foundIdx: i,
+                  vars: { i: i, j: j, k: k, div: div },
+                  caption: "k > div, so i = div + 1 = " + i + ". Only 1 element left in play: " + A[k] + " is " + formatK(k, n) + "."
+                });
+              } else {
+                pushFrame({
+                  phase: "window-shrunk",
+                  codeLine: 7,
+                  i: i,
+                  j: j,
+                  div: div,
+                  vars: { i: i, j: j, k: k, div: div },
+                  caption: "k > div, so i = div + 1 = " + i + ". The pivot at div is already final, so it leaves the window. Ignore the left side from now on."
+                });
+              }
+            }
+          }
+        }
+
+        if (recordFrames && frames[frames.length - 1].phase !== "found") {
+          pushFrame({
+            phase: "found",
+            codeLine: 9,
+            i: i,
+            j: j,
+            foundIdx: k,
+            vars: { i: i, j: j, k: k },
+            caption: "Only one element left in play: " + A[k] + " is " + formatK(k, n) + "."
+          });
+        }
+
+        return {
+          answer: A[k],
+          k: k,
+          partitions: partitions,
+          compareToCalls: compareToCalls,
+          rounds: rounds,
+          inPlayHistory: inPlayHistory,
+          array: A,
+          frames: frames
+        };
+      }
+
+      /**
+       * Iterative quicksort using identical empty-slot partition and pivot rule.
+       * When opts.recordNodes is true, records {i, j, div, depth, pivotValue, isPartition}.
+       */
+      function runQuicksort(inputArray, rule, opts) {
+        const recordNodes = Boolean(opts && opts.recordNodes);
+        const A = inputArray.slice();
+        const stack = [[0, A.length - 1, 0]];
+        let compareToCalls = 0;
+        const nodes = [];
+
+        while (stack.length > 0) {
+          const entry = stack.pop();
+          const origI = entry[0];
+          const origJ = entry[1];
+          const depth = entry[2];
+
+          if (origI > origJ) continue;
+          if (origI === origJ) {
+            if (recordNodes) {
+              nodes.push({
+                i: origI,
+                j: origJ,
+                div: origI,
+                depth: depth,
+                pivotValue: A[origI],
+                isPartition: false
+              });
+            }
+            continue;
+          }
+
+          const pidx = pickPivotIndex(A, origI, origJ, rule);
+          const pivot = A[pidx];
+          if (pidx !== origI) A[pidx] = A[origI];
+
+          let ptrL = origI;
+          let ptrR = origJ;
+          while (ptrL < ptrR) {
+            while (ptrL < ptrR) {
+              compareToCalls++;
+              if (pivot < A[ptrR]) ptrR--;
+              else break;
+            }
+            if (ptrL < ptrR) A[ptrL] = A[ptrR];
+            while (ptrL < ptrR) {
+              compareToCalls++;
+              if (pivot >= A[ptrL]) ptrL++;
+              else break;
+            }
+            if (ptrL < ptrR) A[ptrR] = A[ptrL];
+          }
+          const div = ptrL;
+          A[div] = pivot;
+
+          if (recordNodes) {
+            nodes.push({
+              i: origI,
+              j: origJ,
+              div: div,
+              depth: depth,
+              pivotValue: pivot,
+              isPartition: true
+            });
+          }
+
+          if (div + 1 <= origJ) stack.push([div + 1, origJ, depth + 1]);
+          if (origI <= div - 1) stack.push([origI, div - 1, depth + 1]);
+        }
+
+        return {
+          sortedArray: A,
+          compareToCalls: compareToCalls,
+          nodes: nodes
+        };
+      }
+
+      /**
+       * Computes Step 5 icicle chart rows and final leaf depth for a given k on BASE_ARR.
+       */
+      function computeStep5IcicleLayout(kVal) {
+        const base = [7, 2, 9, 4, 1, 8, 3, 6, 5];
+        const qsRes = runQuicksort(base, "first", { recordNodes: true });
+        const qselRes = runQuickselect(base, kVal, "first");
+        const partNodes = qsRes.nodes.filter(function (nd) { return nd.isPartition; });
+        const maxPartDepth = partNodes.reduce(function (m, nd) { return Math.max(m, nd.depth); }, 0);
+
+        const lastRound = qselRes.rounds[qselRes.rounds.length - 1];
+        const finalLeafIsK = Boolean(lastRound && lastRound.side !== "pivot");
+        let leafDepth = null;
+        if (finalLeafIsK) {
+          const matchedNode = partNodes.find(function (nd) {
+            return nd.i === lastRound.i && nd.j === lastRound.j;
+          });
+          leafDepth = matchedNode ? matchedNode.depth + 1 : maxPartDepth + 1;
+        }
+        return {
+          partNodes: partNodes,
+          qselRes: qselRes,
+          maxDepth: Math.max(maxPartDepth, leafDepth !== null ? leafDepth : 0),
+          finalLeafIsK: finalLeafIsK,
+          leafDepth: leafDepth
+        };
+      }
+
+      /* =======================================================================
+         3. SELF-TEST SUITE (Runs on load)
+      ======================================================================= */
+      function selfTest() {
+        const base = [7, 2, 9, 4, 1, 8, 3, 6, 5];
+        const sorted9 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+        // Existing traces
+        const t3 = runQuickselect(base, 3, "first");
+        console.assert(t3.answer === 4, "k=3 answer expected 4, got " + t3.answer);
+        console.assert(t3.partitions === 3, "k=3 partitions expected 3, got " + t3.partitions);
+        console.assert(t3.compareToCalls === 25, "k=3 compareTo expected 25, got " + t3.compareToCalls);
+        console.assert(
+          JSON.stringify(t3.inPlayHistory) === JSON.stringify([9, 6, 4, 1]),
+          "k=3 inPlay expected [9,6,4,1]"
+        );
+        console.assert(
+          t3.rounds[0].i === 0 && t3.rounds[0].j === 8 && t3.rounds[0].pivotValue === 7 && t3.rounds[0].div === 6 &&
+          t3.rounds[1].i === 0 && t3.rounds[1].j === 5 && t3.rounds[1].pivotValue === 5 && t3.rounds[1].div === 4 &&
+          t3.rounds[2].i === 0 && t3.rounds[2].j === 3 && t3.rounds[2].pivotValue === 3 && t3.rounds[2].div === 2,
+          "k=3 rounds mismatch"
+        );
+
+        const t0 = runQuickselect(base, 0, "first");
+        console.assert(t0.answer === 1 && t0.partitions === 4 && t0.compareToCalls === 26, "k=0 mismatch");
+        console.assert(
+          t0.rounds[3].i === 0 && t0.rounds[3].j === 1 && t0.rounds[3].pivotValue === 1 && t0.rounds[3].div === 0,
+          "k=0 round 4 mismatch"
+        );
+
+        const t4 = runQuickselect(base, 4, "first");
+        console.assert(t4.answer === 5 && t4.partitions === 2 && t4.compareToCalls === 21, "k=4 mismatch");
+        console.assert(
+          t4.rounds[1].i === 0 && t4.rounds[1].j === 5 && t4.rounds[1].pivotValue === 5 && t4.rounds[1].div === 4,
+          "k=4 round 2 mismatch"
+        );
+
+        const t8 = runQuickselect(base, 8, "first");
+        console.assert(t8.answer === 9 && t8.partitions === 2 && t8.compareToCalls === 14, "k=8 mismatch");
+        console.assert(
+          t8.rounds[1].i === 7 && t8.rounds[1].j === 8 && t8.rounds[1].pivotValue === 8 && t8.rounds[1].div === 7,
+          "k=8 round 2 mismatch"
+        );
+
+        const qsBase = runQuicksort(base, "first");
+        console.assert(qsBase.compareToCalls === 27, "Quicksort base expected 27 compareTo, got " + qsBase.compareToCalls);
+
+        const sFirst = runQuickselect(sorted9, 8, "first");
+        console.assert(sFirst.answer === 9 && sFirst.partitions === 8 && sFirst.compareToCalls === 36, "Sorted First mismatch");
+
+        const sMed3 = runQuickselect(sorted9, 8, "med3");
+        console.assert(sMed3.answer === 9 && sMed3.partitions === 3 && sMed3.compareToCalls === 14, "Sorted med3 mismatch");
+
+        const tf3 = runQuickselect(base, 3, "first", { recordFrames: true });
+        console.assert(tf3.frames.length > 5 && tf3.frames[tf3.frames.length - 1].foundIdx === 3, "Frame trace k=3 check");
+
+        const testSeeds = [101, 404, 777, 2026];
+        const testKs = [0, 250, 500, 999];
+        for (let si = 0; si < testSeeds.length; si++) {
+          const arr = generateRandomArray(1000, testSeeds[si]);
+          const sortedCopy = arr.slice().sort(function (a, b) { return a - b; });
+          const tk = testKs[si];
+          console.assert(runQuickselect(arr, tk, "med3").answer === sortedCopy[tk], "Random n=1000 med3 mismatch");
+          console.assert(runQuickselect(arr, tk, "first").answer === sortedCopy[tk], "Random n=1000 first mismatch");
+        }
+
+        // New Assert (a): for k = 0..8 on base, every pivot-landed frame's div === sorted index of that pivot
+        for (let kVal = 0; kVal < 9; kVal++) {
+          const tr = runQuickselect(base, kVal, "first", { recordFrames: true });
+          const landed = tr.frames.filter(function (f) { return f.phase === "pivot-landed"; });
+          console.assert(landed.length >= 1, "Expected at least 1 pivot-landed frame for k=" + kVal);
+          landed.forEach(function (f) {
+            console.assert(
+              sorted9.indexOf(f.vars.pivot) === f.div,
+              "Pivot sorted-index mismatch at k=" + kVal + ": pivot=" + f.vars.pivot + " div=" + f.div
+            );
+          });
+        }
+
+        // New Assert (b): Step 5 partition property for default seed 42 and n = 100, 1000, 10000
+        [100, 1000, 10000].forEach(function (nVal) {
+          const kMid = Math.floor(nVal / 2);
+          const arr = generateRandomArray(nVal, 42);
+          const res = runQuickselect(arr, kMid, "med3");
+          const pivotVal = res.array[kMid];
+          for (let idx = 0; idx < kMid; idx++) {
+            console.assert(res.array[idx] <= pivotVal, "Left partition property failed at n=" + nVal);
+          }
+          for (let idx = kMid + 1; idx < nVal; idx++) {
+            console.assert(res.array[idx] >= pivotVal, "Right partition property failed at n=" + nVal);
+          }
+        });
+
+        // New Assert (c): icicle nodes cover every index 0..8 exactly once at the leaves
+        const qsIcicle = runQuicksort(base, "first", { recordNodes: true });
+        const leafIndices = qsIcicle.nodes.map(function (node) { return node.div; });
+        const uniqueLeaf = Array.from(new Set(leafIndices)).sort(function (a, b) { return a - b; });
+        console.assert(
+          leafIndices.length === 9 && JSON.stringify(uniqueLeaf) === JSON.stringify([0, 1, 2, 3, 4, 5, 6, 7, 8]),
+          "Icicle leaf coverage mismatch: " + JSON.stringify(leafIndices)
+        );
+
+        // New Assert (d): k = 6 on base -> partitions === 1
+        const t6 = runQuickselect(base, 6, "first");
+        console.assert(t6.partitions === 1 && t6.answer === 7, "k=6 expected 1 partition and answer 7");
+
+        // Follow-up Assert: Step 5 icicle final leaf depth (k=8 -> depth 2; k=3 -> depth 3)
+        const lay8 = computeStep5IcicleLayout(8);
+        console.assert(lay8.leafDepth === 2, "Icicle k=8 leafDepth expected 2, got " + lay8.leafDepth);
+        const lay3 = computeStep5IcicleLayout(3);
+        console.assert(lay3.leafDepth === 3, "Icicle k=3 leafDepth expected 3, got " + lay3.leafDepth);
+      }
+      window.selfTest = selfTest;
+      selfTest();
+
+      /* =======================================================================
+         4. STATE & STEP DEFINITIONS
+      ======================================================================= */
+      const BASE_ARR = [7, 2, 9, 4, 1, 8, 3, 6, 5];
+      const SORTED_9 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+      const QS_BASE_COST = 27;
+
+      const STEP_META = [
+        {
+          id: 1,
+          shortName: "The question",
+          title: "The selection problem",
+          instruction: "k is a position, counted from 0: the slot the number would sit in if the array were sorted. k = 3 means the 4th smallest. Which number is it? Tap your guess."
+        },
+        {
+          id: 2,
+          shortName: "Choose a side",
+          title: "Partition once, then choose a side",
+          instruction: "Press Step to partition, then choose which side still holds k = 3 (4th smallest)."
+        },
+        {
+          id: 3,
+          shortName: "Pick any k",
+          title: "Pick any target k",
+          instruction: "Pick a target k, then press Play or Step to find it."
+        },
+        {
+          id: 4,
+          shortName: "Bad vs good pivots",
+          title: "Bad pivots, good pivots",
+          instruction: "Find k = 8 (largest) on [1..9] with First pivot. Predict: how many partitions?"
+        },
+        {
+          id: 5,
+          shortName: "Scale it up",
+          title: "Scale it up and keep a copy",
+          instruction: "Compare quickselect and quicksort on large inputs, then test keeping a copy."
+        },
+        {
+          id: 6,
+          shortName: "Quick check",
+          title: "Quick check",
+          instruction: "Answer three quick questions to check the main ideas."
+        }
+      ];
+
+      const CHECK_QUESTIONS = [
+        {
+          q: "A pivot lands at index 2. You want k = 5. Which side do you keep?",
+          options: ["Left", "Right", "The pivot"],
+          correctIdx: 1,
+          rightMsg: "Yes: k = 5 > div = 2, so k is on the right side.",
+          wrongMsg: "Compare positions: k = 5 is greater than div = 2, so keep the right side."
+        },
+        {
+          q: "Why is the First pivot rule bad on an already sorted array?",
+          options: [
+            "Each pivot is the smallest left, so only 1 element leaves per round",
+            "Sorted arrays need more compareTo calls per comparison",
+            "Quickselect can't handle sorted input"
+          ],
+          correctIdx: 0,
+          rightMsg: "Yes: each round removes only 1 element, giving n − 1 rounds and O(n²) work.",
+          wrongMsg: "On sorted input, the first element is always the smallest remaining, so only 1 element leaves each round."
+        },
+        {
+          q: "Your array must stay unchanged after you find the median. What do you do?",
+          options: [
+            "Call quickselect on a copy: quickselect(A.clone(), k)",
+            "Nothing, quickselect doesn't move elements",
+            "Sort A first"
+          ],
+          correctIdx: 0,
+          rightMsg: "Yes: quickselect rearranges the array it is given, so pass a copy when order matters.",
+          wrongMsg: "Quickselect moves elements in place, so copy the array first with A.clone()."
+        }
+      ];
+
+      const state = {
+        step: 1,
+        speed: "normal",
+        animTimer: null,
+        isPlaying: false,
+        isAnimatingOneStep: false,
+        codeDrawerOpen: false,
+
+        // Step 1
+        step1GuessIdx: null,
+
+        // Step 2
+        step2ShowDetails: false,
+        step2ShowSorted: true,
+        step2Trace: null,
+        step2FrameIdx: 0,
+        step2WrongChoice: null,
+        step2Feedback: "",
+        step2Complete: false,
+
+        // Step 3
+        step3K: 3,
+        step3ChooseSide: true,
+        step3ShowSorted: false,
+        step3Trace: null,
+        step3FrameIdx: 0,
+        step3WrongChoice: null,
+        step3Feedback: "",
+        step3Runs: [],
+        step3LatestK: null,
+        step3HasCompletedOne: false,
+        step3SolvedChallenge: false,
+
+        // Step 4
+        step4Phase: "first",
+        step4Predicted: false,
+        step4Revealed: false,
+        step4WrongChoice: null,
+        step4PredictFeedback: "",
+        step4Trace: null,
+        step4FrameIdx: 0,
+        step4FirstResult: null,
+        step4Med3Result: null,
+
+        // Step 5
+        step5IcicleK: 4,
+        step5N: 1000,
+        step5Seed: 42,
+        step5CopyFirst: false,
+        step5Data: null,
+        step5GrowthCache: null,
+
+        // Step 6
+        step6QIdx: 0,
+        step6SolvedCur: false,
+        step6WrongOpt: null,
+        step6HadWrongOnCur: false,
+        step6Feedback: "",
+        step6FirstTryCount: 0,
+        step6Done: false,
+
+        pendingFocus: null,
+        lastWindowRange: null
+      };
+
+      /* =======================================================================
+         5. DOM REFERENCES
+      ======================================================================= */
+      const elStepCounter = document.getElementById("stepCounter");
+      const elStepShortMobile = document.getElementById("stepShortMobile");
+      const elStepTabs = Array.from(document.querySelectorAll(".step-tab"));
+      const elStepTitle = document.getElementById("stepTitle");
+      const elStepInstruction = document.getElementById("stepInstruction");
+      const elStepSubcontrols = document.getElementById("stepSubcontrols");
+
+      const elBtnBack = document.getElementById("btnBack");
+      const elBtnNext = document.getElementById("btnNext");
+      const elAnimGroup = document.getElementById("animGroup");
+      const elBtnStep = document.getElementById("btnStep");
+      const elBtnPlay = document.getElementById("btnPlay");
+      const elBtnReset = document.getElementById("btnReset");
+      const elSpeedGroup = document.getElementById("speedGroup");
+      const elSpeedBtns = Array.from(document.querySelectorAll(".speed-btn"));
+      const elStep5ResetGroup = document.getElementById("step5ResetGroup");
+      const elBtnResetStep5 = document.getElementById("btnResetStep5");
+
+      const elAriaLive = document.getElementById("ariaLiveRegion");
+      const elWorkspace = document.getElementById("workspace");
+
+      const elCountersBar = document.getElementById("countersBar");
+      const elValPartitions = document.getElementById("valPartitions");
+      const elValComps = document.getElementById("valComps");
+      const elTargetPillText = document.getElementById("targetPillText");
+
+      const elArrayPanel = document.getElementById("arrayPanel");
+      const elLiftedPivotBadge = document.getElementById("liftedPivotBadge");
+      const elLiftedPivotVal = document.getElementById("liftedPivotVal");
+      const elPivotStatusHint = document.getElementById("pivotStatusHint");
+      const elFlagRow = document.getElementById("flagRow");
+      const elArrayGrid = document.getElementById("arrayGrid");
+      const elPointerRow = document.getElementById("pointerRow");
+      const elIndexRow = document.getElementById("indexRow");
+      const elSortedRowWrap = document.getElementById("sortedRowWrap");
+      const elSortedGrid = document.getElementById("sortedGrid");
+      const elWindowTrack = document.getElementById("windowTrack");
+      const elWindowBracket = document.getElementById("windowBracket");
+      const elWindowLabel = document.getElementById("windowLabel");
+      const elShrinkingTitle = document.getElementById("shrinkingTitle");
+      const elShrinkingTrail = document.getElementById("shrinkingTrail");
+      const elShrinkingFill = document.getElementById("shrinkingFill");
+      const elOutOfPlayLegend = document.getElementById("outOfPlayLegend");
+      const elGuessPad = document.getElementById("guessPad");
+      const elGuessPadGrid = document.getElementById("guessPadGrid");
+
+      const elPredictCard = document.getElementById("predictCard");
+      const elPredictQuestion = document.getElementById("predictQuestion");
+      const elPredictActions = document.getElementById("predictActions");
+      const elPredictFeedbackRow = document.getElementById("predictFeedbackRow");
+      const elPredictFeedback = document.getElementById("predictFeedback");
+      const elBtnShowMe = document.getElementById("btnShowMe");
+
+      const elCaptionBar = document.getElementById("captionBar");
+      const elCaptionText = document.getElementById("captionText");
+      const elActiveCodeStrip = document.getElementById("activeCodeStrip");
+
+      const elStep3Panel = document.getElementById("step3Panel");
+      const elStep3Challenge = document.getElementById("step3Challenge");
+      const elStep3TableBody = document.getElementById("step3TableBody");
+
+      const elStep4Panel = document.getElementById("step4Panel");
+      const elS4FirstStat = document.getElementById("s4FirstStat");
+      const elS4FirstSub = document.getElementById("s4FirstSub");
+      const elS4Med3Stat = document.getElementById("s4Med3Stat");
+      const elS4Med3Sub = document.getElementById("s4Med3Sub");
+      const elHalvingPicture = document.getElementById("halvingPicture");
+
+      const elStep5IciclePanel = document.getElementById("step5IciclePanel");
+      const elS5IcicleControls = document.getElementById("s5IcicleControls");
+      const elS5IcicleGrid = document.getElementById("s5IcicleGrid");
+      const elS5IcicleCounts = document.getElementById("s5IcicleCounts");
+
+      const elStep5ScalePanel = document.getElementById("step5ScalePanel");
+      const elS5Title = document.getElementById("s5Title");
+      const elS5AnswerBadge = document.getElementById("s5AnswerBadge");
+      const elS5QselVal = document.getElementById("s5QselVal");
+      const elS5QselFill = document.getElementById("s5QselFill");
+      const elS5Mark2n = document.getElementById("s5Mark2n");
+      const elS5Lbl2n = document.getElementById("s5Lbl2n");
+      const elS5QsVal = document.getElementById("s5QsVal");
+      const elS5QsFill = document.getElementById("s5QsFill");
+      const elS5MarkNLogN = document.getElementById("s5MarkNLogN");
+      const elS5LblNLogN = document.getElementById("s5LblNLogN");
+      const elS5GrowthBody = document.getElementById("s5GrowthBody");
+      const elStep5CopyPanel = document.getElementById("step5CopyPanel");
+      const elS5CopyCompare = document.getElementById("s5CopyCompare");
+      const elStep5MethodsPanel = document.getElementById("step5MethodsPanel");
+      const elS5MethodsList = document.getElementById("s5MethodsList");
+
+      const elStep6Panel = document.getElementById("step6Panel");
+
+      const elSideCol = document.getElementById("sideCol");
+      const elSideToggleBtn = document.getElementById("sideToggleBtn");
+      const elSideSummaryBadge = document.getElementById("sideSummaryBadge");
+      const elSideDrawer = document.getElementById("sideDrawer");
+      const elCodeLines = Array.from(document.querySelectorAll(".code-line"));
+      const elVarsStrip = document.getElementById("varsStrip");
+      const elCodeRulePill = document.getElementById("codeRulePill");
+
+      /* =======================================================================
+         6. TRACE INITIALIZATION & HELPERS
+      ======================================================================= */
+      function clearTimers() {
+        if (state.animTimer !== null) {
+          clearTimeout(state.animTimer);
+          state.animTimer = null;
+        }
+        state.isPlaying = false;
+        state.isAnimatingOneStep = false;
+      }
+
+      function announce(msg) {
+        if (msg) elAriaLive.textContent = msg;
+      }
+
+      function getStep1Caption() {
+        if (state.step1GuessIdx === null) {
+          return "Tap a number to make your guess, or press Next to skip ahead.";
+        }
+        const guessedVal = BASE_ARR[state.step1GuessIdx];
+        const prefix = guessedVal === 4
+          ? "Yes, 4 is the 4th smallest. "
+          : "Not quite: 4 is the 4th smallest. ";
+        return prefix + "Sorting all 9 numbers with quicksort costs 27 compareTo calls. Quickselect finds it with less work, and the saving grows on bigger arrays. Press Next.";
+      }
+
+      function initStep2Trace() {
+        state.step2Trace = runQuickselect(BASE_ARR, 3, "first", { recordFrames: true });
+        state.step2FrameIdx = 0;
+        state.step2WrongChoice = null;
+        state.step2Feedback = "";
+        state.step2Complete = false;
+      }
+
+      function initStep3Trace() {
+        state.step3Trace = runQuickselect(BASE_ARR, state.step3K, "first", { recordFrames: true });
+        state.step3FrameIdx = 0;
+        state.step3WrongChoice = null;
+        state.step3Feedback = "";
+      }
+
+      function initStep4Trace(phase) {
+        state.step4Phase = phase;
+        const rule = phase === "first" ? "first" : "med3";
+        state.step4Trace = runQuickselect(SORTED_9, 8, rule, { recordFrames: true });
+        state.step4FrameIdx = 0;
+        if (phase === "first") {
+          state.step4Predicted = false;
+          state.step4Revealed = false;
+          state.step4WrongChoice = null;
+          state.step4PredictFeedback = "";
+        }
+      }
+
+      function computeStep5Data() {
+        const seed = state.step5Seed;
+        if (!state.step5GrowthCache || state.step5GrowthCache.seed !== seed) {
+          const rows = [100, 1000, 10000].map(function (nVal) {
+            const kVal = Math.floor(nVal / 2);
+            const original = generateRandomArray(nVal, seed);
+            const workingCopy = original.slice();
+            const qsel = runQuickselect(workingCopy, kVal, "med3", { mutateInPlace: true });
+            const qs = runQuicksort(original, "med3");
+            return {
+              n: nVal,
+              k: kVal,
+              original: original,
+              after: workingCopy,
+              qselAnswer: qsel.answer,
+              qselComps: qsel.compareToCalls,
+              qselParts: qsel.partitions,
+              qsComps: qs.compareToCalls
+            };
+          });
+          state.step5GrowthCache = { seed: seed, rows: rows };
+        }
+        state.step5Data = state.step5GrowthCache.rows.find(function (r) { return r.n === state.step5N; });
+      }
+
+      function getDetailDelayMs() {
+        if (prefersReducedMotion()) return 0;
+        if (state.speed === "slow") return 900;
+        if (state.speed === "fast") return 340;
+        return 700;
+      }
+
+      function getFastPartitionDelayMs() {
+        if (prefersReducedMotion()) return 0;
+        if (state.speed === "slow") return 230;
+        if (state.speed === "fast") return 55;
+        return 130;
+      }
+
+      function getShrinkPauseMs() {
+        if (prefersReducedMotion()) return 0;
+        if (state.speed === "slow") return 750;
+        if (state.speed === "fast") return 220;
+        return 450;
+      }
+
+      function isPredictOpenForCurrentStep() {
+        if (state.step === 2) {
+          const f = state.step2Trace && state.step2Trace.frames[state.step2FrameIdx];
+          return Boolean(f && f.phase === "pivot-landed");
+        }
+        if (state.step === 3 && state.step3ChooseSide) {
+          const f = state.step3Trace && state.step3Trace.frames[state.step3FrameIdx];
+          return Boolean(f && f.phase === "pivot-landed");
+        }
+        if (state.step === 4) {
+          return state.step4Phase === "first" && !state.step4Predicted;
+        }
+        return false;
+      }
+
+      /* =======================================================================
+         7. STEP NAVIGATION & ACTIONS
+      ======================================================================= */
+      function goToStep(stepNum) {
+        clearTimers();
+        state.step = stepNum;
+        if (stepNum === 2 && !state.step2Trace) initStep2Trace();
+        if (stepNum === 3 && !state.step3Trace) initStep3Trace();
+        if (stepNum === 4 && !state.step4Trace) initStep4Trace(state.step4Phase);
+        if (stepNum === 5 && !state.step5Data) computeStep5Data();
+        render();
+        announce("Step " + stepNum + " of 6: " + STEP_META[stepNum - 1].title + ". " + STEP_META[stepNum - 1].instruction);
+      }
+
+      function resetCurrentStep() {
+        clearTimers();
+        if (state.step === 1) {
+          state.step1GuessIdx = null;
+        } else if (state.step === 2) {
+          initStep2Trace();
+        } else if (state.step === 3) {
+          initStep3Trace();
+        } else if (state.step === 4) {
+          state.step4FirstResult = null;
+          state.step4Med3Result = null;
+          initStep4Trace("first");
+        } else if (state.step === 5) {
+          state.step5IcicleK = 4;
+          state.step5N = 1000;
+          state.step5Seed = 42;
+          state.step5CopyFirst = false;
+          state.step5GrowthCache = null;
+          computeStep5Data();
+        } else if (state.step === 6) {
+          state.step6QIdx = 0;
+          state.step6SolvedCur = false;
+          state.step6WrongOpt = null;
+          state.step6HadWrongOnCur = false;
+          state.step6Feedback = "";
+          state.step6FirstTryCount = 0;
+          state.step6Done = false;
+        }
+        render();
+        announce("Reset step " + state.step + ".");
+      }
+
+      function activeTrace() {
+        if (state.step === 2) return state.step2Trace;
+        if (state.step === 3) return state.step3Trace;
+        if (state.step === 4) return state.step4Trace;
+        return null;
+      }
+
+      function activeFrameIndex() {
+        if (state.step === 2) return state.step2FrameIdx;
+        if (state.step === 3) return state.step3FrameIdx;
+        if (state.step === 4) return state.step4FrameIdx;
+        return 0;
+      }
+
+      function setActiveFrameIndex(idx) {
+        if (state.step === 2) state.step2FrameIdx = idx;
+        else if (state.step === 3) state.step3FrameIdx = idx;
+        else if (state.step === 4) state.step4FrameIdx = idx;
+      }
+
+      function recordRunCompletionIfNeeded() {
+        if (state.step === 2) {
+          const frame = state.step2Trace.frames[state.step2FrameIdx];
+          if (frame.phase === "found") {
+            state.step2Complete = true;
+            announce("Only one element left in play: 4 is k = 3 (4th smallest).");
+          }
+        } else if (state.step === 3) {
+          const frame = state.step3Trace.frames[state.step3FrameIdx];
+          if (frame.phase === "found") {
+            state.step3HasCompletedOne = true;
+            state.step3LatestK = state.step3K;
+            if (state.step3Trace.partitions === 1) {
+              state.step3SolvedChallenge = true;
+            }
+            const entry = {
+              k: state.step3K,
+              answer: state.step3Trace.answer,
+              partitions: state.step3Trace.partitions,
+              compareToCalls: state.step3Trace.compareToCalls,
+              inPlayHistory: state.step3Trace.inPlayHistory.slice()
+            };
+            const existingIdx = state.step3Runs.findIndex(function (r) { return r.k === entry.k; });
+            if (existingIdx >= 0) state.step3Runs[existingIdx] = entry;
+            else state.step3Runs.push(entry);
+            announce("Found " + formatK(entry.k, 9) + ": answer " + entry.answer + " in " + entry.partitions + " partitions.");
+          }
+        } else if (state.step === 4) {
+          const frame = state.step4Trace.frames[state.step4FrameIdx];
+          if (frame.phase === "found") {
+            const summary = {
+              partitions: state.step4Trace.partitions,
+              compareToCalls: state.step4Trace.compareToCalls,
+              inPlayHistory: state.step4Trace.inPlayHistory.slice()
+            };
+            if (state.step4Phase === "first") {
+              state.step4FirstResult = summary;
+              announce("First pivot finished in 8 partitions and 36 compareTo calls. Bad pivot every time: O(n squared).");
+            } else {
+              state.step4Med3Result = summary;
+              announce("Median of three finished in 3 partitions and 14 compareTo calls. Total work grows like n: O(n).");
+            }
+          }
+        }
+      }
+
+      /**
+       * Advance through partition detail frames until next pivot-landed (used by Step 2 and Step 3 choose-side).
+       */
+      function stepToPivotLanded(showDetails) {
+        const trace = activeTrace();
+        const currIdx = activeFrameIndex();
+        const curr = trace.frames[currIdx];
+        if (curr.phase === "found" || curr.phase === "pivot-landed") {
+          state.isPlaying = false;
+          state.isAnimatingOneStep = false;
+          render();
+          return;
+        }
+
+        if (showDetails) {
+          const nextIdx = Math.min(trace.frames.length - 1, currIdx + 1);
+          setActiveFrameIndex(nextIdx);
+          const nf = trace.frames[nextIdx];
+          if (nf.phase === "pivot-landed" || nf.phase === "found") {
+            state.isPlaying = false;
+            state.isAnimatingOneStep = false;
+            recordRunCompletionIfNeeded();
+            if (nf.phase === "pivot-landed") {
+              announce("k = " + nf.k + " vs div = " + nf.div + ": which side holds k?");
+            }
+          }
+          render();
+          return;
+        }
+
+        let targetIdx = currIdx + 1;
+        while (targetIdx < trace.frames.length - 1 && trace.frames[targetIdx].phase === "detail") {
+          targetIdx++;
+        }
+
+        const delay = getFastPartitionDelayMs();
+        if (delay === 0) {
+          setActiveFrameIndex(targetIdx);
+          state.isPlaying = false;
+          state.isAnimatingOneStep = false;
+          recordRunCompletionIfNeeded();
+          const nf = trace.frames[targetIdx];
+          render();
+          if (nf.phase === "pivot-landed") {
+            announce("k = " + nf.k + " vs div = " + nf.div + ": which side holds k?");
+          }
+          return;
+        }
+
+        state.isAnimatingOneStep = true;
+        render();
+        function tickFast() {
+          const idx = activeFrameIndex();
+          if (idx < targetIdx) {
+            setActiveFrameIndex(idx + 1);
+            render();
+            if (idx + 1 < targetIdx) {
+              state.animTimer = setTimeout(tickFast, delay);
+            } else {
+              state.isAnimatingOneStep = false;
+              state.isPlaying = false;
+              recordRunCompletionIfNeeded();
+              const nf = trace.frames[targetIdx];
+              if (nf.phase === "pivot-landed") {
+                announce("k = " + nf.k + " vs div = " + nf.div + ": which side holds k?");
+              }
+              render();
+            }
+          }
+        }
+        state.animTimer = setTimeout(tickFast, delay);
+      }
+
+      /**
+       * Step 3 (choose-side OFF) / Step 4: One Step = one partition round (partition -> brief pause -> shrink/found).
+       */
+      function stepOneRoundAuto(onCompleteCallback) {
+        const trace = activeTrace();
+        const idx = activeFrameIndex();
+        if (idx >= trace.frames.length - 1) {
+          state.isPlaying = false;
+          state.isAnimatingOneStep = false;
+          render();
+          return;
+        }
+
+        let landIdx = idx + 1;
+        while (landIdx < trace.frames.length - 1 && trace.frames[landIdx].phase === "detail") {
+          landIdx++;
+        }
+        let endIdx = landIdx;
+        if (trace.frames[landIdx].phase === "pivot-landed" && landIdx + 1 < trace.frames.length) {
+          endIdx = landIdx + 1;
+        }
+
+        const fastDelay = getFastPartitionDelayMs();
+        const shrinkDelay = getShrinkPauseMs();
+
+        if (fastDelay === 0 && shrinkDelay === 0) {
+          setActiveFrameIndex(endIdx);
+          state.isAnimatingOneStep = false;
+          if (endIdx >= trace.frames.length - 1) {
+            state.isPlaying = false;
+          }
+          recordRunCompletionIfNeeded();
+          render();
+          if (onCompleteCallback) onCompleteCallback();
+          return;
+        }
+
+        state.isAnimatingOneStep = true;
+        render();
+        function tick() {
+          const curIdx = activeFrameIndex();
+          if (curIdx < landIdx) {
+            setActiveFrameIndex(curIdx + 1);
+            render();
+            const nextStep = curIdx + 1 < landIdx ? fastDelay : shrinkDelay;
+            state.animTimer = setTimeout(tick, nextStep);
+          } else if (curIdx < endIdx) {
+            setActiveFrameIndex(endIdx);
+            state.isAnimatingOneStep = false;
+            if (endIdx >= trace.frames.length - 1) {
+              state.isPlaying = false;
+            }
+            recordRunCompletionIfNeeded();
+            render();
+            if (onCompleteCallback) onCompleteCallback();
+          } else {
+            state.isAnimatingOneStep = false;
+            render();
+            if (onCompleteCallback) onCompleteCallback();
+          }
+        }
+        state.animTimer = setTimeout(tick, fastDelay);
+      }
+
+      function handleStepClick() {
+        if (state.isPlaying || state.isAnimatingOneStep) return;
+        if (state.step === 2) {
+          stepToPivotLanded(state.step2ShowDetails);
+        } else if (state.step === 3) {
+          if (state.step3ChooseSide) stepToPivotLanded(false);
+          else stepOneRoundAuto(null);
+        } else if (state.step === 4) {
+          if (state.step4Phase === "first" && !state.step4Predicted) return;
+          stepOneRoundAuto(null);
+        }
+      }
+
+      function handlePlayToggle() {
+        if (state.isPlaying) {
+          clearTimers();
+          render();
+          return;
+        }
+        const trace = activeTrace();
+        if (!trace) return;
+        const curr = trace.frames[activeFrameIndex()];
+        if (curr.phase === "found") return;
+        if (isPredictOpenForCurrentStep()) return;
+
+        // Step 2 with details ON + reduced motion: advance straight to pivot-landed without sticking in Play
+        if (state.step === 2 && state.step2ShowDetails) {
+          if (getDetailDelayMs() === 0) {
+            stepToPivotLanded(false);
+            return;
+          }
+          state.isPlaying = true;
+          render();
+          function playStep2Detail() {
+            if (!state.isPlaying || state.step !== 2) return;
+            const curIdx = state.step2FrameIdx;
+            if (curIdx >= state.step2Trace.frames.length - 1) {
+              state.isPlaying = false;
+              render();
+              return;
+            }
+            const nextIdx = curIdx + 1;
+            state.step2FrameIdx = nextIdx;
+            const nf = state.step2Trace.frames[nextIdx];
+            render();
+            if (nf.phase === "pivot-landed" || nf.phase === "found") {
+              state.isPlaying = false;
+              recordRunCompletionIfNeeded();
+              if (nf.phase === "pivot-landed") {
+                announce("k = 3 vs div = " + nf.div + ": which side holds k?");
+              }
+              render();
+              return;
+            }
+            state.animTimer = setTimeout(playStep2Detail, getDetailDelayMs());
+          }
+          state.animTimer = setTimeout(playStep2Detail, getDetailDelayMs());
+          return;
+        }
+
+        // Step 3 with "I choose the side" ON: Play animates one partition and pauses at pivot-landed
+        if (state.step === 3 && state.step3ChooseSide) {
+          if (getFastPartitionDelayMs() === 0) {
+            stepToPivotLanded(false);
+            return;
+          }
+          state.isPlaying = true;
+          render();
+          stepToPivotLanded(false);
+          return;
+        }
+
+        // Step 3 (auto) or Step 4: play all rounds until found
+        if (prefersReducedMotion()) {
+          const lastIdx = trace.frames.length - 1;
+          setActiveFrameIndex(lastIdx);
+          state.isPlaying = false;
+          state.isAnimatingOneStep = false;
+          recordRunCompletionIfNeeded();
+          render();
+          return;
+        }
+
+        state.isPlaying = true;
+        render();
+        function playStep34Round() {
+          if (!state.isPlaying) return;
+          const t = activeTrace();
+          if (activeFrameIndex() >= t.frames.length - 1) {
+            state.isPlaying = false;
+            render();
+            return;
+          }
+          stepOneRoundAuto(function () {
+            if (!state.isPlaying) return;
+            const tAfter = activeTrace();
+            if (activeFrameIndex() >= tAfter.frames.length - 1) {
+              state.isPlaying = false;
+              render();
+              return;
+            }
+            state.animTimer = setTimeout(playStep34Round, Math.max(120, getShrinkPauseMs()));
+          });
+        }
+        playStep34Round();
+      }
+
+      /**
+       * Shared side-prediction handler for Step 2 and Step 3 ("I choose the side").
+       */
+      function applySideChoice(choice, isReveal) {
+        const isS2 = state.step === 2;
+        const trace = isS2 ? state.step2Trace : state.step3Trace;
+        const curIdx = isS2 ? state.step2FrameIdx : state.step3FrameIdx;
+        const curr = trace.frames[curIdx];
+        if (curr.phase !== "pivot-landed") return;
+
+        const kVal = curr.k;
+        const div = curr.div;
+        const pivotVal = curr.vars.pivot;
+        const correct = kVal < div ? "left" : (kVal > div ? "right" : "pivot");
+        const sideLabel = correct === "left" ? "Left of the pivot" : (correct === "right" ? "Right of the pivot" : "It is the pivot");
+
+        if (isReveal || choice === correct) {
+          if (isS2) {
+            state.step2WrongChoice = null;
+            state.step2Feedback = "";
+            state.step2FrameIdx = Math.min(trace.frames.length - 1, curIdx + 1);
+          } else {
+            state.step3WrongChoice = null;
+            state.step3Feedback = "";
+            state.step3FrameIdx = Math.min(trace.frames.length - 1, curIdx + 1);
+          }
+          recordRunCompletionIfNeeded();
+          const nf = trace.frames[isS2 ? state.step2FrameIdx : state.step3FrameIdx];
+          if (isReveal) {
+            announce("The answer is: " + sideLabel + ". " + nf.caption);
+          } else if (nf.phase !== "found") {
+            announce("Correct. " + nf.caption);
+          }
+          state.pendingFocus = { type: "next-action" };
+          render();
+          return;
+        }
+
+        // Wrong answer: check whether choice matches comparing k with pivot VALUE instead of position div
+        const valSide = kVal < pivotVal ? "left" : (kVal > pivotVal ? "right" : "pivot");
+        let msg;
+        if (choice === valSide) {
+          const cmpStr = kVal < div ? "< " + div + ", so k is on the left." : (kVal > div ? "> " + div + ", so k is on the right." : "== " + div + ", so k is at the pivot.");
+          msg = "You compared k with the pivot's value (" + pivotVal + "). Compare k with the pivot's position: div = " + div + ". k = " + kVal + " " + cmpStr;
+        } else {
+          const sideWords = correct === "left" ? "on the left" : (correct === "right" ? "on the right" : "at the pivot itself");
+          msg = "The pivot landed at div = " + div + " and k = " + kVal + ", so k is " + sideWords + ".";
+        }
+
+        if (isS2) {
+          state.step2WrongChoice = choice;
+          state.step2Feedback = msg;
+        } else {
+          state.step3WrongChoice = choice;
+          state.step3Feedback = msg;
+        }
+        state.pendingFocus = { type: "predict", id: choice };
+        announce(msg);
+        render();
+      }
+
+      function handleStep4PredictChoice(choice) {
+        if (state.step4Predicted) return;
+        if (choice === "8") {
+          state.step4Predicted = true;
+          state.step4Revealed = false;
+          state.step4WrongChoice = null;
+          state.step4PredictFeedback = "Yes — 8 partitions! Press Play or Step to watch only 1 element drop out per round.";
+          state.pendingFocus = { type: "next-action" };
+          announce(state.step4PredictFeedback);
+        } else {
+          state.step4WrongChoice = choice;
+          state.step4PredictFeedback = "With First pivot on sorted [1..9], every pivot is the smallest remaining number, so only 1 element leaves per round.";
+          state.pendingFocus = { type: "predict", id: choice };
+          announce(state.step4PredictFeedback);
+        }
+        render();
+      }
+
+      function handleStep4ShowMe() {
+        if (state.step4Predicted) return;
+        state.step4Predicted = true;
+        state.step4Revealed = true;
+        state.step4PredictFeedback = "It's 8. With First pivot on sorted input, each pivot is the smallest number left, so only 1 element leaves per round. Press Play or Step to watch.";
+        state.pendingFocus = { type: "next-action" };
+        announce(state.step4PredictFeedback);
+        render();
+      }
+
+      /* =======================================================================
+         8. RENDERING
+      ======================================================================= */
+      function renderStepBarAndPrompt() {
+        const meta = STEP_META[state.step - 1];
+        elStepCounter.textContent = "Step " + state.step + " of 6";
+        elStepShortMobile.textContent = meta.shortName;
+        elStepTitle.textContent = meta.title;
+
+        if (state.step === 4 && state.step4Phase === "med3") {
+          elStepInstruction.textContent = "Now find k = 8 (largest) on [1..9] using the Median of three pivot rule.";
+        } else {
+          elStepInstruction.textContent = meta.instruction;
+        }
+
+        elStepTabs.forEach(function (tab) {
+          const s = Number(tab.dataset.step);
+          const active = s === state.step;
+          tab.setAttribute("aria-selected", active ? "true" : "false");
+          tab.setAttribute("tabindex", active ? "0" : "-1");
+        });
+
+        elWorkspace.classList.toggle("is-single-col", state.step === 6);
+        elSideCol.hidden = state.step === 6;
+      }
+
+      function renderSubcontrols() {
+        elStepSubcontrols.innerHTML = "";
+        if (state.step === 1) {
+          const pill = document.createElement("span");
+          pill.className = "info-pill is-target";
+          pill.textContent = "Target: k = 3 (4th smallest)";
+          elStepSubcontrols.appendChild(pill);
+          return;
+        }
+
+        if (state.step === 2) {
+          const toggleDetails = document.createElement("button");
+          toggleDetails.type = "button";
+          toggleDetails.className = "btn-chip";
+          toggleDetails.setAttribute("aria-pressed", state.step2ShowDetails ? "true" : "false");
+          toggleDetails.textContent = "Show partition details";
+          toggleDetails.addEventListener("click", function () {
+            if (state.isPlaying || state.isAnimatingOneStep) clearTimers();
+            state.step2ShowDetails = !state.step2ShowDetails;
+            render();
+          });
+          elStepSubcontrols.appendChild(toggleDetails);
+
+          const toggleSorted = document.createElement("button");
+          toggleSorted.type = "button";
+          toggleSorted.className = "btn-chip";
+          toggleSorted.setAttribute("aria-pressed", state.step2ShowSorted ? "true" : "false");
+          toggleSorted.textContent = "Show sorted order";
+          toggleSorted.addEventListener("click", function () {
+            state.step2ShowSorted = !state.step2ShowSorted;
+            render();
+          });
+          elStepSubcontrols.appendChild(toggleSorted);
+
+          const rulePill = document.createElement("span");
+          rulePill.className = "info-pill is-pivot";
+          rulePill.textContent = "Pivot rule: First";
+          elStepSubcontrols.appendChild(rulePill);
+          return;
+        }
+
+        if (state.step === 3) {
+          const presets = [
+            { label: "k = 0 · smallest", k: 0 },
+            { label: "k = 3", k: 3 },
+            { label: "k = 4 · median", k: 4 },
+            { label: "k = 8 · largest", k: 8 }
+          ];
+          presets.forEach(function (p) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn-chip";
+            btn.setAttribute("aria-pressed", state.step3K === p.k ? "true" : "false");
+            btn.textContent = p.label;
+            btn.addEventListener("click", function () {
+              clearTimers();
+              state.step3K = p.k;
+              initStep3Trace();
+              render();
+            });
+            elStepSubcontrols.appendChild(btn);
+          });
+
+          const stepper = document.createElement("div");
+          stepper.className = "stepper-group";
+          stepper.setAttribute("role", "group");
+          stepper.setAttribute("aria-label", "Choose target index k");
+
+          const btnDec = document.createElement("button");
+          btnDec.type = "button";
+          btnDec.className = "stepper-btn";
+          btnDec.textContent = "−";
+          btnDec.setAttribute("aria-label", "Decrease k");
+          btnDec.disabled = state.step3K <= 0;
+          btnDec.addEventListener("click", function () {
+            if (state.step3K > 0) {
+              clearTimers();
+              state.step3K--;
+              initStep3Trace();
+              render();
+            }
+          });
+
+          const val = document.createElement("span");
+          val.className = "stepper-val";
+          val.textContent = formatK(state.step3K, 9);
+
+          const btnInc = document.createElement("button");
+          btnInc.type = "button";
+          btnInc.className = "stepper-btn";
+          btnInc.textContent = "+";
+          btnInc.setAttribute("aria-label", "Increase k");
+          btnInc.disabled = state.step3K >= 8;
+          btnInc.addEventListener("click", function () {
+            if (state.step3K < 8) {
+              clearTimers();
+              state.step3K++;
+              initStep3Trace();
+              render();
+            }
+          });
+
+          stepper.appendChild(btnDec);
+          stepper.appendChild(val);
+          stepper.appendChild(btnInc);
+          elStepSubcontrols.appendChild(stepper);
+
+          const toggleChoose = document.createElement("button");
+          toggleChoose.type = "button";
+          toggleChoose.className = "btn-chip";
+          toggleChoose.setAttribute("aria-pressed", state.step3ChooseSide ? "true" : "false");
+          toggleChoose.textContent = "I choose the side";
+          toggleChoose.addEventListener("click", function () {
+            if (state.isPlaying || state.isAnimatingOneStep) clearTimers();
+            state.step3ChooseSide = !state.step3ChooseSide;
+            render();
+          });
+          elStepSubcontrols.appendChild(toggleChoose);
+
+          const toggleSorted = document.createElement("button");
+          toggleSorted.type = "button";
+          toggleSorted.className = "btn-chip";
+          toggleSorted.setAttribute("aria-pressed", state.step3ShowSorted ? "true" : "false");
+          toggleSorted.textContent = "Show sorted order";
+          toggleSorted.addEventListener("click", function () {
+            state.step3ShowSorted = !state.step3ShowSorted;
+            render();
+          });
+          elStepSubcontrols.appendChild(toggleSorted);
+          return;
+        }
+
+        if (state.step === 4) {
+          const btnFirst = document.createElement("button");
+          btnFirst.type = "button";
+          btnFirst.className = "btn-chip";
+          btnFirst.setAttribute("aria-pressed", state.step4Phase === "first" ? "true" : "false");
+          btnFirst.textContent = "First pivot";
+          btnFirst.addEventListener("click", function () {
+            clearTimers();
+            initStep4Trace("first");
+            if (state.step4FirstResult) state.step4Predicted = true;
+            render();
+          });
+
+          const btnMed3 = document.createElement("button");
+          btnMed3.type = "button";
+          btnMed3.className = "btn-chip";
+          btnMed3.setAttribute("aria-pressed", state.step4Phase === "med3" ? "true" : "false");
+          btnMed3.textContent = "Median of three";
+          btnMed3.disabled = !state.step4FirstResult && state.step4Phase === "first";
+          const suggestMed3 = Boolean(state.step4FirstResult && !state.step4Med3Result && state.step4Phase === "first");
+          if (suggestMed3) {
+            btnMed3.classList.add("is-suggested-next");
+            btnMed3.setAttribute("aria-describedby", "s4Med3Hint");
+          }
+          btnMed3.addEventListener("click", function () {
+            clearTimers();
+            initStep4Trace("med3");
+            render();
+          });
+
+          elStepSubcontrols.appendChild(btnFirst);
+          elStepSubcontrols.appendChild(btnMed3);
+          if (suggestMed3) {
+            const hint = document.createElement("span");
+            hint.id = "s4Med3Hint";
+            hint.className = "info-pill is-target";
+            hint.textContent = "Next: run Median of three";
+            elStepSubcontrols.appendChild(hint);
+          }
+          return;
+        }
+
+        if (state.step === 5) {
+          [100, 1000, 10000].forEach(function (nVal) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn-chip";
+            btn.setAttribute("aria-pressed", state.step5N === nVal ? "true" : "false");
+            btn.textContent = "n = " + formatNum(nVal);
+            btn.addEventListener("click", function () {
+              state.step5N = nVal;
+              computeStep5Data();
+              render();
+            });
+            elStepSubcontrols.appendChild(btn);
+          });
+
+          const btnNew = document.createElement("button");
+          btnNew.type = "button";
+          btnNew.className = "btn";
+          btnNew.textContent = "New input";
+          btnNew.addEventListener("click", function () {
+            state.step5Seed = ((state.step5Seed * 1664525 + 1013904223) >>> 0) % 9999 + 1;
+            computeStep5Data();
+            render();
+          });
+          elStepSubcontrols.appendChild(btnNew);
+
+          const btnCopy = document.createElement("button");
+          btnCopy.type = "button";
+          btnCopy.className = "btn-chip";
+          btnCopy.setAttribute("aria-pressed", state.step5CopyFirst ? "true" : "false");
+          btnCopy.textContent = state.step5CopyFirst ? "Copy first?: On" : "Copy first?: Off";
+          btnCopy.addEventListener("click", function () {
+            state.step5CopyFirst = !state.step5CopyFirst;
+            render();
+          });
+          elStepSubcontrols.appendChild(btnCopy);
+        }
+      }
+
+      function renderControlDock() {
+        elBtnBack.disabled = state.step === 1;
+        elBtnNext.disabled = state.step === 6;
+
+        const showAnim = state.step >= 2 && state.step <= 4;
+        elAnimGroup.hidden = !showAnim;
+        elStep5ResetGroup.hidden = state.step !== 5;
+
+        elBtnNext.classList.remove("btn-primary");
+        elBtnStep.classList.remove("btn-primary");
+        elBtnPlay.classList.remove("btn-primary");
+
+        if (state.step === 1) {
+          if (state.step1GuessIdx !== null) {
+            elBtnNext.classList.add("btn-primary");
+          }
+        } else if (state.step === 5) {
+          elBtnNext.classList.add("btn-primary");
+        } else if (showAnim) {
+          const trace = activeTrace();
+          const frame = trace ? trace.frames[activeFrameIndex()] : null;
+          const atPredict = isPredictOpenForCurrentStep();
+          const isFinished = frame && frame.phase === "found";
+
+          const hidePlayAndSpeed = (state.step === 2 && !state.step2ShowDetails) || (state.step === 3 && state.step3ChooseSide);
+          elBtnPlay.hidden = hidePlayAndSpeed;
+          elSpeedGroup.hidden = hidePlayAndSpeed;
+
+          elBtnStep.disabled = Boolean(state.isPlaying || state.isAnimatingOneStep || atPredict || isFinished);
+          elBtnPlay.disabled = Boolean(state.isAnimatingOneStep || atPredict || isFinished);
+          elBtnPlay.textContent = state.isPlaying ? "Pause ❚❚" : "Play ▶";
+
+          if (state.step === 2) {
+            if (state.step2Complete) elBtnNext.classList.add("btn-primary");
+            else if (!atPredict) elBtnStep.classList.add("btn-primary");
+          } else if (state.step === 3) {
+            if (state.step3HasCompletedOne && isFinished) elBtnNext.classList.add("btn-primary");
+            else if (!atPredict && !isFinished) {
+              if (state.step3ChooseSide) elBtnStep.classList.add("btn-primary");
+              else elBtnPlay.classList.add("btn-primary");
+            }
+          } else if (state.step === 4) {
+            if (state.step4FirstResult && state.step4Med3Result && isFinished) {
+              elBtnNext.classList.add("btn-primary");
+            } else if (!atPredict && !isFinished) {
+              elBtnPlay.classList.add("btn-primary");
+            }
+          }
+        }
+
+        elSpeedBtns.forEach(function (b) {
+          b.setAttribute("aria-pressed", b.dataset.speed === state.speed ? "true" : "false");
+        });
+      }
+
+      function renderArrayStage() {
+        const showArray = state.step >= 1 && state.step <= 4;
+        elCountersBar.hidden = !showArray;
+        elArrayPanel.hidden = !showArray;
+        if (!showArray) return;
+
+        let frame;
+        if (state.step === 1) {
+          frame = {
+            array: BASE_ARR.slice(),
+            i: 0,
+            j: 8,
+            k: 3,
+            div: null,
+            liftedPivot: null,
+            gapIdx: null,
+            pointers: null,
+            comparingIdx: null,
+            med3: null,
+            justLandedDiv: null,
+            foundIdx: null,
+            partitions: 0,
+            compareToCalls: 0,
+            inPlayHistory: [9],
+            codeLine: 2,
+            vars: { i: 0, j: 8, k: 3 },
+            phase: "init",
+            caption: getStep1Caption()
+          };
+        } else {
+          frame = activeTrace().frames[activeFrameIndex()];
+        }
+
+        const n = frame.array.length;
+        elValPartitions.textContent = String(frame.partitions);
+        elValComps.textContent = String(frame.compareToCalls);
+        elTargetPillText.textContent = formatK(frame.k, n);
+
+        // Pivot tray
+        if (frame.liftedPivot !== null) {
+          elLiftedPivotBadge.hidden = false;
+          elLiftedPivotVal.textContent = String(frame.liftedPivot);
+          elPivotStatusHint.textContent = "Empty slot at index " + frame.gapIdx + " (i = " + frame.i + ", j = " + frame.j + ")";
+        } else {
+          elLiftedPivotBadge.hidden = true;
+          elPivotStatusHint.textContent = frame.foundIdx !== null
+            ? "Answer locked at index " + frame.foundIdx
+            : "i = " + frame.i + ", j = " + frame.j + " (" + (frame.j - frame.i + 1) + " in play)";
+        }
+
+        // Flag row above tiles (compact "k" on narrow/landscape, "k=N" on wide)
+        elFlagRow.innerHTML = "";
+        for (let idx = 0; idx < n; idx++) {
+          const cell = document.createElement("div");
+          cell.className = "flag-cell";
+          if (idx === frame.k) {
+            const pill = document.createElement("span");
+            pill.className = "k-flag-pill";
+            pill.innerHTML = '<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1.5a.75.75 0 0 1 .75.75V3h8.5a.5.5 0 0 1 .4.8L10.9 6.25l1.75 2.45a.5.5 0 0 1-.4.8h-8.5v4.25a.75.75 0 0 1-1.5 0V2.25A.75.75 0 0 1 3 1.5Z"/></svg><span class="badge-short">k</span><span class="badge-full">k=' + frame.k + "</span>";
+            cell.appendChild(pill);
+          }
+          elFlagRow.appendChild(cell);
+        }
+
+        // Array tiles
+        const isWideForTileBtn = window.matchMedia && window.matchMedia("(min-width: 560px) and (min-height: 461px)").matches;
+        const interactiveStep1Tiles = state.step === 1 && isWideForTileBtn;
+        elGuessPad.hidden = !(state.step === 1 && !isWideForTileBtn);
+
+        elArrayGrid.innerHTML = "";
+        for (let idx = 0; idx < n; idx++) {
+          const val = frame.array[idx];
+          const isInWindow = idx >= frame.i && idx <= frame.j;
+          const isPivot = idx === frame.justLandedDiv;
+          const isFound = idx === frame.foundIdx;
+          const isEmpty = idx === frame.gapIdx && val === null;
+          const isOut = !isInWindow && !isPivot && !isFound;
+
+          const tile = document.createElement(interactiveStep1Tiles ? "button" : "div");
+          if (interactiveStep1Tiles) {
+            tile.type = "button";
+            tile.setAttribute("aria-label", "Guess value " + val + " at index " + idx);
+            tile.addEventListener("click", function () {
+              state.step1GuessIdx = idx;
+              announce(getStep1Caption());
+              render();
+            });
+          }
+
+          tile.className = "array-tile";
+          if (idx === frame.k && !isOut && !isFound) tile.classList.add("is-target-col");
+          if (state.step === 1 && state.step1GuessIdx === idx) tile.classList.add("is-guessed");
+          if (isEmpty) tile.classList.add("is-empty-slot");
+          else if (isFound) tile.classList.add("is-found");
+          else if (isPivot) tile.classList.add("is-pivot");
+          else if (isOut) tile.classList.add("is-thrown");
+
+          if (frame.comparingIdx === idx) tile.classList.add("is-comparing");
+          if (frame.med3 && frame.med3.indices.indexOf(idx) !== -1) tile.classList.add("is-med3-cand");
+
+          tile.textContent = isEmpty ? "empty" : String(val);
+
+          if (isPivot) {
+            const b = document.createElement("span");
+            b.className = "tile-badge is-pivot-badge";
+            b.innerHTML = '<span class="badge-short">P</span><span class="badge-full">pivot</span>';
+            tile.appendChild(b);
+          } else if (isFound) {
+            const b = document.createElement("span");
+            b.className = "tile-badge is-found-badge";
+            b.innerHTML = '<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 1 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg><span class="badge-full">found</span>';
+            tile.appendChild(b);
+          } else if (state.step === 1 && state.step1GuessIdx === idx) {
+            const b = document.createElement("span");
+            b.className = "tile-badge is-guess-badge";
+            b.innerHTML = '<span class="badge-short">?</span><span class="badge-full">guess</span>';
+            tile.appendChild(b);
+          }
+
+          elArrayGrid.appendChild(tile);
+        }
+
+        // Narrow mobile guess pad buttons
+        if (state.step === 1 && !isWideForTileBtn) {
+          elGuessPadGrid.innerHTML = "";
+          BASE_ARR.forEach(function (val, idx) {
+            const gb = document.createElement("button");
+            gb.type = "button";
+            gb.className = "guess-btn" + (state.step1GuessIdx === idx ? " is-guessed" : "");
+            gb.textContent = String(val);
+            gb.setAttribute("aria-label", "Guess value " + val);
+            gb.addEventListener("click", function () {
+              state.step1GuessIdx = idx;
+              announce(getStep1Caption());
+              render();
+            });
+            elGuessPadGrid.appendChild(gb);
+          });
+        }
+
+        // Pointer row (L / R during partition details, or div when pivot-landed)
+        elPointerRow.innerHTML = "";
+        const hasPointers = Boolean(frame.pointers) || frame.justLandedDiv !== null;
+        elPointerRow.hidden = !hasPointers;
+        if (hasPointers) {
+          for (let idx = 0; idx < n; idx++) {
+            const cell = document.createElement("div");
+            cell.className = "pointer-cell";
+            if (frame.pointers && frame.pointers.L === idx) {
+              const sp = document.createElement("span");
+              sp.className = "ptr-badge";
+              sp.textContent = "L";
+              cell.appendChild(sp);
+            }
+            if (frame.pointers && frame.pointers.R === idx) {
+              const sp = document.createElement("span");
+              sp.className = "ptr-badge is-r";
+              sp.textContent = "R";
+              cell.appendChild(sp);
+            }
+            if (frame.justLandedDiv === idx) {
+              const sp = document.createElement("span");
+              sp.className = "ptr-badge is-r";
+              sp.textContent = "div";
+              cell.appendChild(sp);
+            }
+            elPointerRow.appendChild(cell);
+          }
+        }
+
+        // Index row
+        elIndexRow.innerHTML = "";
+        for (let idx = 0; idx < n; idx++) {
+          const cell = document.createElement("div");
+          cell.className = "index-cell" + (idx === frame.k ? " is-target" : "");
+          cell.textContent = String(idx);
+          elIndexRow.appendChild(cell);
+        }
+
+        // "If sorted:" ghost row
+        let showSorted = false;
+        if (state.step === 1 && state.step1GuessIdx !== null) showSorted = true;
+        else if (state.step === 2 && state.step2ShowSorted) showSorted = true;
+        else if (state.step === 3 && state.step3ShowSorted) showSorted = true;
+
+        elSortedRowWrap.hidden = !showSorted;
+        if (showSorted) {
+          elSortedGrid.innerHTML = "";
+          for (let idx = 0; idx < n; idx++) {
+            const sc = document.createElement("div");
+            sc.className = "sorted-tile";
+            if (state.step === 1 && idx === 3) sc.classList.add("is-sorted-k");
+            if (frame.phase === "pivot-landed" && idx === frame.div) sc.classList.add("is-sorted-pivot");
+            sc.textContent = String(SORTED_9[idx]);
+            elSortedGrid.appendChild(sc);
+          }
+        }
+
+        // Search window bracket with code variables
+        const leftPct = (frame.i / n) * 100;
+        const widthPct = ((frame.j - frame.i + 1) / n) * 100;
+        elWindowBracket.style.left = leftPct + "%";
+        elWindowBracket.style.width = widthPct + "%";
+        elWindowBracket.classList.toggle("is-found", frame.foundIdx !== null);
+        const inPlayCount = frame.foundIdx !== null ? 1 : (frame.j - frame.i + 1);
+        elWindowLabel.textContent = frame.foundIdx !== null
+          ? "found at k = " + frame.k
+          : "i = " + frame.i + ", j = " + frame.j + " · " + inPlayCount + " in play";
+        state.lastWindowRange = { i: frame.i, j: frame.j, n: n };
+        positionWindowLabel();
+
+        // Shrinking bar
+        elShrinkingTitle.textContent = "Still in play: " + inPlayCount + " of " + n;
+        elShrinkingTrail.textContent = frame.inPlayHistory.join(" → ");
+        elShrinkingFill.style.width = ((inPlayCount / n) * 100) + "%";
+        elShrinkingFill.classList.toggle("is-found", frame.foundIdx !== null);
+
+        // Out-of-play legend (Steps 2-4)
+        elOutOfPlayLegend.hidden = state.step === 1;
+      }
+
+      function positionWindowLabel() {
+        if (!state.lastWindowRange || elArrayPanel.hidden) return;
+        const r = state.lastWindowRange;
+        const trackW = elWindowTrack.clientWidth;
+        if (!trackW) return;
+        const lblW = elWindowLabel.offsetWidth;
+        const centerX = ((r.i + (r.j - r.i + 1) / 2) / r.n) * trackW;
+        if (centerX - lblW / 2 < 0) {
+          elWindowLabel.style.left = "0px";
+          elWindowLabel.style.right = "auto";
+          elWindowLabel.style.transform = "none";
+        } else if (centerX + lblW / 2 > trackW) {
+          elWindowLabel.style.left = "auto";
+          elWindowLabel.style.right = "0px";
+          elWindowLabel.style.transform = "none";
+        } else {
+          elWindowLabel.style.left = centerX + "px";
+          elWindowLabel.style.right = "auto";
+          elWindowLabel.style.transform = "translateX(-50%)";
+        }
+      }
+
+      function renderPredictCard() {
+        elPredictCard.hidden = true;
+        elPredictFeedbackRow.hidden = true;
+        elBtnShowMe.hidden = true;
+
+        if (state.step === 2 || (state.step === 3 && state.step3ChooseSide)) {
+          const isS2 = state.step === 2;
+          const frame = activeTrace().frames[activeFrameIndex()];
+          if (frame.phase !== "pivot-landed") return;
+
+          elPredictCard.hidden = false;
+          elPredictQuestion.innerHTML = '<span class="tok-k">k = ' + frame.k + '</span> vs <span class="tok-div">div = ' + frame.div + '</span>: which side holds k?';
+          elPredictActions.innerHTML = "";
+
+          const wrongChoice = isS2 ? state.step2WrongChoice : state.step3WrongChoice;
+          const feedback = isS2 ? state.step2Feedback : state.step3Feedback;
+
+          const choices = [
+            { id: "left", label: "Left of the pivot" },
+            { id: "pivot", label: "It is the pivot" },
+            { id: "right", label: "Right of the pivot" }
+          ];
+          choices.forEach(function (ch) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "predict-btn";
+            btn.dataset.choice = ch.id;
+            if (wrongChoice === ch.id) btn.classList.add("is-chosen-wrong");
+            btn.textContent = ch.label;
+            btn.addEventListener("click", function () {
+              applySideChoice(ch.id, false);
+            });
+            elPredictActions.appendChild(btn);
+          });
+
+          if (feedback) {
+            elPredictFeedbackRow.hidden = false;
+            elPredictFeedback.className = "predict-feedback";
+            elPredictFeedback.textContent = feedback;
+            elBtnShowMe.hidden = false;
+            elBtnShowMe.onclick = function () {
+              applySideChoice(null, true);
+            };
+          }
+          return;
+        }
+
+        if (state.step === 4 && state.step4Phase === "first" && (!state.step4Predicted || state.step4PredictFeedback)) {
+          if (state.step4FirstResult) return;
+          elPredictCard.hidden = false;
+          elPredictQuestion.textContent = "Predict: how many partitions will First pivot take on [1..9] for k = 8?";
+          elPredictActions.innerHTML = "";
+
+          const opts = [
+            { id: "3", label: "about 3" },
+            { id: "5", label: "about 5" },
+            { id: "8", label: "8" }
+          ];
+          opts.forEach(function (opt) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "predict-btn";
+            btn.dataset.choice = opt.id;
+            if (state.step4WrongChoice === opt.id) btn.classList.add("is-chosen-wrong");
+            if (state.step4Predicted && opt.id === "8") btn.classList.add("is-chosen-right");
+            btn.disabled = state.step4Predicted;
+            btn.textContent = opt.label;
+            btn.addEventListener("click", function () {
+              handleStep4PredictChoice(opt.id);
+            });
+            elPredictActions.appendChild(btn);
+          });
+
+          if (state.step4PredictFeedback) {
+            elPredictFeedbackRow.hidden = false;
+            elPredictFeedback.className = "predict-feedback" + (state.step4Predicted && !state.step4Revealed ? " is-good" : "");
+            elPredictFeedback.textContent = state.step4PredictFeedback;
+            if (!state.step4Predicted) {
+              elBtnShowMe.hidden = false;
+              elBtnShowMe.onclick = handleStep4ShowMe;
+            }
+          }
+        }
+      }
+
+      function renderCaptionAndCodeStrip() {
+        elCaptionBar.classList.remove("is-found");
+        elCaptionBar.hidden = state.step === 6;
+        elActiveCodeStrip.hidden = state.step === 6;
+        if (state.step === 6) return;
+
+        let activeLine = 2;
+        if (state.step === 1) {
+          elCaptionText.textContent = getStep1Caption();
+          activeLine = 2;
+        } else if (state.step === 2) {
+          const frame = state.step2Trace.frames[state.step2FrameIdx];
+          activeLine = frame.codeLine;
+          if (frame.phase === "found") {
+            elCaptionBar.classList.add("is-found");
+            elCaptionText.textContent = "Only one element left in play: 4 is k = 3 (4th smallest). The grey parts were never sorted, and that's the work quickselect saves.";
+          } else if (frame.phase === "pivot-landed" && !state.step2ShowSorted) {
+            elCaptionText.textContent = "Pivot " + frame.vars.pivot + " is now in its final sorted place: index " + frame.div + ". Everything left of it is smaller, everything right is bigger.";
+          } else {
+            elCaptionText.textContent = frame.caption;
+          }
+        } else if (state.step === 3) {
+          const frame = state.step3Trace.frames[state.step3FrameIdx];
+          activeLine = frame.codeLine;
+          if (frame.phase === "found") elCaptionBar.classList.add("is-found");
+          if (frame.phase === "pivot-landed" && !state.step3ShowSorted) {
+            elCaptionText.textContent = "Pivot " + frame.vars.pivot + " is now in its final sorted place: index " + frame.div + ". Everything left of it is smaller, everything right is bigger.";
+          } else {
+            elCaptionText.textContent = frame.caption;
+          }
+        } else if (state.step === 4) {
+          const frame = state.step4Trace.frames[state.step4FrameIdx];
+          activeLine = frame.codeLine;
+          if (frame.phase === "found") {
+            elCaptionBar.classList.add("is-found");
+            elCaptionText.textContent = state.step4Phase === "first"
+              ? "Bad pivot every time: O(n²), as bad as quicksort's worst case."
+              : "A good pivot roughly halves the window each time, so the total work grows like n: O(n).";
+          } else if (frame.phase === "pivot-landed") {
+            elCaptionText.textContent = "Pivot " + frame.vars.pivot + " is now in its final sorted place: index " + frame.div + ". Everything left of it is smaller, everything right is bigger.";
+          } else {
+            elCaptionText.textContent = frame.caption;
+          }
+        } else if (state.step === 5) {
+          activeLine = 9;
+          elCaptionBar.classList.add("is-found");
+          elCaptionText.textContent = "Quickselect needs a few times n compareTo calls. Quicksort needs about n log n. Watch the '÷ n' column: it stays flat for quickselect and grows for quicksort.";
+        }
+
+        elActiveCodeStrip.textContent = CODE_STRIP_TEXT[activeLine] || CODE_STRIP_TEXT[2];
+      }
+
+      function renderStep3Table() {
+        elStep3Panel.hidden = state.step !== 3;
+        if (state.step !== 3) return;
+
+        elStep3Challenge.classList.toggle("is-solved", state.step3SolvedChallenge);
+        if (state.step3SolvedChallenge) {
+          elStep3Challenge.innerHTML = "Found it! The first pivot (7) landed exactly on k = 6.<br>The answer comes fast when a pivot lands on k.";
+        } else {
+          elStep3Challenge.textContent = "Challenge: find a k that finishes in just 1 partition.";
+        }
+
+        elStep3TableBody.innerHTML = "";
+        if (state.step3Runs.length === 0) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.style.color = "var(--muted)";
+          td.textContent = "Run quickselect with Play or Step to record results here.";
+          tr.appendChild(td);
+          elStep3TableBody.appendChild(tr);
+          return;
+        }
+
+        state.step3Runs.forEach(function (r) {
+          const tr = document.createElement("tr");
+          if (r.k === state.step3LatestK) tr.className = "is-latest";
+
+          const cells = [
+            formatK(r.k, 9),
+            String(r.answer),
+            String(r.partitions),
+            String(r.compareToCalls) + " (vs " + QS_BASE_COST + ")",
+            r.inPlayHistory.join(" → ")
+          ];
+          cells.forEach(function (txt, i) {
+            const td = document.createElement("td");
+            if (i >= 1) td.className = "mono-num";
+            td.textContent = txt;
+            tr.appendChild(td);
+          });
+          elStep3TableBody.appendChild(tr);
+        });
+      }
+
+      function renderStep4Panel() {
+        elStep4Panel.hidden = state.step !== 4;
+        if (state.step !== 4) return;
+
+        if (state.step4FirstResult) {
+          elS4FirstStat.textContent = state.step4FirstResult.partitions + " partitions · " + state.step4FirstResult.compareToCalls + " compareTo";
+          elS4FirstSub.textContent = state.step4FirstResult.inPlayHistory.join(" → ") + " (O(n²) worst case)";
+        } else {
+          elS4FirstStat.textContent = "Not run yet";
+          elS4FirstSub.textContent = "Drops only 1 element per round → O(n²)";
+        }
+
+        if (state.step4Med3Result) {
+          elS4Med3Stat.textContent = state.step4Med3Result.partitions + " partitions · " + state.step4Med3Result.compareToCalls + " compareTo";
+          elS4Med3Sub.textContent = state.step4Med3Result.inPlayHistory.join(" → ") + " (close to halving here)";
+        } else {
+          elS4Med3Stat.textContent = state.step4FirstResult ? "Click Median of three above to run" : "Run First pivot first";
+          elS4Med3Sub.textContent = "Usually close to halving → O(n) on average (worst case is still O(n²))";
+        }
+
+        elHalvingPicture.hidden = !(state.step4FirstResult && state.step4Med3Result);
+      }
+
+      function renderStep5Icicle() {
+        elS5IcicleControls.innerHTML = "";
+        [0, 3, 4, 8].forEach(function (kVal) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn-chip";
+          btn.setAttribute("aria-pressed", state.step5IcicleK === kVal ? "true" : "false");
+          btn.textContent = "k = " + kVal;
+          btn.addEventListener("click", function () {
+            state.step5IcicleK = kVal;
+            renderStep5Icicle();
+          });
+          elS5IcicleControls.appendChild(btn);
+        });
+
+        const layout = computeStep5IcicleLayout(state.step5IcicleK);
+        const partNodes = layout.partNodes;
+        const qselRes = layout.qselRes;
+
+        elS5IcicleGrid.innerHTML = "";
+        for (let d = 0; d <= layout.maxDepth; d++) {
+          const rowNodes = partNodes.filter(function (nd) { return nd.depth === d; });
+          const hasLeafHere = layout.finalLeafIsK && layout.leafDepth === d;
+          if (rowNodes.length === 0 && !hasLeafHere) continue;
+
+          const rowEl = document.createElement("div");
+          rowEl.className = "icicle-row";
+
+          rowNodes.forEach(function (nd) {
+            const visited = qselRes.rounds.some(function (r) { return r.i === nd.i && r.j === nd.j; });
+            const box = document.createElement("div");
+            box.className = "icicle-node " + (visited ? "is-visited" : "is-qs-only");
+            box.style.gridColumn = (nd.i + 1) + " / " + (nd.j + 2);
+            box.textContent = String(nd.pivotValue);
+            box.title = (visited ? "Quickselect & Quicksort: " : "Only quicksort: ") + nd.i + ".." + nd.j + " (pivot " + nd.pivotValue + " → div " + nd.div + ")";
+            rowEl.appendChild(box);
+          });
+
+          if (hasLeafHere) {
+            const leaf = document.createElement("div");
+            leaf.className = "icicle-node is-visited is-leaf";
+            leaf.style.gridColumn = (state.step5IcicleK + 1) + " / " + (state.step5IcicleK + 2);
+            leaf.textContent = String(qselRes.answer);
+            leaf.title = "Quickselect finishes at single element k = " + state.step5IcicleK + " (value " + qselRes.answer + ")";
+            rowEl.appendChild(leaf);
+          }
+
+          elS5IcicleGrid.appendChild(rowEl);
+        }
+
+        elS5IcicleCounts.textContent = "quicksort: " + partNodes.length + " partitions · quickselect: " + qselRes.partitions + " partitions";
+      }
+
+      function renderStep5Panels() {
+        const isS5 = state.step === 5;
+        elStep5IciclePanel.hidden = !isS5;
+        elStep5ScalePanel.hidden = !isS5;
+        elStep5CopyPanel.hidden = !isS5;
+        elStep5MethodsPanel.hidden = !isS5;
+        if (!isS5 || !state.step5Data) return;
+
+        renderStep5Icicle();
+
+        const d = state.step5Data;
+        elS5Title.textContent = "Median search (n = " + formatNum(d.n) + ", k = " + formatNum(d.k) + ", Median of three)";
+        elS5AnswerBadge.textContent = "Median = " + formatNum(d.qselAnswer);
+
+        const nLog2n = Math.round(d.n * Math.log2(d.n));
+        const twoN = 2 * d.n;
+        const maxScale = Math.max(d.qsComps, nLog2n, d.qselComps, twoN) * 1.06;
+
+        const qselPct = Math.min(100, (d.qselComps / maxScale) * 100);
+        const qsPct = Math.min(100, (d.qsComps / maxScale) * 100);
+        const mark2nPct = Math.min(92, Math.max(4, (twoN / maxScale) * 100));
+        const markNLogNPct = Math.min(92, Math.max(18, (nLog2n / maxScale) * 100));
+
+        elS5QselVal.textContent = formatNum(d.qselComps) + " calls (" + (d.qselComps / d.n).toFixed(1) + "·n)";
+        elS5QselFill.style.width = qselPct.toFixed(1) + "%";
+        elS5Mark2n.style.left = mark2nPct.toFixed(1) + "%";
+        elS5Lbl2n.style.left = mark2nPct.toFixed(1) + "%";
+        elS5Lbl2n.classList.toggle("is-left-edge", mark2nPct < 24);
+        elS5Lbl2n.textContent = "perfect halving (2n = " + formatNum(twoN) + ")";
+
+        elS5QsVal.textContent = formatNum(d.qsComps) + " calls";
+        elS5QsFill.style.width = qsPct.toFixed(1) + "%";
+        elS5MarkNLogN.style.left = markNLogNPct.toFixed(1) + "%";
+        elS5LblNLogN.style.left = markNLogNPct.toFixed(1) + "%";
+        elS5LblNLogN.classList.toggle("is-right-edge", markNLogNPct > 80);
+        elS5LblNLogN.textContent = "n log₂ n (" + formatNum(nLog2n) + ")";
+
+        // Growth table
+        elS5GrowthBody.innerHTML = "";
+        state.step5GrowthCache.rows.forEach(function (row) {
+          const tr = document.createElement("tr");
+          if (row.n === state.step5N) tr.className = "is-latest";
+          const cells = [
+            formatNum(row.n),
+            formatNum(row.qselComps),
+            (row.qselComps / row.n).toFixed(2),
+            formatNum(row.qsComps),
+            (row.qsComps / row.n).toFixed(2)
+          ];
+          cells.forEach(function (txt) {
+            const td = document.createElement("td");
+            td.className = "mono-num";
+            td.textContent = txt;
+            tr.appendChild(td);
+          });
+          elS5GrowthBody.appendChild(tr);
+        });
+
+        // Copy first? preview + matching Java call + bonus fact
+        elS5CopyCompare.innerHTML = "";
+        const javaLine = document.createElement("div");
+        javaLine.className = "copy-java-line";
+        javaLine.textContent = state.step5CopyFirst
+          ? "E median = quickselect(A.clone(), k);  // A stays as it was"
+          : "E median = quickselect(A, k);  // rearranges A";
+        elS5CopyCompare.appendChild(javaLine);
+
+        const previewLen = 7;
+        function makePreviewRow(title, badgeText, arr, compareAgainst, rowClass) {
+          const row = document.createElement("div");
+          row.className = "copy-row " + rowClass;
+
+          const head = document.createElement("div");
+          head.className = "copy-row-head";
+          const t = document.createElement("span");
+          t.textContent = title;
+          const b = document.createElement("span");
+          b.textContent = badgeText;
+          head.appendChild(t);
+          head.appendChild(b);
+
+          const chips = document.createElement("div");
+          chips.className = "copy-chips";
+          for (let idx = 0; idx < previewLen; idx++) {
+            const sp = document.createElement("span");
+            const moved = compareAgainst && arr[idx] !== compareAgainst[idx];
+            sp.className = "copy-chip" + (moved ? " is-moved" : "");
+            sp.textContent = String(arr[idx]);
+            chips.appendChild(sp);
+          }
+          const dots = document.createElement("span");
+          dots.className = "copy-chip";
+          dots.textContent = "… (" + formatNum(d.n) + " total)";
+          chips.appendChild(dots);
+
+          row.appendChild(head);
+          row.appendChild(chips);
+          return row;
+        }
+
+        elS5CopyCompare.appendChild(
+          makePreviewRow("Before: input array A", "Original order", d.original, null, "")
+        );
+
+        if (state.step5CopyFirst) {
+          elS5CopyCompare.appendChild(
+            makePreviewRow("After: original array A", "Unchanged (safe!)", d.original, d.original, "is-safe")
+          );
+          elS5CopyCompare.appendChild(
+            makePreviewRow("After: working copy A.clone()", "Rearranged during quickselect", d.after, d.original, "is-mutated")
+          );
+        } else {
+          elS5CopyCompare.appendChild(
+            makePreviewRow("After: same array A (no copy)", "Original order lost!", d.after, d.original, "is-mutated")
+          );
+        }
+
+        const note = document.createElement("p");
+        note.className = "code-note";
+        note.textContent = "Quickselect moved the elements around. If the original order matters, work on a copy.";
+        elS5CopyCompare.appendChild(note);
+
+        const bonus = document.createElement("p");
+        bonus.className = "code-note";
+        bonus.textContent = "After quickselect, every element left of index k is ≤ A[k] and every element right of it is ≥ A[k]. Handy later for 'top-k' problems.";
+        elS5CopyCompare.appendChild(bonus);
+
+        // Methods list (respecting PQ_TAUGHT)
+        elS5MethodsList.innerHTML = "";
+        const methods = [
+          { label: "Sort, then take index k", cost: "O(n log n)", cls: "" },
+          {
+            label: PQ_TAUGHT ? "Priority queue (keep the k best)" : "Priority queue (coming later in the course)",
+            cost: "O(n log k)",
+            cls: PQ_TAUGHT ? "" : "is-muted-row"
+          },
+          { label: "Quickselect (partition one side only)", cost: "O(n) avg · O(n²) worst", cls: "is-highlight" }
+        ];
+        methods.forEach(function (m) {
+          const li = document.createElement("li");
+          li.className = "method-item " + m.cls;
+          const sp = document.createElement("span");
+          sp.textContent = m.label;
+          const c = document.createElement("span");
+          c.className = "method-cost";
+          c.textContent = m.cost;
+          li.appendChild(sp);
+          li.appendChild(c);
+          elS5MethodsList.appendChild(li);
+        });
+      }
+
+      function renderStep6Panel() {
+        elStep6Panel.hidden = state.step !== 6;
+        if (state.step !== 6) return;
+
+        elStep6Panel.innerHTML = "";
+        if (state.step6Done) {
+          const wrap = document.createElement("div");
+          wrap.className = "check-summary";
+
+          const title = document.createElement("div");
+          title.className = "check-score-big";
+          title.textContent = state.step6FirstTryCount === 3
+            ? "3/3: you've got quickselect."
+            : state.step6FirstTryCount + "/3 on the first try — all 3 concepts checked!";
+
+          const sub = document.createElement("p");
+          sub.className = "step-instruction";
+          sub.textContent = "Key idea: partition once, keep only the side containing k, and copy the array if original order matters.";
+
+          const btnReset6 = document.createElement("button");
+          btnReset6.type = "button";
+          btnReset6.id = "btnCheckReset";
+          btnReset6.className = "btn btn-primary";
+          btnReset6.textContent = "Reset ↺";
+          btnReset6.addEventListener("click", resetCurrentStep);
+
+          wrap.appendChild(title);
+          wrap.appendChild(sub);
+          wrap.appendChild(btnReset6);
+          elStep6Panel.appendChild(wrap);
+          return;
+        }
+
+        const item = CHECK_QUESTIONS[state.step6QIdx];
+        const prog = document.createElement("div");
+        prog.className = "check-progress";
+        prog.textContent = "Question " + (state.step6QIdx + 1) + " of " + CHECK_QUESTIONS.length;
+
+        const qEl = document.createElement("p");
+        qEl.className = "check-q";
+        qEl.textContent = item.q;
+
+        const optsWrap = document.createElement("div");
+        optsWrap.className = "check-opts";
+
+        item.options.forEach(function (optText, idx) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "check-opt-btn";
+          btn.dataset.idx = String(idx);
+          if (state.step6WrongOpt === idx) btn.classList.add("is-wrong");
+          if (state.step6SolvedCur && idx === item.correctIdx) btn.classList.add("is-right");
+          btn.disabled = state.step6SolvedCur;
+          btn.textContent = optText;
+          btn.addEventListener("click", function () {
+            if (state.step6SolvedCur) return;
+            if (idx === item.correctIdx) {
+              state.step6SolvedCur = true;
+              state.step6WrongOpt = null;
+              if (!state.step6HadWrongOnCur) state.step6FirstTryCount++;
+              state.step6Feedback = item.rightMsg;
+              state.pendingFocus = { type: "check-next" };
+              announce(item.rightMsg);
+            } else {
+              state.step6WrongOpt = idx;
+              state.step6HadWrongOnCur = true;
+              state.step6Feedback = item.wrongMsg;
+              state.pendingFocus = { type: "check-opt", idx: idx };
+              announce(item.wrongMsg);
+            }
+            render();
+          });
+          optsWrap.appendChild(btn);
+        });
+
+        elStep6Panel.appendChild(prog);
+        elStep6Panel.appendChild(qEl);
+        elStep6Panel.appendChild(optsWrap);
+
+        if (state.step6Feedback) {
+          const footer = document.createElement("div");
+          footer.className = "check-footer";
+
+          const fb = document.createElement("p");
+          fb.className = "predict-feedback" + (state.step6SolvedCur ? " is-good" : "");
+          fb.textContent = state.step6Feedback;
+          footer.appendChild(fb);
+
+          if (state.step6SolvedCur) {
+            const nextQ = document.createElement("button");
+            nextQ.type = "button";
+            nextQ.id = "btnCheckNext";
+            nextQ.className = "btn btn-primary";
+            nextQ.textContent = state.step6QIdx < CHECK_QUESTIONS.length - 1 ? "Next question →" : "See result →";
+            nextQ.addEventListener("click", function () {
+              if (state.step6QIdx < CHECK_QUESTIONS.length - 1) {
+                state.step6QIdx++;
+                state.step6SolvedCur = false;
+                state.step6WrongOpt = null;
+                state.step6HadWrongOnCur = false;
+                state.step6Feedback = "";
+                state.pendingFocus = { type: "check-opt", idx: 0 };
+              } else {
+                state.step6Done = true;
+                state.pendingFocus = { type: "check-reset" };
+              }
+              render();
+            });
+            footer.appendChild(nextQ);
+          }
+
+          elStep6Panel.appendChild(footer);
+        }
+      }
+
+      function renderCodePanel() {
+        if (state.step === 6) return;
+
+        let activeLine = 2;
+        let vars = { i: 0, j: 8, k: 3 };
+        let ruleText = "Rule: First";
+
+        if (state.step === 1) {
+          activeLine = 2;
+          vars = { i: 0, j: 8, k: 3 };
+          ruleText = "Rule: First";
+        } else if (state.step >= 2 && state.step <= 4) {
+          const frame = activeTrace().frames[activeFrameIndex()];
+          activeLine = frame.codeLine;
+          vars = frame.vars;
+          ruleText = (state.step === 4 && state.step4Phase === "med3") ? "Rule: Median of 3" : "Rule: First";
+        } else if (state.step === 5 && state.step5Data) {
+          activeLine = 9;
+          vars = { k: state.step5Data.k, "A[k]": state.step5Data.qselAnswer };
+          ruleText = "Rule: Median of 3";
+        }
+
+        elCodeRulePill.textContent = ruleText;
+        elSideSummaryBadge.textContent = "Line " + activeLine;
+
+        elCodeLines.forEach(function (li) {
+          const ln = Number(li.dataset.line);
+          li.classList.toggle("is-active", ln === activeLine);
+        });
+
+        elVarsStrip.innerHTML = "";
+        Object.keys(vars).forEach(function (key) {
+          if (vars[key] === undefined || vars[key] === null) return;
+          const pill = document.createElement("span");
+          pill.className = "var-pill";
+          pill.textContent = key + " = " + vars[key];
+          elVarsStrip.appendChild(pill);
+        });
+
+        elSideToggleBtn.setAttribute("aria-expanded", state.codeDrawerOpen ? "true" : "false");
+        elSideDrawer.classList.toggle("is-collapsed", !state.codeDrawerOpen);
+      }
+
+      function applyPendingFocus() {
+        const pf = state.pendingFocus;
+        if (!pf) return;
+        state.pendingFocus = null;
+        let target = null;
+        if (pf.type === "predict") {
+          target = elPredictActions.querySelector('.predict-btn[data-choice="' + pf.id + '"]');
+        } else if (pf.type === "check-opt") {
+          target = elStep6Panel.querySelector('.check-opt-btn[data-idx="' + pf.idx + '"]');
+        } else if (pf.type === "check-next") {
+          target = document.getElementById("btnCheckNext");
+        } else if (pf.type === "check-reset") {
+          target = document.getElementById("btnCheckReset");
+        } else if (pf.type === "next-action") {
+          if (!elBtnPlay.hidden && !elBtnPlay.disabled && elBtnPlay.classList.contains("btn-primary")) {
+            target = elBtnPlay;
+          } else if (!elBtnStep.disabled) {
+            target = elBtnStep;
+          } else if (!elBtnPlay.hidden && !elBtnPlay.disabled) {
+            target = elBtnPlay;
+          } else if (!elBtnNext.disabled) {
+            target = elBtnNext;
+          }
+        }
+        if (target && !target.disabled) {
+          target.focus({ preventScroll: true });
+        }
+      }
+
+      function render() {
+        renderStepBarAndPrompt();
+        renderSubcontrols();
+        renderControlDock();
+        renderArrayStage();
+        renderPredictCard();
+        renderCaptionAndCodeStrip();
+        renderStep3Table();
+        renderStep4Panel();
+        renderStep5Panels();
+        renderStep6Panel();
+        renderCodePanel();
+        applyPendingFocus();
+      }
+
+      /* =======================================================================
+         9. EVENT LISTENERS
+      ======================================================================= */
+      elStepTabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          goToStep(Number(tab.dataset.step));
+        });
+        tab.addEventListener("keydown", function (e) {
+          const cur = Number(tab.dataset.step);
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            const next = cur < 6 ? cur + 1 : 1;
+            elStepTabs[next - 1].focus();
+            goToStep(next);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            const prev = cur > 1 ? cur - 1 : 6;
+            elStepTabs[prev - 1].focus();
+            goToStep(prev);
+          }
+        });
+      });
+
+      elBtnBack.addEventListener("click", function () {
+        if (state.step > 1) goToStep(state.step - 1);
+      });
+
+      elBtnNext.addEventListener("click", function () {
+        if (state.step < 6) goToStep(state.step + 1);
+      });
+
+      elBtnStep.addEventListener("click", handleStepClick);
+      elBtnPlay.addEventListener("click", handlePlayToggle);
+      elBtnReset.addEventListener("click", resetCurrentStep);
+      elBtnResetStep5.addEventListener("click", resetCurrentStep);
+
+      elSpeedBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.speed = btn.dataset.speed;
+          renderControlDock();
+        });
+      });
+
+      elSideToggleBtn.addEventListener("click", function () {
+        state.codeDrawerOpen = !state.codeDrawerOpen;
+        renderCodePanel();
+      });
+
+      // Global ArrowLeft / ArrowRight: block ArrowRight on Steps 2-4 if predict is open or run is active
+      document.addEventListener("keydown", function (e) {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || tag === "select") return;
+        if (e.target && e.target.classList && e.target.classList.contains("step-tab")) return;
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+        if (e.key === "ArrowRight") {
+          if (state.step >= 2 && state.step <= 4) {
+            if (isPredictOpenForCurrentStep() || state.isPlaying || state.isAnimatingOneStep) {
+              return;
+            }
+            const frame = activeTrace() && activeTrace().frames[activeFrameIndex()];
+            const isFinished = frame && frame.phase === "found";
+            const step4NeedsMed3 = state.step === 4 && !(state.step4FirstResult && state.step4Med3Result);
+            if (!elBtnStep.disabled) {
+              e.preventDefault();
+              handleStepClick();
+            } else if (isFinished && !step4NeedsMed3 && !elBtnNext.disabled) {
+              e.preventDefault();
+              goToStep(state.step + 1);
+            }
+          } else if (state.step < 6 && !elBtnNext.disabled) {
+            e.preventDefault();
+            goToStep(state.step + 1);
+          }
+        } else if (e.key === "ArrowLeft") {
+          if (state.step > 1 && !elBtnBack.disabled) {
+            e.preventDefault();
+            goToStep(state.step - 1);
+          }
+        }
+      });
+
+      if (window.matchMedia) {
+        const mq = window.matchMedia("(min-width: 560px) and (min-height: 461px)");
+        const onResizeChange = function () {
+          if (state.step >= 1 && state.step <= 4) render();
+        };
+        if (mq.addEventListener) mq.addEventListener("change", onResizeChange);
+        else if (mq.addListener) mq.addListener(onResizeChange);
+      }
+
+      let resizeTimer = null;
+      function scheduleWindowLabelReposition() {
+        if (resizeTimer !== null) return;
+        resizeTimer = setTimeout(function () {
+          resizeTimer = null;
+          positionWindowLabel();
+        }, 80);
+      }
+      window.addEventListener("resize", scheduleWindowLabelReposition);
+      window.addEventListener("orientationchange", scheduleWindowLabelReposition);
+
+      render();
+    })();
+  </script>
+</body>
+</html>
