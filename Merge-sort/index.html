@@ -1,0 +1,4350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Merge sort: split, then zip</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #EEF2F7;
+    --surface: #FFFFFF;
+    --surface-soft: #F7F9FC;
+    --ink: #1B2B45;
+    --muted: #5B6B85;
+    --border: #CBD5E1;
+    --ui-border: #6F7F99;
+    --left: #2F5DA8;
+    --left-tint: #EAF0FA;
+    --right: #D9822B;
+    --right-text: #944F0B;
+    --right-border: #B56212;
+    --right-tint: #FDF3E7;
+    --merged: #2E8B57;
+    --merged-text: #1F6B41;
+    --merged-tint: #EAF6EF;
+    --front-outline: #1B2B45;
+    --code-bg: #F8FAFC;
+    --code-hl: #FEF3C7;
+    --code-hl-border: #D9822B;
+    --radius: 12px;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --bar-h: 58px;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  .app {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Header & Step Bar */
+  .topbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .zip-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: linear-gradient(90deg, var(--left) 46%, var(--merged) 46%, var(--merged) 54%, var(--right) 54%);
+    border: 2px solid var(--ink);
+    flex-shrink: 0;
+  }
+
+  .app-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .step-counter {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .step-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .step-pill {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 6px 11px;
+    border-radius: 9px;
+    border: 1.5px solid var(--ui-border);
+    background: var(--surface-soft);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .step-pill[aria-current="step"] {
+    background: var(--left);
+    border-color: var(--left);
+    color: #FFFFFF;
+  }
+
+  .step-pill:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  summary:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* Main Layout Grid */
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+
+  @media (min-width: 960px) and (min-height: 501px) {
+    .workspace.code-open {
+      grid-template-columns: minmax(0, 1.12fr) minmax(440px, 1fr);
+    }
+  }
+  @media (min-width: 1100px) and (min-height: 501px) {
+    .workspace.code-open {
+      grid-template-columns: minmax(0, 1.08fr) minmax(495px, 1fr);
+    }
+  }
+
+  .main-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  /* Step Header + Live Counters */
+  .stage-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 32px;
+  }
+
+  .step-heading {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .counters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .counters.is-hidden {
+    visibility: hidden;
+  }
+
+  .counter-chip[hidden] {
+    display: none;
+  }
+
+  .counter-chip {
+    background: var(--surface-soft);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .counter-chip strong {
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+    margin-left: 4px;
+  }
+
+  .instruction-line {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  /* Interactive Stage */
+  .stage {
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+  }
+
+  /* Zipper Piles Layout (Steps 1, 3, 4) */
+  .piles-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+
+  .pile-box {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .pile-box.left-pile {
+    border-top: 4px solid var(--left);
+  }
+
+  .pile-box.right-pile {
+    border-top: 4px solid var(--right);
+  }
+
+  .pile-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .side-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .side-tag.left {
+    background: var(--left);
+    color: #FFFFFF;
+  }
+
+  .side-tag.right {
+    background: var(--right);
+    color: var(--ink);
+  }
+
+  .pile-count {
+    font-size: 0.76rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  /* Responsive piles: compact horizontal row on phones so output + caption stay above fold */
+  .pile-items {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .tile-slot-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .front-tag {
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    background: var(--ink);
+    color: #FFFFFF;
+    padding: 1px 5px;
+    border-radius: 5px;
+    line-height: 1.25;
+  }
+
+  .front-tag.copy-tag {
+    background: var(--merged-text);
+  }
+
+  .tile-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 5px 9px;
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 1.08rem;
+    font-weight: 700;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    transition: transform 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+    position: relative;
+  }
+
+  .tile-btn.left-tile {
+    background: var(--left-tint);
+    border: 2px solid var(--left);
+  }
+
+  .tile-btn.right-tile {
+    background: var(--right-tint);
+    border: 2px solid var(--right-border);
+  }
+
+  .tile-btn.is-front {
+    border: 3px solid var(--front-outline);
+    cursor: pointer;
+    box-shadow: 0 3px 0 rgba(27, 43, 69, 0.16);
+  }
+
+  .tile-btn.is-front:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+
+  .tile-btn.is-front:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .tile-btn.is-hint {
+    box-shadow: 0 0 0 4px var(--merged), 0 4px 10px rgba(46, 139, 87, 0.35);
+  }
+
+  .tile-btn.is-inactive {
+    opacity: 0.62;
+    cursor: default;
+    border-style: dashed;
+    min-width: 34px;
+    min-height: 36px;
+    padding: 3px 6px;
+    font-size: 0.94rem;
+  }
+
+  .tile-btn.is-consumed {
+    opacity: 0.25;
+    cursor: default;
+  }
+
+  .orig-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
+
+  .empty-pile-msg {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 12px 6px;
+    text-align: center;
+  }
+
+  /* Zipper seam divider */
+  .zipper-seam {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  .zipper-line {
+    flex: 1;
+    height: 0;
+    border-top: 2px dashed var(--muted);
+  }
+
+  /* Merged Output Row */
+  .output-wrap {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .output-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--merged-text);
+  }
+
+  .output-slots {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .output-slots.six {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .output-slots.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .out-slot {
+    min-height: 44px;
+    border-radius: 8px;
+    border: 2px dashed var(--border);
+    background: var(--surface-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--muted);
+    min-width: 0;
+  }
+
+  .out-slot.filled {
+    border: 2.5px solid var(--merged);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .out-slot.filled.just-filled {
+    animation: popIn 220ms ease-out;
+  }
+
+  @keyframes popIn {
+    0% { transform: translateY(-6px) scale(0.95); opacity: 0.6; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  /* Step 2: Split/Merge Tree */
+  .tree-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tree-level-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    justify-content: space-between;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+
+  .tree-lvl-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--muted);
+    min-width: 52px;
+  }
+
+  .tree-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .tree-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 5px;
+    border-radius: 7px;
+    border: 1.5px solid var(--border);
+    background: var(--surface-soft);
+  }
+
+  .tree-group.left-grp {
+    border-color: var(--left);
+    background: var(--left-tint);
+  }
+
+  .tree-group.right-grp {
+    border-color: var(--right-border);
+    background: var(--right-tint);
+  }
+
+  .tree-group.merged-grp {
+    border-color: var(--merged);
+    background: var(--merged-tint);
+  }
+
+  .tree-group.active-grp {
+    outline: 3px solid var(--ink);
+    outline-offset: 1px;
+  }
+
+  .tree-group.split-seam {
+    border-right: 2px dashed var(--right-border);
+  }
+
+  .mini-tile {
+    min-width: 24px;
+    height: 28px;
+    padding: 0 4px;
+    border-radius: 5px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .level-work-badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .level-work-badge.done {
+    background: var(--merged-tint);
+    border-color: var(--merged);
+    color: var(--merged-text);
+  }
+
+  .active-zipper-panel {
+    background: var(--surface);
+    border: 2px solid var(--left);
+    border-radius: 9px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .active-zipper-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .zip-pile-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 7px;
+  }
+
+  .zip-pile-inline.left {
+    background: var(--left-tint);
+    border: 1.5px solid var(--left);
+  }
+
+  .zip-pile-inline.right {
+    background: var(--right-tint);
+    border: 1.5px solid var(--right-border);
+  }
+
+  .zip-pile-inline.merged {
+    background: var(--merged-tint);
+    border: 2px solid var(--merged);
+  }
+
+  .mini-tile.front-mini {
+    border: 2.5px solid var(--ink);
+    box-shadow: 0 2px 0 rgba(27, 43, 69, 0.2);
+  }
+
+  .mini-tile.used-mini {
+    opacity: 0.28;
+  }
+
+  /* Step 3 Progress Strip */
+  .merge-progress-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .badge-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--left-tint);
+    color: var(--left);
+    border: 1.5px solid var(--left);
+  }
+
+  .runs-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* Step 4 Tie Choices */
+  .choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  /* Step 5 Comparison & Table */
+  .compare-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .seg-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .seg-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1.5px solid var(--ui-border);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .seg-btn[aria-pressed="true"] {
+    background: var(--left);
+    border-color: var(--left);
+    color: #FFFFFF;
+  }
+
+  .bars-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+  }
+
+  .bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bar-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    font-weight: 700;
+  }
+
+  .bar-track {
+    height: 24px;
+    border-radius: 7px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    transition: width 320ms ease;
+  }
+
+  .bar-fill.ms {
+    background: var(--left);
+  }
+
+  .bar-fill.qs {
+    background: var(--right);
+  }
+
+  .nlogn-ref {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 2.5px dashed var(--merged-text);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .ref-legend {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--merged-text);
+  }
+
+  .prop-table-wrap {
+    overflow-x: auto;
+    border-radius: 9px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+  }
+
+  table.prop-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+
+  .prop-table th,
+  .prop-table td {
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+
+  .prop-table th {
+    background: var(--surface-soft);
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .prop-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* Caption + Controls Bar */
+  .caption-box {
+    background: var(--surface-soft);
+    border: 1.5px solid var(--border);
+    border-left: 4px solid var(--left);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .caption-box.calm-warn {
+    border-left-color: var(--right-border);
+    background: var(--right-tint);
+  }
+
+  .caption-box.success {
+    border-left-color: var(--merged);
+    background: var(--merged-tint);
+  }
+
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1.5px solid var(--ui-border);
+    background: var(--surface);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--surface-soft);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--left);
+    border-color: var(--left);
+    color: #FFFFFF;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #254B8A;
+    border-color: #254B8A;
+  }
+
+  .btn-copper {
+    background: var(--right);
+    border-color: var(--right-border);
+    color: var(--ink);
+  }
+
+  .speed-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface-soft);
+    border: 1.5px solid var(--ui-border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+
+  .speed-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .speed-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .toggle-label {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1.5px solid var(--ui-border);
+  }
+
+  .toggle-label input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--left);
+    cursor: pointer;
+  }
+
+  /* Code Panel */
+  .code-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .code-panel.collapsed .code-scroll {
+    display: none;
+  }
+
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .code-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .code-scroll {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 0;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 0.70rem;
+    line-height: 1.46;
+  }
+
+  .code-line {
+    display: flex;
+    padding: 1px 8px;
+    white-space: pre;
+    border-left: 4px solid transparent;
+    min-width: max-content;
+  }
+
+  .code-line.is-comment {
+    color: var(--muted);
+  }
+
+  .code-line.active {
+    background: var(--code-hl);
+    border-left-color: var(--code-hl-border);
+    font-weight: 700;
+  }
+
+  .ln {
+    display: inline-block;
+    width: 22px;
+    color: var(--muted);
+    user-select: none;
+    flex-shrink: 0;
+  }
+
+  .code-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 6px 0;
+  }
+
+  /* Step 2 Options Panel & Step 3/4 Additions */
+  .options-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .options-drawer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+  }
+
+  .options-drawer[hidden] {
+    display: none;
+  }
+
+  .why-note {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-left: 4px solid var(--merged);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 0.85rem;
+    color: var(--ink);
+  }
+
+  .predict-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .predict-q {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .pieces-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pieces-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+  }
+
+  .nav-short,
+  .btn-short {
+    display: none;
+  }
+
+  .mini-tile-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .mini-idx {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    line-height: 1;
+  }
+
+  .out-slot.is-warn {
+    border-color: var(--right-border);
+    background: var(--right-tint);
+  }
+
+  .quiz-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .quiz-options .btn {
+    text-align: left;
+    justify-content: flex-start;
+  }
+
+  .quiz-options .btn.is-selected {
+    border-color: var(--ink);
+    background: var(--left-tint);
+  }
+
+  .quiz-options .btn.is-tried {
+    border-color: var(--right-border);
+    background: var(--right-tint);
+    color: var(--muted);
+    text-decoration: line-through;
+    opacity: 0.72;
+  }
+
+  .quiz-feedback {
+    border-radius: 8px;
+    padding: 8px 10px;
+    border: 1.5px solid var(--border);
+    border-left: 4px solid var(--left);
+    background: var(--surface-soft);
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+    scroll-margin-bottom: calc(var(--bar-h, 60px) + 14px + env(safe-area-inset-bottom));
+  }
+
+  #step2QuestionCard {
+    scroll-margin-bottom: calc(var(--bar-h, 60px) + 14px + env(safe-area-inset-bottom));
+  }
+
+  .bars-explain {
+    margin-top: 4px;
+    font-size: 0.86rem;
+    line-height: 1.35;
+  }
+
+  .quiz-feedback.ok {
+    border-left-color: var(--merged);
+    background: var(--merged-tint);
+  }
+
+  .quiz-feedback.retry {
+    border-left-color: var(--right-border);
+    background: var(--right-tint);
+  }
+
+  .quiz-feedback:focus {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .s4-post-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Phone Portrait (<= 639px): single-line tree rows, compact header, sticky action bar */
+  @media (max-width: 639px) {
+    .app {
+      padding: 4px 6px calc(var(--bar-h, 60px) + 8px + env(safe-area-inset-bottom));
+      gap: 4px;
+    }
+    .topbar {
+      padding: 4px 6px;
+      gap: 4px;
+    }
+    .app-title {
+      font-size: 0.88rem;
+    }
+    .zip-mark {
+      width: 20px;
+      height: 20px;
+    }
+    #toggleCodeBtn {
+      padding: 4px 8px;
+      font-size: 0.78rem;
+    }
+    .step-bar {
+      gap: 5px;
+      justify-content: space-between;
+    }
+    .step-pill {
+      flex: 1 1 0;
+      min-width: 44px;
+      padding: 4px 4px;
+    }
+    .step-pill .pill-text {
+      display: none;
+    }
+    .main-card {
+      padding: 6px;
+      gap: 4px;
+    }
+    .stage-head {
+      gap: 3px;
+      min-height: 28px;
+    }
+    .step-heading {
+      font-size: 0.90rem;
+    }
+    .counter-chip {
+      padding: 1px 6px;
+      font-size: 0.75rem;
+    }
+    .instruction-line {
+      font-size: 0.75rem;
+      line-height: 1.2;
+    }
+    .stage {
+      padding: 4px 5px;
+      min-height: 0;
+      gap: 4px;
+    }
+    .piles-wrap {
+      gap: 5px;
+    }
+    .pile-box {
+      padding: 4px 5px;
+      gap: 3px;
+    }
+    .pile-items {
+      gap: 4px;
+    }
+    .front-tag {
+      font-size: 0.62rem;
+      padding: 0 4px;
+    }
+    .zipper-seam {
+      display: none;
+    }
+    .output-wrap {
+      padding: 3px 5px;
+      gap: 2px;
+    }
+    .output-head {
+      font-size: 0.72rem;
+    }
+    .out-slot {
+      min-height: 28px;
+      font-size: 0.84rem;
+    }
+    .merge-progress-strip {
+      gap: 4px;
+    }
+    .badge-pill {
+      padding: 2px 7px;
+      font-size: 0.74rem;
+    }
+    .runs-preview {
+      gap: 3px;
+    }
+    .caption-box {
+      padding: 4px 7px;
+      min-height: 30px;
+      font-size: 0.76rem;
+      line-height: 1.22;
+    }
+    .tree-layout {
+      gap: 3px;
+    }
+    .tree-level-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      padding: 2px 4px;
+    }
+    .tree-level-row.is-split-row {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .tree-level-row.is-split-row .tree-lvl-label {
+      min-width: 40px;
+    }
+    .tree-level-row.is-split-row .mini-tile {
+      min-width: 19px;
+      height: 20px;
+      font-size: 0.72rem;
+    }
+    .tree-lvl-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      line-height: 1.1;
+    }
+    .tree-lvl-label {
+      font-size: 0.68rem;
+    }
+    .level-work-badge {
+      padding: 1px 5px;
+      font-size: 0.66rem;
+    }
+    .tree-groups {
+      flex-wrap: nowrap;
+      gap: 3px;
+      justify-content: center;
+    }
+    .tree-group {
+      padding: 1px 2px;
+      gap: 2px;
+    }
+    .mini-tile {
+      min-width: 21px;
+      height: 22px;
+      padding: 0 2px;
+      font-size: 0.73rem;
+    }
+    .active-zipper-panel {
+      padding: 4px 6px;
+      gap: 3px;
+    }
+    .active-zipper-row {
+      gap: 5px;
+    }
+    .quiz-options .btn {
+      width: 100%;
+    }
+    .compare-controls {
+      gap: 4px;
+    }
+    .seg-group {
+      gap: 5px;
+    }
+    .seg-btn {
+      padding: 4px 9px;
+      font-size: 0.78rem;
+    }
+    .why-note {
+      padding: 4px 7px;
+      font-size: 0.75rem;
+      line-height: 1.2;
+    }
+    .bars-card {
+      padding: 6px 8px;
+      gap: 4px;
+    }
+    .bar-row {
+      gap: 2px;
+    }
+    .bar-label-row {
+      font-size: 0.78rem;
+    }
+    .bar-track {
+      height: 15px;
+    }
+    .ref-legend {
+      font-size: 0.70rem;
+    }
+    .bars-explain {
+      padding: 4px 7px;
+      min-height: 26px;
+      font-size: 0.73rem;
+      line-height: 1.18;
+      margin-top: 2px;
+    }
+    .controls-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-top: 2px solid var(--border);
+      padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+      box-shadow: 0 -2px 10px rgba(27, 43, 69, 0.10);
+      flex-wrap: nowrap;
+      gap: 5px;
+    }
+    .ctrl-group {
+      flex-wrap: nowrap;
+      gap: 5px;
+    }
+    .btn {
+      padding: 5px 9px;
+      font-size: 0.80rem;
+    }
+    .nav-full,
+    .btn-full {
+      display: none;
+    }
+    .nav-short,
+    .btn-short {
+      display: inline;
+    }
+  }
+
+  /* Phone Landscape Optimization (<= 460px height): sticky controls + compact stage */
+  @media (max-height: 460px) and (orientation: landscape) {
+    .app {
+      padding: 2px 6px calc(var(--bar-h, 56px) + 6px + env(safe-area-inset-bottom));
+      gap: 3px;
+    }
+    .topbar {
+      padding: 2px 6px;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .app-title {
+      font-size: 0.84rem;
+      white-space: nowrap;
+    }
+    .step-counter {
+      font-size: 0.72rem;
+      white-space: nowrap;
+    }
+    #toggleCodeBtn {
+      white-space: nowrap;
+      padding: 2px 8px;
+      font-size: 0.74rem;
+    }
+    .zip-mark {
+      width: 18px;
+      height: 18px;
+    }
+    .step-bar {
+      width: auto;
+      flex-wrap: nowrap;
+      gap: 4px;
+      order: 2;
+    }
+    .step-pill {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 2px 6px;
+      font-size: 0.74rem;
+      white-space: nowrap;
+    }
+    .step-pill .pill-text {
+      display: none;
+    }
+    .main-card {
+      padding: 4px 7px;
+      gap: 3px;
+    }
+    .stage-head {
+      gap: 4px;
+      min-height: 26px;
+    }
+    .step-heading {
+      font-size: 0.86rem;
+    }
+    .counter-chip {
+      padding: 1px 6px;
+      font-size: 0.72rem;
+    }
+    .instruction-line {
+      display: none;
+    }
+    .stage {
+      padding: 3px 5px;
+      min-height: 0;
+      gap: 3px;
+    }
+    .merge-progress-strip {
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .runs-preview {
+      flex-wrap: nowrap;
+      gap: 3px;
+    }
+    .piles-wrap {
+      gap: 6px;
+    }
+    .pile-box {
+      padding: 2px 5px;
+      gap: 2px;
+    }
+    .pile-header {
+      gap: 4px;
+    }
+    .side-tag {
+      padding: 1px 6px;
+      font-size: 0.70rem;
+    }
+    .pile-count {
+      font-size: 0.68rem;
+    }
+    .pile-items {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .tile-slot-wrap {
+      gap: 1px;
+    }
+    .front-tag {
+      font-size: 0.58rem;
+      padding: 0 4px;
+    }
+    .tile-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 2px 5px;
+      font-size: 0.92rem;
+    }
+    .tile-btn.is-inactive {
+      min-width: 28px;
+      min-height: 26px;
+      padding: 1px 4px;
+      font-size: 0.78rem;
+      line-height: 1.05;
+    }
+    .sub-tag {
+      font-size: 0.60rem;
+      line-height: 1;
+    }
+    .zipper-seam {
+      display: none;
+    }
+    .output-wrap {
+      padding: 2px 5px;
+      gap: 2px;
+    }
+    .output-head {
+      font-size: 0.68rem;
+    }
+    .out-slot {
+      min-height: 22px;
+      padding: 1px 3px;
+      font-size: 0.76rem;
+      line-height: 1.08;
+    }
+    .s4-post-row {
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+    }
+    .s4-post-row .toggle-label {
+      flex-shrink: 0;
+      white-space: nowrap;
+      padding: 2px 8px;
+      font-size: 0.76rem;
+    }
+    .s4-post-row .why-note {
+      flex: 1;
+      padding: 3px 7px;
+      font-size: 0.70rem;
+      line-height: 1.12;
+    }
+    .tree-layout {
+      gap: 2px;
+    }
+    .tree-level-row {
+      padding: 2px 5px;
+      flex-direction: row;
+      align-items: center;
+    }
+    .tree-groups {
+      flex-wrap: nowrap;
+      gap: 4px;
+      justify-content: center;
+    }
+    .tree-group {
+      padding: 1px 3px;
+      gap: 2px;
+    }
+    .mini-tile {
+      height: 19px;
+      min-width: 20px;
+      font-size: 0.72rem;
+    }
+    .mini-idx {
+      font-size: 0.58rem;
+    }
+    .predict-card {
+      padding: 5px 8px;
+      gap: 4px;
+    }
+    .predict-q {
+      font-size: 0.82rem;
+    }
+    .bars-card {
+      padding: 3px 7px;
+      gap: 2px;
+    }
+    .bar-row {
+      gap: 1px;
+    }
+    .bar-track {
+      height: 11px;
+    }
+    .bar-label-row {
+      font-size: 0.72rem;
+    }
+    .ref-legend {
+      font-size: 0.66rem;
+    }
+    .bars-explain {
+      padding: 2px 6px;
+      min-height: 20px;
+      font-size: 0.69rem;
+      line-height: 1.12;
+      margin-top: 1px;
+    }
+    .why-note {
+      padding: 2px 7px;
+      font-size: 0.72rem;
+      line-height: 1.12;
+    }
+    .compare-controls {
+      gap: 4px;
+    }
+    .seg-btn {
+      padding: 3px 9px;
+      font-size: 0.76rem;
+    }
+    .caption-box {
+      padding: 3px 7px;
+      min-height: 26px;
+      font-size: 0.76rem;
+      line-height: 1.2;
+    }
+    .controls-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-top: 2px solid var(--border);
+      padding: 3px 8px calc(3px + env(safe-area-inset-bottom));
+      gap: 6px;
+      flex-wrap: nowrap;
+      box-shadow: 0 -2px 10px rgba(27, 43, 69, 0.10);
+    }
+    .ctrl-group {
+      flex-wrap: nowrap;
+      gap: 5px;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 3px 9px;
+      font-size: 0.78rem;
+    }
+    .nav-full,
+    .btn-full {
+      display: none;
+    }
+    .nav-short,
+    .btn-short {
+      display: inline;
+    }
+  }
+
+  /* Respect reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="title-wrap">
+      <div class="zip-mark" aria-hidden="true"></div>
+      <h1 class="app-title">Merge sort: split, then zip</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="step-counter" id="stepCounterLabel">Step 1 of 6</span>
+      <button type="button" class="btn" id="toggleCodeBtn" aria-expanded="true" aria-controls="codeScroll">Hide code</button>
+    </div>
+    <nav class="step-bar" aria-label="Lesson steps" id="stepBar"></nav>
+  </header>
+
+  <main class="workspace code-open" id="workspace">
+    <section class="main-card" aria-labelledby="stepHeading">
+      <div class="stage-head">
+        <h2 class="step-heading" id="stepHeading"></h2>
+        <div class="counters" id="countersWrap">
+          <span class="counter-chip" id="cmpChip"><span id="cmpLabel">comparisons</span>:<strong id="cmpCount">0</strong></span>
+          <span class="counter-chip" id="lvlChip">level:<strong id="lvlCount">1</strong></span>
+        </div>
+      </div>
+
+      <p class="instruction-line" id="instructionLine"></p>
+
+      <div class="stage" id="stageArea"></div>
+
+      <div class="caption-box" id="captionBox" aria-live="polite"></div>
+
+      <div class="controls-bar" id="controlsBar">
+        <div class="ctrl-group" id="stepActions"></div>
+        <div class="ctrl-group">
+          <button type="button" class="btn" id="backBtn" aria-label="Back"><span class="nav-full">Back</span><span class="nav-short" aria-hidden="true">‹</span></button>
+          <button type="button" class="btn" id="nextBtn" aria-label="Next"><span class="nav-full">Next</span><span class="nav-short" aria-hidden="true">›</span></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="code-panel" id="codePanel" aria-label="Java 21 code">
+      <div class="code-head">
+        <h2 class="code-title">Java 21 code (running line highlighted)</h2>
+      </div>
+      <div class="code-scroll" id="codeScroll" tabindex="0"></div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------------------
+  // 1. Handout-faithful Merge Sort & First-Pivot Quicksort Implementations
+  // ---------------------------------------------------------------------------
+  function mergeSortTrace(inputArr, options) {
+    const opts = options || {};
+    const trackObjects = opts.objects === true;
+    const strictMode = opts.strict === true;
+    const work = inputArr.map((item, idx) =>
+      trackObjects ? { ...item } : { v: item, orig: idx }
+    );
+
+    const splits = [];
+    const merges = [];
+    let totalComparisons = 0;
+
+    function merge(s1, e1, s2, e2, depth) {
+      const leftSnapshot = work.slice(s1, e1 + 1).map((x) => ({ ...x }));
+      const rightSnapshot = work.slice(s2, e2 + 1).map((x) => ({ ...x }));
+      const tmp = [];
+      let a = s1;
+      let b = s2;
+      let cmps = 0;
+      const steps = [];
+
+      while (a <= e1 && b <= e2) {
+        cmps += 1;
+        totalComparisons += 1;
+        const leftItem = work[a];
+        const rightItem = work[b];
+        const takeLeft = strictMode ? (leftItem.v < rightItem.v) : (leftItem.v <= rightItem.v);
+        if (takeLeft) {
+          tmp.push({ ...leftItem });
+          steps.push({
+            type: "compare",
+            take: "left",
+            line: "if_le",
+            leftVal: leftItem.v,
+            rightVal: rightItem.v,
+            item: { ...leftItem },
+            cmpsSoFar: cmps,
+          });
+          a += 1;
+        } else {
+          tmp.push({ ...rightItem });
+          steps.push({
+            type: "compare",
+            take: "right",
+            line: "else_take",
+            leftVal: leftItem.v,
+            rightVal: rightItem.v,
+            item: { ...rightItem },
+            cmpsSoFar: cmps,
+          });
+          b += 1;
+        }
+      }
+
+      while (a <= e1) {
+        const leftItem = work[a];
+        tmp.push({ ...leftItem });
+        steps.push({
+          type: "copy",
+          take: "left",
+          line: "copy_left",
+          item: { ...leftItem },
+          cmpsSoFar: cmps,
+        });
+        a += 1;
+      }
+
+      while (b <= e2) {
+        const rightItem = work[b];
+        tmp.push({ ...rightItem });
+        steps.push({
+          type: "copy",
+          take: "right",
+          line: "copy_right",
+          item: { ...rightItem },
+          cmpsSoFar: cmps,
+        });
+        b += 1;
+      }
+
+      for (let t = 0; t < tmp.length; t++) {
+        work[s1 + t] = tmp[t];
+      }
+
+      merges.push({
+        index: merges.length,
+        depth,
+        s1,
+        e1,
+        s2,
+        e2,
+        leftVals: leftSnapshot.map((x) => x.v),
+        rightVals: rightSnapshot.map((x) => x.v),
+        mergedVals: tmp.map((x) => x.v),
+        leftItems: leftSnapshot,
+        rightItems: rightSnapshot,
+        mergedItems: tmp.map((x) => ({ ...x })),
+        comparisons: cmps,
+        steps,
+      });
+    }
+
+    function mergesort(start, end, depth) {
+      if (start < end) {
+        const mid = Math.floor((start + end) / 2);
+        splits.push({
+          depth,
+          start,
+          mid,
+          end,
+          leftVals: work.slice(start, mid + 1).map((x) => x.v),
+          rightVals: work.slice(mid + 1, end + 1).map((x) => x.v),
+        });
+        mergesort(start, mid, depth + 1);
+        mergesort(mid + 1, end, depth + 1);
+        merge(start, mid, mid + 1, end, depth);
+      }
+    }
+
+    mergesort(0, work.length - 1, 1);
+    return {
+      sorted: work.map((x) => x.v),
+      sortedItems: work,
+      splits,
+      merges,
+      totalComparisons,
+    };
+  }
+
+  function quickSortFirstPivotCount(inputArr) {
+    const a = inputArr.slice();
+    let comparisons = 0;
+
+    function cmp(x, y) {
+      comparisons += 1;
+      return x - y;
+    }
+
+    function swap(i, j) {
+      const tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
+    }
+
+    // Two-pointer First-pivot partition (matches page 4 counts: sorted 496, reversed 512)
+    function quicksort(start, end) {
+      if (start >= end) return;
+      const pivot = a[start];
+      let i = start;
+      let j = end;
+      while (i < j) {
+        while (i < j && cmp(a[j], pivot) >= 0) j -= 1;
+        while (i < j && cmp(a[i], pivot) <= 0) i += 1;
+        if (i < j) swap(i, j);
+      }
+      swap(start, i);
+      quicksort(start, i - 1);
+      quicksort(i + 1, end);
+    }
+
+    quicksort(0, a.length - 1);
+    return { sorted: a, comparisons };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Self-Test (runs on load using console.assert)
+  // ---------------------------------------------------------------------------
+  function selfTest() {
+    // Test 1: Main 8-element example [6,2,9,4,1,7,3,8]
+    const t8 = mergeSortTrace([6, 2, 9, 4, 1, 7, 3, 8]);
+    const exp8 = [
+      { l: [6], r: [2], m: [2, 6], c: 1 },
+      { l: [9], r: [4], m: [4, 9], c: 1 },
+      { l: [2, 6], r: [4, 9], m: [2, 4, 6, 9], c: 3 },
+      { l: [1], r: [7], m: [1, 7], c: 1 },
+      { l: [3], r: [8], m: [3, 8], c: 1 },
+      { l: [1, 7], r: [3, 8], m: [1, 3, 7, 8], c: 3 },
+      { l: [2, 4, 6, 9], r: [1, 3, 7, 8], m: [1, 2, 3, 4, 6, 7, 8, 9], c: 7 },
+    ];
+    console.assert(JSON.stringify(t8.sorted) === JSON.stringify([1, 2, 3, 4, 6, 7, 8, 9]), "8-elem sorted");
+    console.assert(t8.totalComparisons === 17, "8-elem total comparisons === 17");
+    console.assert(t8.merges.length === 7, "8-elem 7 merges");
+    t8.merges.forEach((m, idx) => {
+      const e = exp8[idx];
+      console.assert(JSON.stringify(m.leftVals) === JSON.stringify(e.l), "merge " + idx + " left");
+      console.assert(JSON.stringify(m.rightVals) === JSON.stringify(e.r), "merge " + idx + " right");
+      console.assert(JSON.stringify(m.mergedVals) === JSON.stringify(e.m), "merge " + idx + " out");
+      console.assert(m.comparisons === e.c, "merge " + idx + " cmps");
+    });
+
+    // Test 2: Practice 6-element example [5,8,2,7,1,4]
+    const t6 = mergeSortTrace([5, 8, 2, 7, 1, 4]);
+    const exp6 = [
+      { l: [5], r: [8], m: [5, 8], c: 1 },
+      { l: [5, 8], r: [2], m: [2, 5, 8], c: 1 },
+      { l: [7], r: [1], m: [1, 7], c: 1 },
+      { l: [1, 7], r: [4], m: [1, 4, 7], c: 2 },
+      { l: [2, 5, 8], r: [1, 4, 7], m: [1, 2, 4, 5, 7, 8], c: 5 },
+    ];
+    console.assert(JSON.stringify(t6.sorted) === JSON.stringify([1, 2, 4, 5, 7, 8]), "6-elem sorted");
+    console.assert(t6.totalComparisons === 10, "6-elem total comparisons === 10");
+    console.assert(t6.merges.length === 5, "6-elem 5 merges");
+    t6.merges.forEach((m, idx) => {
+      const e = exp6[idx];
+      console.assert(JSON.stringify(m.leftVals) === JSON.stringify(e.l), "6-merge " + idx + " left");
+      console.assert(JSON.stringify(m.rightVals) === JSON.stringify(e.r), "6-merge " + idx + " right");
+      console.assert(JSON.stringify(m.mergedVals) === JSON.stringify(e.m), "6-merge " + idx + " out");
+      console.assert(m.comparisons === e.c, "6-merge " + idx + " cmps");
+    });
+
+    // Test 3: n = 32 sorted and reversed
+    const arrSorted32 = Array.from({ length: 32 }, (_, i) => i + 1);
+    const arrRev32 = Array.from({ length: 32 }, (_, i) => 32 - i);
+    const msS = mergeSortTrace(arrSorted32);
+    const msR = mergeSortTrace(arrRev32);
+    const qsS = quickSortFirstPivotCount(arrSorted32);
+    const qsR = quickSortFirstPivotCount(arrRev32);
+    console.assert(msS.totalComparisons === 80, "n=32 sorted merge sort === 80");
+    console.assert(msR.totalComparisons === 80, "n=32 reversed merge sort === 80");
+    console.assert(qsS.comparisons === 496, "n=32 sorted quicksort === 496");
+    console.assert(qsR.comparisons === 512, "n=32 reversed quicksort === 512");
+    console.assert(JSON.stringify(msS.sorted) === JSON.stringify(arrSorted32), "msS sorted");
+    console.assert(JSON.stringify(msR.sorted) === JSON.stringify(arrSorted32), "msR sorted");
+    console.assert(JSON.stringify(qsS.sorted) === JSON.stringify(arrSorted32), "qsS sorted");
+    console.assert(JSON.stringify(qsR.sorted) === JSON.stringify(arrSorted32), "qsR sorted");
+
+    // Test 4: Tie example stability (3a before 3b by default, 3b before 3a with strict: true)
+    const tieInput = [
+      { v: 3, tag: "a", orig: 0 },
+      { v: 5, tag: "", orig: 1 },
+      { v: 3, tag: "b", orig: 2 },
+      { v: 4, tag: "", orig: 3 },
+    ];
+    const tieRes = mergeSortTrace(tieInput, { objects: true });
+    const finalTie = tieRes.merges[tieRes.merges.length - 1].mergedItems;
+    console.assert(JSON.stringify(tieRes.sorted) === JSON.stringify([3, 3, 4, 5]), "tie sorted values");
+    console.assert(finalTie[0].tag === "a" && finalTie[1].tag === "b", "3a precedes 3b (stable)");
+
+    const tieStrictRes = mergeSortTrace(tieInput, { objects: true, strict: true });
+    const finalTieStrict = tieStrictRes.merges[tieStrictRes.merges.length - 1].mergedItems;
+    console.assert(JSON.stringify(tieStrictRes.sorted) === JSON.stringify([3, 3, 4, 5]), "strict tie sorted values");
+    console.assert(finalTieStrict[0].tag === "b" && finalTieStrict[1].tag === "a", "strict: 3b precedes 3a");
+
+    // Test 5: 20 random shuffles of n = 32 stay sorted and <= 160
+    for (let trial = 0; trial < 20; trial++) {
+      const rnd = arrSorted32.slice();
+      for (let k = rnd.length - 1; k > 0; k--) {
+        const j = Math.floor(Math.random() * (k + 1));
+        const tmp = rnd[k];
+        rnd[k] = rnd[j];
+        rnd[j] = tmp;
+      }
+      const msRnd = mergeSortTrace(rnd);
+      const qsRnd = quickSortFirstPivotCount(rnd);
+      console.assert(JSON.stringify(msRnd.sorted) === JSON.stringify(arrSorted32), "rnd ms sorted");
+      console.assert(JSON.stringify(qsRnd.sorted) === JSON.stringify(arrSorted32), "rnd qs sorted");
+      console.assert(msRnd.totalComparisons <= 160, "ms <= n log2 n");
+    }
+
+    // Test 6: Step 3 "Current pieces" history matches the 6 expected states & split colours match A4
+    const piecesHist = computeCurrentPiecesHistory([5, 8, 2, 7, 1, 4], t6);
+    const expPieces = [
+      [[5], [8], [2], [7], [1], [4]],
+      [[5, 8], [2], [7], [1], [4]],
+      [[2, 5, 8], [7], [1], [4]],
+      [[2, 5, 8], [1, 7], [4]],
+      [[2, 5, 8], [1, 4, 7]],
+      [[1, 2, 4, 5, 7, 8]],
+    ];
+    console.assert(piecesHist.length === 6, "Step 3 current pieces has 6 states");
+    expPieces.forEach((expRow, rIdx) => {
+      const gotRow = piecesHist[rIdx].map((p) => p.vals);
+      console.assert(JSON.stringify(gotRow) === JSON.stringify(expRow), "pieces state " + rIdx);
+    });
+
+    const splitRows6 = computeStep3SplitRows([5, 8, 2, 7, 1, 4], t6);
+    console.assert(
+      JSON.stringify(splitRows6[2].pieces.map((p) => p.side)) === JSON.stringify(["left", "right", "left", "right"]),
+      "Step 3 split 2 colours"
+    );
+    console.assert(
+      JSON.stringify(splitRows6[3].pieces.map((p) => p.side)) === JSON.stringify(["left", "right", "right", "left", "right", "right"]),
+      "Step 3 split 3 colours match A4"
+    );
+
+    // Test 7: Step 2 frames level label === m.depth - 1, question frame is right after merge 1, final caption has trace total
+    [false, true].forEach((showAll) => {
+      const fList = buildStep2Frames(showAll);
+      fList.forEach((fr, idx) => {
+        if (fr.mergeIdx >= 0 && fr.mergeIdx < t8.merges.length) {
+          const expectedLvl = String(t8.merges[fr.mergeIdx].depth - 1);
+          console.assert(fr.level === expectedLvl, `Step 2 frame ${idx} level === ${expectedLvl}`);
+        }
+      });
+      const qIdx = fList.findIndex((fr) => fr.askNextMergeQuestion === true);
+      console.assert(qIdx > 0 && fList[qIdx].mergeIdx === 1 && fList[qIdx + 1].mergeIdx === 2, "Question frame right after merge 1");
+      const lastFr = fList[fList.length - 1];
+      console.assert(lastFr.caption.includes(String(t8.totalComparisons)), "Step 2 final caption contains 17");
+    });
+
+    // Test 8: Step 1 correct option is derived from pile lengths (left + right - 1)
+    const expStep1Max = STEP1_LEFT.length + STEP1_RIGHT.length - 1;
+    console.assert(STEP1_GUESS_OPTIONS.includes(expStep1Max), "Step 1 options contain left + right - 1");
+    if (currentStep === 1 && s1State && !s1State.guessed) {
+      const correctBtn = stageEl.querySelector('.predict-card button[data-correct="true"]');
+      console.assert(correctBtn && Number(correctBtn.textContent) === expStep1Max, "Step 1 correct button matches left.length + right.length - 1");
+    }
+
+    // Test 9: Every QUIZ_ITEMS[i].correctIdx is valid and every wrong option has a non-empty hint
+    console.assert(Array.isArray(QUIZ_ITEMS) && QUIZ_ITEMS.length === 3, "QUIZ_ITEMS has 3 questions");
+    QUIZ_ITEMS.forEach((item, qi) => {
+      console.assert(
+        Number.isInteger(item.correctIdx) && item.correctIdx >= 0 && item.correctIdx < item.options.length,
+        `Quiz Q${qi + 1} correctIdx points to existing option`
+      );
+      item.options.forEach((_, oi) => {
+        if (oi !== item.correctIdx) {
+          console.assert(
+            typeof item.wrongHints?.[oi] === "string" && item.wrongHints[oi].trim().length > 0,
+            `Quiz Q${qi + 1} wrong option ${oi} has a hint`
+          );
+        }
+      });
+    });
+
+    // Test 10: Step 3 split captions contain the mid values from trace.splits
+    const cap0 = formatStep3SplitCaption(0, t6.splits);
+    const cap1 = formatStep3SplitCaption(1, t6.splits);
+    const cap2 = formatStep3SplitCaption(2, t6.splits);
+    const cap3 = formatStep3SplitCaption(3, t6.splits);
+    console.assert(cap0.includes(`= ${t6.splits[0].mid}`), "Step 3 split 0 caption contains mid");
+    console.assert(cap1.includes(`= ${t6.splits[0].mid}`), "Step 3 split 1 caption contains mid");
+    console.assert(
+      cap2.includes(`= ${t6.splits[1].mid}`) && cap2.includes(`= ${t6.splits[3].mid}`),
+      "Step 3 split 2 caption contains halves mid values"
+    );
+    console.assert(
+      cap3.includes(`= ${t6.splits[2].mid}`) && cap3.includes(`= ${t6.splits[4].mid}`),
+      "Step 3 split 3 caption contains pairs mid values"
+    );
+  }
+
+  // Expose selfTest cleanly on window for verification
+  window.selfTest = selfTest;
+
+  // ---------------------------------------------------------------------------
+  // 3. Java 21 Code Panel Rendering & Highlighting (comments on own lines)
+  // ---------------------------------------------------------------------------
+  const CODE_LINES = [
+    { id: "ms_sig", text: "public static void mergesort(Comparable A[], int start, int end) {" },
+    { id: "ms_if", text: "  if (start < end) {" },
+    { id: null, text: "    // divide exactly at middle", comment: true },
+    { id: "ms_mid", text: "    int mid = (start + end) / 2;" },
+    { id: null, text: "    // sort halves recursively", comment: true },
+    { id: "ms_left", text: "    mergesort(A, start, mid);" },
+    { id: "ms_right", text: "    mergesort(A, mid+1, end);" },
+    { id: null, text: "    // merge sorted halves", comment: true },
+    { id: "ms_merge", text: "    merge(A, start, mid, mid+1, end);" },
+    { id: "ms_end1", text: "  }" },
+    { id: "ms_end2", text: "}" },
+    { id: "div", text: "---" },
+    { id: null, text: "// merge sorted A[s1..e1] and A[s2..e2] (s2 == e1+1)", comment: true },
+    { id: null, text: "// back into A[s1..e2]", comment: true },
+    { id: "m_sig", text: "static void merge(Comparable A[], int s1, int e1, int s2, int e2) {" },
+    { id: "m_tmp", text: "  Comparable[] tmp = new Comparable[e2 - s1 + 1];" },
+    { id: "m_init", text: "  int a = s1, b = s2, t = 0;" },
+    { id: "m_while", text: "  while (a <= e1 && b <= e2) {" },
+    { id: null, text: "    // tie: take left (stable)", comment: true },
+    { id: "if_le", text: "    if (A[a].compareTo(A[b]) <= 0) tmp[t++] = A[a++];" },
+    { id: "else_take", text: "    else                           tmp[t++] = A[b++];" },
+    { id: "m_w_end", text: "  }" },
+    { id: null, text: "  // copy the rest", comment: true },
+    { id: "copy_left", text: "  while (a <= e1) tmp[t++] = A[a++];" },
+    { id: "copy_right", text: "  while (b <= e2) tmp[t++] = A[b++];" },
+    { id: "copy_back", text: "  for (t = 0; t < tmp.length; t++) A[s1 + t] = tmp[t];" },
+    { id: "m_end", text: "}" },
+  ];
+
+  const codeScrollEl = document.getElementById("codeScroll");
+  const codePanelEl = document.getElementById("codePanel");
+  const workspaceEl = document.getElementById("workspace");
+  const toggleCodeBtn = document.getElementById("toggleCodeBtn");
+
+  function renderCodePanel(activeLineId, strictOverride) {
+    codeScrollEl.innerHTML = "";
+    let ln = 1;
+    CODE_LINES.forEach((line) => {
+      if (line.id === "div") {
+        const div = document.createElement("div");
+        div.className = "code-divider";
+        codeScrollEl.appendChild(div);
+        return;
+      }
+      const row = document.createElement("div");
+      const isActive = Boolean(activeLineId) && line.id === activeLineId;
+      row.className = "code-line" + (line.comment ? " is-comment" : "") + (isActive ? " active" : "");
+      const num = document.createElement("span");
+      num.className = "ln";
+      num.textContent = String(ln).padStart(2, " ");
+      const txt = document.createElement("span");
+      let textStr = line.text;
+      if (strictOverride && line.id === "if_le") {
+        textStr = "    if (A[a].compareTo(A[b]) <  0) tmp[t++] = A[a++];";
+      }
+      txt.textContent = textStr;
+      row.appendChild(num);
+      row.appendChild(txt);
+      codeScrollEl.appendChild(row);
+      ln += 1;
+    });
+  }
+
+  let codeOpen = window.innerWidth >= 960 && window.innerHeight > 500;
+  function syncCodeCollapse() {
+    codePanelEl.classList.toggle("collapsed", !codeOpen);
+    workspaceEl.classList.toggle("code-open", codeOpen);
+    toggleCodeBtn.setAttribute("aria-expanded", String(codeOpen));
+    toggleCodeBtn.textContent = codeOpen ? "Hide code" : "Show code";
+  }
+  toggleCodeBtn.addEventListener("click", () => {
+    codeOpen = !codeOpen;
+    syncCodeCollapse();
+  });
+  syncCodeCollapse();
+
+  // ---------------------------------------------------------------------------
+  // 4. Shared UI References & State
+  // ---------------------------------------------------------------------------
+  const STEPS_META = [
+    { id: 1, label: "1. Zip piles", title: "Zip two piles yourself" },
+    { id: 2, label: "2. Watch sort", title: "Watch the whole sort" },
+    { id: 3, label: "3. Sort six", title: "Your turn: sort six" },
+    { id: 4, label: "4. Ties", title: "Ties stay in order" },
+    { id: 5, label: "5. Compare", title: "Merge sort vs quicksort" },
+    { id: 6, label: "6. Check", title: "Check yourself" },
+  ];
+
+  const stepBarEl = document.getElementById("stepBar");
+  const stepCounterLabel = document.getElementById("stepCounterLabel");
+  const stepHeadingEl = document.getElementById("stepHeading");
+  const countersWrapEl = document.getElementById("countersWrap");
+  const cmpChipEl = document.getElementById("cmpChip");
+  const lvlChipEl = document.getElementById("lvlChip");
+  const cmpLabelEl = document.getElementById("cmpLabel");
+  const cmpCountEl = document.getElementById("cmpCount");
+  const lvlCountEl = document.getElementById("lvlCount");
+  const instructionEl = document.getElementById("instructionLine");
+  const stageEl = document.getElementById("stageArea");
+  const captionEl = document.getElementById("captionBox");
+  const controlsBarEl = document.getElementById("controlsBar");
+  const stepActionsEl = document.getElementById("stepActions");
+  const backBtn = document.getElementById("backBtn");
+  const nextBtn = document.getElementById("nextBtn");
+
+  // Compute sorted n=32 baselines once at load for B6 / A5 captions
+  const SORTED_32_BASE = Array.from({ length: 32 }, (_, i) => i + 1);
+  const MS_SORTED_32 = mergeSortTrace(SORTED_32_BASE).totalComparisons;
+  const QS_SORTED_32 = quickSortFirstPivotCount(SORTED_32_BASE).comparisons;
+
+  let currentStep = 1;
+  let activeTimer = null;
+  let speedMs = 850; // Slow default (700-900 ms)
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function updateControlsBarHeight() {
+    if (!controlsBarEl) return;
+    const h = Math.ceil(controlsBarEl.getBoundingClientRect().height);
+    if (h > 0) {
+      document.documentElement.style.setProperty("--bar-h", `${h}px`);
+    }
+  }
+
+  if (typeof ResizeObserver !== "undefined" && controlsBarEl) {
+    const ro = new ResizeObserver(() => updateControlsBarHeight());
+    ro.observe(controlsBarEl);
+  }
+  window.addEventListener("resize", updateControlsBarHeight);
+
+  function clearActiveTimer() {
+    if (activeTimer !== null) {
+      clearTimeout(activeTimer);
+      activeTimer = null;
+    }
+  }
+
+  function setCaption(text, tone) {
+    captionEl.textContent = text;
+    captionEl.className = "caption-box" + (tone ? " " + tone : "");
+  }
+
+  // B11: show counters only where meaningful without header height jump
+  function setCounters(comparisons, levelText, opts) {
+    const o = opts || {};
+    const showCmp = o.showCmp !== false;
+    const showLvl = o.showLvl !== false;
+    if (!showCmp && !showLvl) {
+      countersWrapEl.classList.add("is-hidden");
+      countersWrapEl.setAttribute("aria-hidden", "true");
+    } else {
+      countersWrapEl.classList.remove("is-hidden");
+      countersWrapEl.removeAttribute("aria-hidden");
+      cmpChipEl.hidden = !showCmp;
+      lvlChipEl.hidden = !showLvl;
+    }
+    cmpLabelEl.textContent = o.cmpLabel || "comparisons";
+    cmpCountEl.textContent = String(comparisons);
+    lvlCountEl.textContent = String(levelText);
+  }
+
+  function focusBySelector(selector) {
+    const el = document.querySelector(selector);
+    if (el && !el.disabled) {
+      el.focus({ preventScroll: true });
+      return true;
+    }
+    return false;
+  }
+
+  function makeCompactButtonHTML(fullText, shortText) {
+    return `<span class="btn-full">${fullText}</span><span class="btn-short" aria-hidden="true">${shortText}</span>`;
+  }
+
+  function computeStep3SplitRows(arr, trace) {
+    const maxDepth = trace.splits.reduce((acc, s) => Math.max(acc, s.depth), 0);
+    let current = [{ start: 0, end: arr.length - 1, vals: arr.slice(), side: "neutral" }];
+    const rows = [
+      {
+        label: "input",
+        pieces: current.map((p) => ({ ...p, vals: p.vals.slice() })),
+      },
+    ];
+
+    for (let d = 1; d <= maxDepth; d++) {
+      const next = [];
+      const levelSplits = trace.splits.filter((s) => s.depth === d);
+      current.forEach((piece) => {
+        const sp = levelSplits.find((s) => s.start === piece.start && s.end === piece.end);
+        if (sp) {
+          next.push({
+            start: sp.start,
+            end: sp.mid,
+            vals: arr.slice(sp.start, sp.mid + 1),
+            side: "left",
+          });
+          next.push({
+            start: sp.mid + 1,
+            end: sp.end,
+            vals: arr.slice(sp.mid + 1, sp.end + 1),
+            side: "right",
+          });
+        } else {
+          // Single element not split again keeps its parent side colour
+          next.push({ ...piece, vals: piece.vals.slice() });
+        }
+      });
+      rows.push({
+        label: `split ${d}`,
+        splits: levelSplits,
+        pieces: next.map((p) => ({ ...p, vals: p.vals.slice() })),
+      });
+      current = next;
+    }
+    return rows;
+  }
+
+  function formatStep3SplitCaption(phase, splits) {
+    if (phase === 0) {
+      return `Ready to split [5, 8, 2, 7, 1, 4] at mid = (0 + 5) / 2 = ${splits[0].mid}. Tap Split ▸.`;
+    }
+    if (phase === 1) {
+      const s0 = splits[0];
+      return `Split at mid = (${s0.start} + ${s0.end}) / 2 = ${s0.mid}. Integer division rounds down, so the left half gets the extra element when the length is odd.`;
+    }
+    if (phase === 2) {
+      const s1 = splits[1];
+      const s3 = splits[3];
+      return `Split the halves: [5, 8, 2] uses mid = (${s1.start} + ${s1.end}) / 2 = ${s1.mid}; [7, 1, 4] uses mid = (${s3.start} + ${s3.end}) / 2 = ${s3.mid}.`;
+    }
+    const s2 = splits[2];
+    const s4 = splits[4];
+    return `Split the pairs: [5, 8] uses mid = (${s2.start} + ${s2.end}) / 2 = ${s2.mid}, [7, 1] uses mid = (${s4.start} + ${s4.end}) / 2 = ${s4.mid}. Now every piece is a single element, and one element on its own is already sorted. Notice the comparison counter is still 0: splitting costs no comparisons.`;
+  }
+
+  function computeCurrentPiecesHistory(arr, trace) {
+    let pieces = arr.map((v, i) => ({ start: i, end: i, vals: [v] }));
+    const history = [pieces.map((p) => ({ ...p, vals: p.vals.slice() }))];
+    trace.merges.forEach((m) => {
+      const next = [];
+      let inserted = false;
+      for (let i = 0; i < pieces.length; i++) {
+        const p = pieces[i];
+        if (p.start >= m.s1 && p.end <= m.e2) {
+          if (!inserted) {
+            next.push({ start: m.s1, end: m.e2, vals: m.mergedVals.slice() });
+            inserted = true;
+          }
+        } else {
+          next.push({ ...p, vals: p.vals.slice() });
+        }
+      }
+      pieces = next;
+      history.push(pieces.map((p) => ({ ...p, vals: p.vals.slice() })));
+    });
+    return history;
+  }
+
+  function formatLastComparisonEmptyCaption(takenSide, lv, rv) {
+    const cmpText = takenSide === "left" ? `${lv} <= ${rv}` : `${rv} < ${lv}`;
+    const movedVal = takenSide === "left" ? lv : rv;
+    const otherSide = takenSide === "left" ? "right" : "left";
+    return `${cmpText}, so ${movedVal} moves from the ${takenSide} front. The ${takenSide} pile is now empty. The rest of the ${otherSide} pile is already sorted, so tap Copy the rest. No more comparisons.`;
+  }
+
+  function renderStepBar() {
+    stepBarEl.innerHTML = "";
+    STEPS_META.forEach((s) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "step-pill";
+      const numSpan = document.createElement("span");
+      numSpan.textContent = String(s.id);
+      const txtSpan = document.createElement("span");
+      txtSpan.className = "pill-text";
+      txtSpan.textContent = s.label.replace(/^\d+\.\s*/, "");
+      btn.appendChild(numSpan);
+      btn.appendChild(txtSpan);
+      btn.setAttribute("aria-label", s.label);
+      if (s.id === currentStep) {
+        btn.setAttribute("aria-current", "step");
+      }
+      btn.addEventListener("click", () => goToStep(s.id));
+      stepBarEl.appendChild(btn);
+    });
+    stepCounterLabel.textContent = `Step ${currentStep} of 6`;
+    backBtn.disabled = currentStep === 1;
+    nextBtn.disabled = currentStep === 6;
+  }
+
+  function updateNavPrimary(stepDone) {
+    if (stepDone && currentStep < 6) {
+      nextBtn.className = "btn btn-primary";
+    } else {
+      nextBtn.className = "btn";
+    }
+  }
+
+  // Helper to build interactive two-pile zipper (used in Step 1 and Step 3)
+  function buildZipperDOM(opts) {
+    const {
+      leftArr,
+      leftIdx,
+      rightArr,
+      rightIdx,
+      outputArr,
+      totalSlots,
+      hintSide,
+      locked,
+      origArr,
+      justFilledTmpIdx,
+      justFilledOrigIdx,
+      onPickFront,
+      onCopyRest,
+    } = opts;
+
+    const onePileEmpty = leftIdx >= leftArr.length || rightIdx >= rightArr.length;
+    const pilesWrap = document.createElement("div");
+    pilesWrap.className = "piles-wrap";
+
+    function createPile(sideName, arr, frontIdx) {
+      const box = document.createElement("div");
+      box.className = `pile-box ${sideName}-pile`;
+
+      const head = document.createElement("div");
+      head.className = "pile-header";
+      const tag = document.createElement("span");
+      tag.className = `side-tag ${sideName}`;
+      tag.textContent = sideName;
+      const cnt = document.createElement("span");
+      cnt.className = "pile-count";
+      const remaining = arr.length - frontIdx;
+      cnt.textContent = remaining === 0 ? "empty" : `${remaining} left`;
+      head.appendChild(tag);
+      head.appendChild(cnt);
+      box.appendChild(head);
+
+      const items = document.createElement("div");
+      items.className = "pile-items";
+
+      if (remaining === 0) {
+        const emptyMsg = document.createElement("div");
+        emptyMsg.className = "empty-pile-msg";
+        emptyMsg.textContent = "Pile empty";
+        items.appendChild(emptyMsg);
+      } else {
+        for (let i = frontIdx; i < arr.length; i++) {
+          const isFront = i === frontIdx;
+          const wrap = document.createElement("div");
+          wrap.className = "tile-slot-wrap";
+          if (isFront) {
+            const ftag = document.createElement("span");
+            ftag.className = "front-tag" + (onePileEmpty ? " copy-tag" : "");
+            ftag.textContent = onePileEmpty ? "copy rest" : "front";
+            wrap.appendChild(ftag);
+          }
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `tile-btn ${sideName}-tile ${isFront ? "is-front" : "is-inactive"}`;
+          if (isFront && hintSide === sideName) {
+            btn.classList.add("is-hint");
+          }
+          btn.textContent = String(arr[i]);
+          if (isFront && !locked) {
+            btn.dataset.side = sideName;
+            if (onePileEmpty && onCopyRest) {
+              btn.setAttribute("aria-label", `${sideName} front ${arr[i]}, copy the rest`);
+              btn.addEventListener("click", () => onCopyRest(sideName));
+            } else if (!onePileEmpty) {
+              btn.setAttribute("aria-label", `${sideName} front ${arr[i]}`);
+              btn.addEventListener("click", () => onPickFront(sideName));
+            } else {
+              btn.disabled = true;
+              btn.setAttribute("aria-disabled", "true");
+            }
+          } else {
+            btn.disabled = true;
+            btn.setAttribute("aria-disabled", "true");
+          }
+          wrap.appendChild(btn);
+          items.appendChild(wrap);
+        }
+      }
+      box.appendChild(items);
+      return box;
+    }
+
+    pilesWrap.appendChild(createPile("left", leftArr, leftIdx));
+    pilesWrap.appendChild(createPile("right", rightArr, rightIdx));
+    stageEl.appendChild(pilesWrap);
+
+    const seam = document.createElement("div");
+    seam.className = "zipper-seam";
+    seam.innerHTML = `<span class="zipper-line"></span><span>zipper output</span><span class="zipper-line"></span>`;
+    stageEl.appendChild(seam);
+
+    const outWrap = document.createElement("div");
+    outWrap.className = "output-wrap";
+    const outHead = document.createElement("div");
+    outHead.className = "output-head";
+    outHead.innerHTML = `<span>tmp (extra array)</span><span>${outputArr.length} / ${totalSlots}</span>`;
+    outWrap.appendChild(outHead);
+
+    const slots = document.createElement("div");
+    slots.className = "output-slots" + (totalSlots === 6 ? " six" : totalSlots === 4 ? " four" : "");
+    for (let i = 0; i < totalSlots; i++) {
+      const slot = document.createElement("div");
+      const isJust = typeof justFilledTmpIdx === "number" && i === justFilledTmpIdx;
+      slot.className = "out-slot" + (i < outputArr.length ? " filled" + (isJust ? " just-filled" : "") : "");
+      slot.textContent = i < outputArr.length ? String(outputArr[i]) : "";
+      slots.appendChild(slot);
+    }
+    outWrap.appendChild(slots);
+    stageEl.appendChild(outWrap);
+
+    if (origArr) {
+      const aWrap = document.createElement("div");
+      aWrap.className = "output-wrap";
+      const filledCount = origArr.filter((v) => v !== null).length;
+      const aHead = document.createElement("div");
+      aHead.className = "output-head";
+      aHead.innerHTML = `<span>A (original array)</span><span>${filledCount} / ${totalSlots}</span>`;
+      aWrap.appendChild(aHead);
+
+      const aSlots = document.createElement("div");
+      aSlots.className = "output-slots" + (totalSlots === 6 ? " six" : totalSlots === 4 ? " four" : "");
+      for (let i = 0; i < totalSlots; i++) {
+        const slot = document.createElement("div");
+        const val = origArr[i];
+        const isJustOrig = typeof justFilledOrigIdx === "number" && i === justFilledOrigIdx;
+        slot.className = "out-slot" + (val !== null ? " filled" + (isJustOrig ? " just-filled" : "") : "");
+        slot.textContent = val !== null ? String(val) : "";
+        aSlots.appendChild(slot);
+      }
+      aWrap.appendChild(aSlots);
+      stageEl.appendChild(aWrap);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Step 1: Zip Two Piles Yourself
+  // ---------------------------------------------------------------------------
+  let s1State = null;
+
+  const STEP1_LEFT = [2, 4, 6, 9];
+  const STEP1_RIGHT = [1, 3, 7, 8];
+  const STEP1_GUESS_OPTIONS = [4, STEP1_LEFT.length + STEP1_RIGHT.length - 1, 8, 16];
+
+  function initStep1() {
+    clearActiveTimer();
+    s1State = {
+      left: STEP1_LEFT.slice(),
+      right: STEP1_RIGHT.slice(),
+      li: 0,
+      ri: 0,
+      out: [],
+      origArr: null,
+      copyBackIdx: 0,
+      copyingBack: false,
+      justFilledTmpIdx: null,
+      justFilledOrigIdx: null,
+      cmps: 0,
+      guessed: false,
+      guessedRight: false,
+      done: false,
+      caption: "Answer the question above to unlock the two piles.",
+      tone: "",
+      codeLine: "m_tmp",
+    };
+    renderStep1();
+  }
+
+  function renderStep1(focusSelector) {
+    const st = s1State;
+    instructionEl.textContent = st.guessed
+      ? "Tap the smaller front. It goes next into tmp."
+      : "First predict the worst-case comparisons to merge these two piles.";
+    setCounters(st.cmps, "1", { showCmp: true, showLvl: false });
+    setCaption(st.caption, st.tone);
+    renderCodePanel(st.codeLine);
+
+    stageEl.innerHTML = "";
+
+    if (!st.guessed) {
+      const qCard = document.createElement("div");
+      qCard.className = "predict-card";
+      const q = document.createElement("p");
+      q.className = "predict-q";
+      q.textContent = "To merge these two piles of 4, what is the most comparisons you could need?";
+      qCard.appendChild(q);
+
+      const row = document.createElement("div");
+      row.className = "choice-row";
+      const correctMax = st.left.length + st.right.length - 1;
+      STEP1_GUESS_OPTIONS.forEach((val) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.dataset.correct = String(val === correctMax);
+        b.textContent = String(val);
+        b.addEventListener("click", () => {
+          st.guessed = true;
+          st.guessedRight = val === correctMax;
+          st.codeLine = "m_while";
+          const exp = `Each comparison moves one card into tmp, and the last card never needs one: ${st.left.length} + ${st.right.length} − 1 = ${correctMax}.`;
+          st.caption = st.guessedRight ? `Yes. ${exp}` : `Not quite. ${exp}`;
+          st.tone = st.guessedRight ? "success" : "";
+          renderStep1('.tile-btn.is-front[data-side="left"]');
+        });
+        row.appendChild(b);
+      });
+      qCard.appendChild(row);
+      stageEl.appendChild(qCard);
+    }
+
+    buildZipperDOM({
+      leftArr: st.left,
+      leftIdx: st.li,
+      rightArr: st.right,
+      rightIdx: st.ri,
+      outputArr: st.out,
+      totalSlots: 8,
+      hintSide: null,
+      locked: !st.guessed || st.copyingBack || st.done,
+      origArr: st.origArr,
+      justFilledTmpIdx: st.justFilledTmpIdx,
+      justFilledOrigIdx: st.justFilledOrigIdx,
+      onPickFront: handleStep1Pick,
+      onCopyRest: handleStep1CopyRest,
+    });
+
+    stepActionsEl.innerHTML = "";
+    const oneEmpty = st.guessed && (st.li >= st.left.length || st.ri >= st.right.length) && !st.copyingBack && !st.done;
+    if (oneEmpty) {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.id = "copyRestBtn";
+      copyBtn.className = "btn btn-primary";
+      copyBtn.innerHTML = makeCompactButtonHTML("Copy the rest", "Copy rest");
+      copyBtn.setAttribute("aria-label", "Copy the rest");
+      copyBtn.addEventListener("click", () => handleStep1CopyRest("btn"));
+      stepActionsEl.appendChild(copyBtn);
+    }
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn";
+    resetBtn.innerHTML = makeCompactButtonHTML("Reset ↺", "↺");
+    resetBtn.setAttribute("aria-label", "Reset");
+    resetBtn.addEventListener("click", () => {
+      initStep1();
+      focusBySelector(".predict-card .btn");
+    });
+    stepActionsEl.appendChild(resetBtn);
+
+    updateNavPrimary(st.done);
+    updateControlsBarHeight();
+
+    if (focusSelector) {
+      if (st.done) {
+        nextBtn.focus({ preventScroll: true });
+      } else if (!focusBySelector(focusSelector)) {
+        focusBySelector(".tile-btn.is-front");
+      }
+    }
+  }
+
+  function handleStep1Pick(side) {
+    const st = s1State;
+    if (!st.guessed || st.done || st.copyingBack || st.li >= st.left.length || st.ri >= st.right.length) return;
+    const lv = st.left[st.li];
+    const rv = st.right[st.ri];
+    const expected = lv <= rv ? "left" : "right";
+
+    if (side !== expected) {
+      const smaller = Math.min(lv, rv);
+      const larger = Math.max(lv, rv);
+      st.caption = `${smaller} is smaller than ${larger}, so take ${smaller}.`;
+      st.tone = "calm-warn";
+      st.codeLine = "if_le";
+      renderStep1(`.tile-btn.is-front[data-side="${expected}"]`);
+      return;
+    }
+
+    st.cmps += 1;
+    if (side === "left") {
+      st.out.push(lv);
+      st.li += 1;
+      st.codeLine = "if_le";
+      st.caption = `${lv} <= ${rv}, so ${lv} moves from the left front into tmp.`;
+    } else {
+      st.out.push(rv);
+      st.ri += 1;
+      st.codeLine = "else_take";
+      st.caption = `${rv} < ${lv}, so ${rv} moves from the right front into tmp.`;
+    }
+    st.justFilledTmpIdx = st.out.length - 1;
+    st.justFilledOrigIdx = null;
+    st.tone = "";
+
+    let nextFocus = `.tile-btn.is-front[data-side="${side}"]`;
+    if (st.li >= st.left.length || st.ri >= st.right.length) {
+      st.caption = formatLastComparisonEmptyCaption(side, lv, rv);
+      st.codeLine = st.li < st.left.length ? "copy_left" : "copy_right";
+      nextFocus = "#copyRestBtn";
+    }
+    renderStep1(nextFocus);
+  }
+
+  function finishStep1CopyBack() {
+    const st = s1State;
+    st.copyingBack = false;
+    st.done = true;
+    st.justFilledTmpIdx = null;
+    st.justFilledOrigIdx = null;
+    st.codeLine = "copy_back";
+    const predPhrase = st.guessedRight ? ", as you predicted" : "";
+    st.caption = `8 elements, 7 comparisons: n − 1 at most${predPhrase}. tmp is copied back into A. That extra array is why merge sort needs O(n) extra space.`;
+    st.tone = "success";
+    renderStep1("#nextBtn");
+  }
+
+  function step1CopyBackTick() {
+    const st = s1State;
+    if (currentStep !== 1 || !st || !st.copyingBack) return;
+    if (st.copyBackIdx < st.out.length) {
+      st.origArr[st.copyBackIdx] = st.out[st.copyBackIdx];
+      st.justFilledTmpIdx = null;
+      st.justFilledOrigIdx = st.copyBackIdx;
+      st.copyBackIdx += 1;
+      if (st.copyBackIdx < st.out.length) {
+        renderStep1();
+        activeTimer = setTimeout(step1CopyBackTick, 170);
+      } else {
+        finishStep1CopyBack();
+      }
+    }
+  }
+
+  function handleStep1CopyRest() {
+    const st = s1State;
+    if (st.copyingBack || st.done) return;
+    while (st.li < st.left.length) {
+      st.out.push(st.left[st.li++]);
+    }
+    while (st.ri < st.right.length) {
+      st.out.push(st.right[st.ri++]);
+    }
+    st.origArr = new Array(st.out.length).fill(null);
+    st.copyBackIdx = 0;
+    st.justFilledTmpIdx = null;
+    st.justFilledOrigIdx = null;
+    st.codeLine = "copy_back";
+    st.caption = "tmp is copied back into A. That extra array is why merge sort needs O(n) extra space.";
+    st.tone = "";
+
+    if (reducedMotion) {
+      st.origArr = st.out.slice();
+      st.copyBackIdx = st.out.length;
+      finishStep1CopyBack();
+    } else {
+      st.copyingBack = true;
+      st.origArr[0] = st.out[0];
+      st.justFilledOrigIdx = 0;
+      st.copyBackIdx = 1;
+      renderStep1();
+      activeTimer = setTimeout(step1CopyBackTick, 170);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. Step 2: Watch the Whole Sort (generated from real trace)
+  // ---------------------------------------------------------------------------
+  let s2State = null;
+
+  function buildStep2Frames(showAllComparisons) {
+    const input = [6, 2, 9, 4, 1, 7, 3, 8];
+    const trace = mergeSortTrace(input);
+    const frames = [];
+
+    let rows = {
+      0: [{ vals: [6, 2, 9, 4, 1, 7, 3, 8], style: "neutral", seam: false }],
+      1: [],
+      2: [],
+      3: [],
+    };
+    let completedWork = { 0: false, 1: false, 2: false };
+    let totalCmps = 0;
+
+    function pushFrame(patch) {
+      frames.push({
+        mergeIdx: patch.mergeIdx !== undefined ? patch.mergeIdx : -1,
+        rows: JSON.parse(JSON.stringify(rows)),
+        completedWork: { ...completedWork },
+        totalCmps,
+        activeZip: patch.activeZip || null,
+        askNextMergeQuestion: Boolean(patch.askNextMergeQuestion),
+        showHalving: Boolean(patch.showHalving),
+        level: patch.level || "0",
+        codeLine: patch.codeLine || "ms_sig",
+        caption: patch.caption,
+        tone: patch.tone || "",
+        done: Boolean(patch.done),
+      });
+    }
+
+    pushFrame({
+      mergeIdx: -1,
+      level: "0",
+      codeLine: "ms_sig",
+      caption: "Unsorted array of 8 elements at level 0, ready to split.",
+    });
+
+    rows[0] = [{ vals: [6, 2, 9, 4, 1, 7, 3, 8], style: "neutral", seam: true }];
+    rows[1] = [
+      { vals: [6, 2, 9, 4], style: "left" },
+      { vals: [1, 7, 3, 8], style: "right" },
+    ];
+    pushFrame({
+      mergeIdx: -1,
+      level: "1",
+      codeLine: "ms_mid",
+      caption: "Split at mid = 3 into two halves of 4 (level 1).",
+    });
+
+    rows[2] = [
+      { vals: [6, 2], style: "left" },
+      { vals: [9, 4], style: "right" },
+      { vals: [1, 7], style: "left" },
+      { vals: [3, 8], style: "right" },
+    ];
+    pushFrame({
+      mergeIdx: -1,
+      level: "2",
+      codeLine: "ms_left",
+      caption: "Split each half again into pairs (level 2).",
+    });
+
+    rows[3] = input.map((v, i) => ({ vals: [v], style: i % 2 === 0 ? "left" : "right" }));
+    pushFrame({
+      mergeIdx: -1,
+      level: "3",
+      codeLine: "ms_if",
+      caption: "Down to single elements at level 3. One element alone is already sorted. Notice the comparison counter is still 0: splitting costs no comparisons. All the work happens while merging. (We show all splits of a level together; the code itself splits the left half first.)",
+    });
+
+    const targetMap = [
+      { row: 2, grpIdx: 0 }, // merge 0: [6]+[2] -> [2,6]
+      { row: 2, grpIdx: 1 }, // merge 1: [9]+[4] -> [4,9]
+      { row: 1, grpIdx: 0 }, // merge 2: [2,6]+[4,9] -> [2,4,6,9] (merge 3: left half done!)
+      { row: 2, grpIdx: 2 }, // merge 3: [1]+[7] -> [1,7]
+      { row: 2, grpIdx: 3 }, // merge 4: [3]+[8] -> [3,8]
+      { row: 1, grpIdx: 1 }, // merge 5: [1,7]+[3,8] -> [1,3,7,8]
+      { row: 0, grpIdx: 0 }, // merge 6: [2,4,6,9]+[1,3,7,8] -> [1..9]
+    ];
+
+    trace.merges.forEach((m, mIdx) => {
+      const isFinal = mIdx === 6;
+      const expandThis = showAllComparisons || isFinal;
+      const tgt = targetMap[mIdx];
+      const mergeLevelStr = String(m.depth - 1);
+
+      if (expandThis) {
+        let li = 0;
+        let ri = 0;
+        const out = [];
+        m.steps.forEach((step) => {
+          if (step.type === "compare") {
+            totalCmps += 1;
+            const taken = step.take;
+            if (taken === "left") li += 1;
+            else ri += 1;
+            out.push(step.item.v);
+            pushFrame({
+              mergeIdx: mIdx,
+              level: mergeLevelStr,
+              codeLine: step.line,
+              activeZip: {
+                left: m.leftVals,
+                right: m.rightVals,
+                li: taken === "left" ? li - 1 : li,
+                ri: taken === "right" ? ri - 1 : ri,
+                out: out.slice(),
+                title: `Merge ${mIdx + 1} of 7 (into level ${mergeLevelStr}): [${m.leftVals.join(",")}] + [${m.rightVals.join(",")}]`,
+              },
+              caption:
+                taken === "left"
+                  ? `Compare fronts ${step.leftVal} and ${step.rightVal}: take ${step.item.v} from left.`
+                  : `Compare fronts ${step.leftVal} and ${step.rightVal}: take ${step.item.v} from right.`,
+            });
+          } else {
+            if (step.take === "left") li += 1;
+            else ri += 1;
+            out.push(step.item.v);
+            pushFrame({
+              mergeIdx: mIdx,
+              level: mergeLevelStr,
+              codeLine: step.line,
+              activeZip: {
+                left: m.leftVals,
+                right: m.rightVals,
+                li: m.leftVals.length,
+                ri: m.rightVals.length,
+                out: out.slice(),
+                title: `Merge ${mIdx + 1} of 7 (into level ${mergeLevelStr}): copying rest`,
+              },
+              caption: `One pile is empty: copy ${step.item.v} without comparing.`,
+            });
+          }
+        });
+      } else {
+        totalCmps += m.comparisons;
+      }
+
+      rows[tgt.row][tgt.grpIdx] = { vals: m.mergedVals.slice(), style: "merged" };
+      if (mIdx === 4) completedWork[2] = true; // all 4 pairs into level 2 merged
+      if (mIdx === 5) completedWork[1] = true; // both 4-runs into level 1 merged
+      if (mIdx === 6) completedWork[0] = true; // final 8-run into level 0 merged
+
+      const mergeDoneCaption =
+        mIdx === 2
+          ? `Left half sorted: [${m.mergedVals.join(", ")}] is complete at level 1 before the right half has been touched.`
+          : `Zipped [${m.leftVals.join(", ")}] + [${m.rightVals.join(", ")}] → [${m.mergedVals.join(", ")}] into level ${mergeLevelStr} (${m.comparisons} comparison${m.comparisons > 1 ? "s" : ""}).`;
+
+      if (!expandThis) {
+        pushFrame({
+          mergeIdx: mIdx,
+          level: mergeLevelStr,
+          codeLine: "ms_merge",
+          askNextMergeQuestion: mIdx === 1,
+          activeZip: {
+            left: m.leftVals,
+            right: m.rightVals,
+            li: m.leftVals.length,
+            ri: m.rightVals.length,
+            out: m.mergedVals.slice(),
+            title: `Merge ${mIdx + 1} of 7 (into level ${mergeLevelStr}, +${m.comparisons} comparison${m.comparisons > 1 ? "s" : ""})`,
+          },
+          caption: mergeDoneCaption,
+        });
+      } else if (mIdx < 6) {
+        pushFrame({
+          mergeIdx: mIdx,
+          level: mergeLevelStr,
+          codeLine: "copy_back",
+          askNextMergeQuestion: mIdx === 1,
+          caption: mergeDoneCaption,
+        });
+      }
+    });
+
+    pushFrame({
+      mergeIdx: 7,
+      level: "0",
+      codeLine: "ms_end2",
+      showHalving: true,
+      caption: `8 → 4 → 2 → 1: you can halve 8 three times, so there are 3 levels (log₂ 8 = 3). Each level's merges handle all 8 elements, so the bound is 3 × 8 = 24, and the real count was ${trace.totalComparisons}. For a million elements you only need 20 levels.`,
+      tone: "success",
+      done: true,
+    });
+
+    return frames;
+  }
+
+  window.buildStep2Frames = buildStep2Frames;
+
+  function initStep2(keepOptions) {
+    clearActiveTimer();
+    const showAll = keepOptions && s2State ? s2State.showAll : false;
+    const optionsOpen = keepOptions && s2State ? s2State.optionsOpen : (window.innerWidth >= 640 && window.innerHeight > 460);
+    const frames = buildStep2Frames(showAll);
+    s2State = {
+      showAll,
+      optionsOpen,
+      frames,
+      idx: 0,
+      playing: false,
+      questionAnswered: false,
+      questionFeedback: "",
+      questionCorrect: false,
+    };
+    renderStep2();
+  }
+
+  function renderStep2(focusSelector, scrollQuestion) {
+    const st = s2State;
+    const frame = st.frames[st.idx];
+    const showingQuestionCard = Boolean(frame.askNextMergeQuestion);
+    const waitingQuestion = showingQuestionCard && !st.questionAnswered;
+    if (waitingQuestion && st.playing) {
+      st.playing = false;
+      clearActiveTimer();
+    }
+
+    instructionEl.textContent =
+      "Press Step. First the array is split down to single elements, then pieces are merged back up. Merge sort finishes the whole left half before it starts the right half.";
+    setCounters(frame.totalCmps, frame.level, { showCmp: true, showLvl: true });
+    setCaption(waitingQuestion ? "Answer the question above." : frame.caption, waitingQuestion ? "" : frame.tone);
+    renderCodePanel(frame.codeLine);
+
+    stageEl.innerHTML = "";
+    const treeWrap = document.createElement("div");
+    treeWrap.className = "tree-layout";
+
+    const rowDefs = [
+      { key: 0, label: "level 0", workLevel: 0 },
+      { key: 1, label: "level 1", workLevel: 1 },
+      { key: 2, label: "level 2", workLevel: 2 },
+      { key: 3, label: "level 3", workLevel: null },
+    ];
+
+    rowDefs.forEach((def) => {
+      const pieces = frame.rows[def.key];
+      if (!pieces || pieces.length === 0) return;
+
+      const rowEl = document.createElement("div");
+      rowEl.className = "tree-level-row";
+
+      const headEl = document.createElement("div");
+      headEl.className = "tree-lvl-head";
+
+      const lbl = document.createElement("span");
+      lbl.className = "tree-lvl-label";
+      lbl.textContent = def.label;
+      headEl.appendChild(lbl);
+
+      if (def.workLevel !== null && window.innerWidth < 640) {
+        const badge = document.createElement("span");
+        const isDone = frame.completedWork[def.workLevel];
+        badge.className = "level-work-badge" + (isDone ? " done" : "");
+        badge.textContent = isDone ? "work on this level: 8 elements" : "pending";
+        headEl.appendChild(badge);
+      }
+
+      rowEl.appendChild(headEl);
+
+      const grpsEl = document.createElement("div");
+      grpsEl.className = "tree-groups";
+
+      pieces.forEach((g) => {
+        const grp = document.createElement("div");
+        const styleClass =
+          g.style === "left"
+            ? "left-grp"
+            : g.style === "right"
+            ? "right-grp"
+            : g.style === "merged"
+            ? "merged-grp"
+            : "";
+        grp.className = `tree-group ${styleClass}`;
+        g.vals.forEach((v, i) => {
+          const mt = document.createElement("span");
+          mt.className = "mini-tile";
+          mt.textContent = String(v);
+          if (g.seam && i === 3) {
+            mt.style.borderRight = "2.5px dashed #B56212";
+          }
+          grp.appendChild(mt);
+        });
+        grpsEl.appendChild(grp);
+      });
+      rowEl.appendChild(grpsEl);
+
+      if (def.workLevel !== null && window.innerWidth >= 640) {
+        const badge = document.createElement("span");
+        const isDone = frame.completedWork[def.workLevel];
+        badge.className = "level-work-badge" + (isDone ? " done" : "");
+        badge.textContent = isDone ? "work on this level: 8 elements" : "pending";
+        rowEl.appendChild(badge);
+      }
+
+      treeWrap.appendChild(rowEl);
+    });
+
+    if (frame.showHalving) {
+      const halveRow = document.createElement("div");
+      halveRow.className = "pieces-row";
+      halveRow.innerHTML = `<span class="badge-pill">halving: 8 → 4 → 2 → 1 (3 levels = log₂ 8)</span>`;
+      treeWrap.appendChild(halveRow);
+    }
+
+    if (frame.activeZip) {
+      const z = frame.activeZip;
+      const az = document.createElement("div");
+      az.className = "active-zipper-panel";
+
+      const title = document.createElement("div");
+      title.style.fontSize = "0.82rem";
+      title.style.fontWeight = "700";
+      title.style.color = "var(--left)";
+      title.textContent = z.title;
+      az.appendChild(title);
+
+      const row = document.createElement("div");
+      row.className = "active-zipper-row";
+
+      const lp = document.createElement("div");
+      lp.className = "zip-pile-inline left";
+      z.left.forEach((v, i) => {
+        const t = document.createElement("span");
+        t.className = "mini-tile" + (i < z.li ? " used-mini" : i === z.li ? " front-mini" : "");
+        t.textContent = String(v);
+        lp.appendChild(t);
+      });
+
+      const plus = document.createElement("span");
+      plus.textContent = "+";
+      plus.style.fontWeight = "700";
+
+      const rp = document.createElement("div");
+      rp.className = "zip-pile-inline right";
+      z.right.forEach((v, i) => {
+        const t = document.createElement("span");
+        t.className = "mini-tile" + (i < z.ri ? " used-mini" : i === z.ri ? " front-mini" : "");
+        t.textContent = String(v);
+        rp.appendChild(t);
+      });
+
+      const arrow = document.createElement("span");
+      arrow.textContent = "→";
+      arrow.style.fontWeight = "700";
+
+      const op = document.createElement("div");
+      op.className = "zip-pile-inline merged";
+      z.out.forEach((v) => {
+        const t = document.createElement("span");
+        t.className = "mini-tile";
+        t.textContent = String(v);
+        op.appendChild(t);
+      });
+
+      row.append(lp, plus, rp, arrow, op);
+      az.appendChild(row);
+      treeWrap.appendChild(az);
+    }
+
+    function advanceStep2OneFrame() {
+      st.playing = false;
+      clearActiveTimer();
+      if (st.idx < st.frames.length - 1) {
+        st.idx += 1;
+        const fNow = st.frames[st.idx];
+        const doneNow = st.idx >= st.frames.length - 1;
+        if (fNow.askNextMergeQuestion && !st.questionAnswered) {
+          renderStep2("#step2QuestionCard .btn", true);
+        } else {
+          renderStep2(doneNow ? "#nextBtn" : "#step2StepBtn", Boolean(fNow.askNextMergeQuestion));
+        }
+      }
+    }
+
+    if (showingQuestionCard) {
+      const qCard = document.createElement("div");
+      qCard.className = "predict-card";
+      qCard.id = "step2QuestionCard";
+      const q = document.createElement("p");
+      q.className = "predict-q";
+      q.textContent = "Which merge happens next?";
+      qCard.appendChild(q);
+
+      if (!st.questionAnswered) {
+        const row = document.createElement("div");
+        row.className = "choice-row";
+        [
+          { id: "left_merge", label: "[2, 6] + [4, 9]" },
+          { id: "right_merge", label: "[1] + [7]" },
+        ].forEach((opt) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn";
+          b.textContent = opt.label;
+          b.addEventListener("click", () => {
+            st.questionAnswered = true;
+            st.questionCorrect = opt.id === "left_merge";
+            st.questionFeedback = st.questionCorrect
+              ? "Yes. The left half is finished completely before the right half starts, because the recursive call mergesort(A, start, mid) has to return first."
+              : "Not quite. The code finishes mergesort(A, start, mid), the whole left half, before it even calls mergesort(A, mid+1, end). So [2, 6] + [4, 9] comes first.";
+            renderStep2("#step2ContinueBtn", true);
+          });
+          row.appendChild(b);
+        });
+        qCard.appendChild(row);
+      } else {
+        const fb = document.createElement("div");
+        fb.id = "step2QuestionFeedback";
+        fb.tabIndex = -1;
+        fb.className = "quiz-feedback " + (st.questionCorrect ? "ok" : "retry");
+        fb.textContent = st.questionFeedback;
+        qCard.appendChild(fb);
+
+        const contBtn = document.createElement("button");
+        contBtn.type = "button";
+        contBtn.id = "step2ContinueBtn";
+        contBtn.className = "btn btn-primary";
+        contBtn.textContent = "Continue ▸";
+        contBtn.addEventListener("click", advanceStep2OneFrame);
+        qCard.appendChild(contBtn);
+      }
+      treeWrap.appendChild(qCard);
+    }
+
+    // Hide Options row while the question card is showing so card + buttons sit higher
+    if (!showingQuestionCard) {
+      // Collapsible Options control (Speed + Show every comparison) inside stage
+      const optWrap = document.createElement("div");
+      optWrap.className = "options-wrap";
+      const optBtn = document.createElement("button");
+      optBtn.type = "button";
+      optBtn.id = "step2OptionsBtn";
+      optBtn.className = "btn";
+      optBtn.setAttribute("aria-expanded", String(st.optionsOpen));
+      optBtn.textContent = st.optionsOpen ? "Options ▴" : "Options ▾";
+      optBtn.addEventListener("click", () => {
+        st.optionsOpen = !st.optionsOpen;
+        renderStep2("#step2OptionsBtn");
+      });
+
+      const optDrawer = document.createElement("div");
+      optDrawer.className = "options-drawer";
+      optDrawer.hidden = !st.optionsOpen;
+
+      const speedWrap = document.createElement("div");
+      speedWrap.className = "speed-group";
+      speedWrap.setAttribute("role", "group");
+      speedWrap.setAttribute("aria-label", "Animation speed");
+      [
+        { label: "Slow", ms: 850 },
+        { label: "Normal", ms: 550 },
+        { label: "Fast", ms: 260 },
+      ].forEach((sp) => {
+        const sb = document.createElement("button");
+        sb.type = "button";
+        sb.className = "speed-btn";
+        sb.textContent = sp.label;
+        sb.setAttribute("aria-pressed", String(speedMs === sp.ms));
+        sb.addEventListener("click", () => {
+          speedMs = sp.ms;
+          renderStep2();
+        });
+        speedWrap.appendChild(sb);
+      });
+
+      const toggleLbl = document.createElement("label");
+      toggleLbl.className = "toggle-label";
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.id = "showAllCmpChk";
+      chk.checked = st.showAll;
+      chk.addEventListener("change", () => {
+        st.playing = false;
+        clearActiveTimer();
+        const prevMergeIdx = st.frames[st.idx].mergeIdx;
+        const prevIdx = st.idx;
+        st.showAll = chk.checked;
+        st.frames = buildStep2Frames(st.showAll);
+        if (prevMergeIdx === -1) {
+          st.idx = Math.min(prevIdx, st.frames.length - 1);
+        } else {
+          const matchIdx = st.frames.findIndex((f) => f.mergeIdx === prevMergeIdx);
+          st.idx = matchIdx >= 0 ? matchIdx : st.frames.length - 1;
+        }
+        renderStep2("#showAllCmpChk");
+      });
+      const spanTxt = document.createElement("span");
+      spanTxt.textContent = "Show every comparison";
+      toggleLbl.appendChild(chk);
+      toggleLbl.appendChild(spanTxt);
+
+      optDrawer.append(speedWrap, toggleLbl);
+      optWrap.append(optBtn, optDrawer);
+      treeWrap.appendChild(optWrap);
+    }
+
+    stageEl.appendChild(treeWrap);
+
+    // Sticky Action Controls: Step, Play/Pause, Reset
+    stepActionsEl.innerHTML = "";
+    const atEnd = st.idx >= st.frames.length - 1;
+    const stepBtn = document.createElement("button");
+    stepBtn.type = "button";
+    stepBtn.id = "step2StepBtn";
+    stepBtn.className = (atEnd || waitingQuestion) ? "btn" : "btn btn-primary";
+    stepBtn.textContent = "Step ▸";
+    stepBtn.disabled = atEnd || waitingQuestion;
+    stepBtn.addEventListener("click", advanceStep2OneFrame);
+
+    const playBtn = document.createElement("button");
+    playBtn.type = "button";
+    playBtn.id = "step2PlayBtn";
+    playBtn.className = "btn";
+    playBtn.textContent = st.playing ? "Pause ❚❚" : "Play ▶";
+    playBtn.disabled = atEnd || waitingQuestion;
+    playBtn.addEventListener("click", () => {
+      st.playing = !st.playing;
+      if (st.playing) {
+        scheduleStep2Tick();
+      } else {
+        clearActiveTimer();
+      }
+      renderStep2("#step2PlayBtn");
+    });
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn";
+    resetBtn.innerHTML = makeCompactButtonHTML("Reset ↺", "↺");
+    resetBtn.setAttribute("aria-label", "Reset");
+    resetBtn.addEventListener("click", () => {
+      initStep2(true);
+      focusBySelector("#step2StepBtn");
+    });
+
+    stepActionsEl.append(stepBtn, playBtn, resetBtn);
+    updateNavPrimary(frame.done);
+    updateControlsBarHeight();
+
+    if (focusSelector) {
+      focusBySelector(focusSelector);
+    }
+    if (scrollQuestion && showingQuestionCard) {
+      requestAnimationFrame(() => {
+        const cardEl = document.getElementById("step2QuestionCard");
+        if (cardEl && cardEl.scrollIntoView) {
+          cardEl.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+        }
+      });
+    }
+  }
+
+  function scheduleStep2Tick() {
+    clearActiveTimer();
+    const delay = reducedMotion ? 120 : speedMs;
+    activeTimer = setTimeout(() => {
+      if (currentStep !== 2 || !s2State || !s2State.playing) return;
+      if (s2State.idx < s2State.frames.length - 1) {
+        s2State.idx += 1;
+        const fNow = s2State.frames[s2State.idx];
+        if (fNow.askNextMergeQuestion && !s2State.questionAnswered) {
+          s2State.playing = false;
+          clearActiveTimer();
+          renderStep2("#step2QuestionCard .btn", true);
+          return;
+        }
+        renderStep2();
+        if (s2State.idx < s2State.frames.length - 1) {
+          scheduleStep2Tick();
+        } else {
+          s2State.playing = false;
+          renderStep2();
+        }
+      } else {
+        s2State.playing = false;
+        renderStep2();
+      }
+    }, delay);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. Step 3: Your Turn — Sort Six [5, 8, 2, 7, 1, 4]
+  // ---------------------------------------------------------------------------
+  let s3State = null;
+
+  function initStep3() {
+    clearActiveTimer();
+    const input = [5, 8, 2, 7, 1, 4];
+    const trace = mergeSortTrace(input);
+    const splitRows = computeStep3SplitRows(input, trace);
+    const piecesHistory = computeCurrentPiecesHistory(input, trace);
+    s3State = {
+      input,
+      trace,
+      splitRows,
+      piecesHistory,
+      splitPhase: 0, // 0 -> 1 -> 2 -> 3 (manual via Split button)
+      mergingStarted: false,
+      mergeIdx: 0,
+      li: 0,
+      ri: 0,
+      out: [],
+      cmps: 0,
+      hintSide: null,
+      done: false,
+      caption: formatStep3SplitCaption(0, trace.splits),
+      tone: "",
+      codeLine: "ms_mid",
+    };
+    renderStep3();
+  }
+
+  function advanceStep3SplitManual() {
+    const st = s3State;
+    if (st.splitPhase < 3) {
+      st.splitPhase += 1;
+      st.caption = formatStep3SplitCaption(st.splitPhase, st.trace.splits);
+      if (st.splitPhase === 1) {
+        st.codeLine = "ms_left";
+        renderStep3("#step3SplitBtn");
+      } else if (st.splitPhase === 2) {
+        st.codeLine = "ms_right";
+        renderStep3("#step3SplitBtn");
+      } else {
+        st.codeLine = "ms_if";
+        renderStep3("#step3StartMergeBtn");
+      }
+    }
+  }
+
+  function renderStep3(focusTarget) {
+    const st = s3State;
+    instructionEl.textContent = "Step through the splits, then merge each pair yourself by tapping the smaller front.";
+    const curMerge = st.trace.merges[st.mergeIdx];
+    const lvlStr = !st.mergingStarted ? String(st.splitPhase) : String(curMerge ? curMerge.depth - 1 : 0);
+    setCounters(st.cmps, lvlStr, { showCmp: true, showLvl: true });
+    setCaption(st.caption, st.tone);
+    renderCodePanel(st.codeLine);
+
+    stageEl.innerHTML = "";
+
+    if (!st.mergingStarted) {
+      for (let p = 0; p <= st.splitPhase; p++) {
+        const info = st.splitRows[p];
+        const row = document.createElement("div");
+        row.className = "tree-level-row is-split-row";
+
+        const head = document.createElement("div");
+        head.className = "tree-lvl-head";
+        const lbl = document.createElement("span");
+        lbl.className = "tree-lvl-label";
+        lbl.textContent = info.label;
+        head.appendChild(lbl);
+
+        const piecesEl = document.createElement("div");
+        piecesEl.className = "tree-groups";
+        info.pieces.forEach((piece) => {
+          const g = document.createElement("div");
+          g.className = "tree-group " + (piece.side === "left" ? "left-grp" : piece.side === "right" ? "right-grp" : "");
+          piece.vals.forEach((v, offset) => {
+            const wrap = document.createElement("span");
+            wrap.className = "mini-tile-wrap";
+            const mt = document.createElement("span");
+            mt.className = "mini-tile";
+            mt.textContent = String(v);
+            const idxEl = document.createElement("span");
+            idxEl.className = "mini-idx";
+            idxEl.textContent = String(piece.start + offset);
+            wrap.append(mt, idxEl);
+            g.appendChild(wrap);
+          });
+          piecesEl.appendChild(g);
+        });
+        row.append(head, piecesEl);
+        stageEl.appendChild(row);
+      }
+    } else if (!st.done) {
+      const topStrip = document.createElement("div");
+      topStrip.className = "merge-progress-strip";
+      const badge = document.createElement("span");
+      badge.className = "badge-pill";
+      badge.textContent = `merge ${st.mergeIdx + 1} of 5`;
+      topStrip.appendChild(badge);
+
+      const piecesWrap = document.createElement("div");
+      piecesWrap.className = "runs-preview";
+      const lbl = document.createElement("span");
+      lbl.style.fontSize = "0.76rem";
+      lbl.style.fontWeight = "700";
+      lbl.style.color = "var(--muted)";
+      lbl.textContent = "Current pieces:";
+      piecesWrap.appendChild(lbl);
+
+      const curPieces = st.piecesHistory[st.mergeIdx];
+      curPieces.forEach((p) => {
+        const mg = document.createElement("div");
+        let cls = "tree-group";
+        if (p.start === curMerge.s1 && p.end === curMerge.e1) cls += " left-grp active-grp";
+        else if (p.start === curMerge.s2 && p.end === curMerge.e2) cls += " right-grp active-grp";
+        mg.className = cls;
+        p.vals.forEach((v) => {
+          const t = document.createElement("span");
+          t.className = "mini-tile";
+          t.textContent = String(v);
+          mg.appendChild(t);
+        });
+        piecesWrap.appendChild(mg);
+      });
+      topStrip.appendChild(piecesWrap);
+      stageEl.appendChild(topStrip);
+
+      const totalSlots = curMerge.leftVals.length + curMerge.rightVals.length;
+      buildZipperDOM({
+        leftArr: curMerge.leftVals,
+        leftIdx: st.li,
+        rightArr: curMerge.rightVals,
+        rightIdx: st.ri,
+        outputArr: st.out,
+        totalSlots,
+        hintSide: st.hintSide,
+        onPickFront: handleStep3Pick,
+        onCopyRest: handleStep3CopyRest,
+      });
+    } else {
+      const finalWrap = document.createElement("div");
+      finalWrap.className = "output-wrap";
+      finalWrap.innerHTML = `<div class="output-head"><span>tmp (extra array)</span><span>6 / 6</span></div>`;
+      const slots = document.createElement("div");
+      slots.className = "output-slots six";
+      st.trace.sorted.forEach((v) => {
+        const s = document.createElement("div");
+        s.className = "out-slot filled";
+        s.textContent = String(v);
+        slots.appendChild(s);
+      });
+      finalWrap.appendChild(slots);
+      stageEl.appendChild(finalWrap);
+
+      const histWrap = document.createElement("div");
+      histWrap.className = "pieces-stack";
+      st.piecesHistory.forEach((piecesRow, rIdx) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "pieces-row";
+        const rLbl = document.createElement("span");
+        rLbl.className = "tree-lvl-label";
+        rLbl.textContent = rIdx === 0 ? "start" : `merge ${rIdx}`;
+        rowEl.appendChild(rLbl);
+        const grps = document.createElement("div");
+        grps.className = "tree-groups";
+        piecesRow.forEach((p) => {
+          const mg = document.createElement("div");
+          mg.className = "tree-group" + (rIdx > 0 && p.vals.length > 1 ? " merged-grp" : "");
+          p.vals.forEach((v) => {
+            const t = document.createElement("span");
+            t.className = "mini-tile";
+            t.textContent = String(v);
+            mg.appendChild(t);
+          });
+          grps.appendChild(mg);
+        });
+        rowEl.appendChild(grps);
+        histWrap.appendChild(rowEl);
+      });
+      stageEl.appendChild(histWrap);
+    }
+
+    stepActionsEl.innerHTML = "";
+    if (!st.mergingStarted) {
+      if (st.splitPhase < 3) {
+        const splitBtn = document.createElement("button");
+        splitBtn.type = "button";
+        splitBtn.id = "step3SplitBtn";
+        splitBtn.className = "btn btn-primary";
+        splitBtn.textContent = "Split ▸";
+        splitBtn.addEventListener("click", advanceStep3SplitManual);
+        stepActionsEl.appendChild(splitBtn);
+      } else {
+        const startMergeBtn = document.createElement("button");
+        startMergeBtn.type = "button";
+        startMergeBtn.id = "step3StartMergeBtn";
+        startMergeBtn.className = "btn btn-primary";
+        startMergeBtn.innerHTML = makeCompactButtonHTML("Start merging ▸", "Merge ▸");
+        startMergeBtn.setAttribute("aria-label", "Start merging");
+        startMergeBtn.addEventListener("click", () => {
+          st.mergingStarted = true;
+          st.codeLine = "m_while";
+          st.caption = "Merge 1 of 5: tap the smaller front.";
+          renderStep3('.tile-btn.is-front[data-side="left"]');
+        });
+        stepActionsEl.appendChild(startMergeBtn);
+      }
+    } else if (!st.done) {
+      const oneEmpty = st.li >= curMerge.leftVals.length || st.ri >= curMerge.rightVals.length;
+      if (oneEmpty) {
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.id = "step3CopyRestBtn";
+        copyBtn.className = "btn btn-primary";
+        copyBtn.innerHTML = makeCompactButtonHTML("Copy the rest", "Copy rest");
+        copyBtn.setAttribute("aria-label", "Copy the rest");
+        copyBtn.addEventListener("click", () => handleStep3CopyRest("btn"));
+        stepActionsEl.appendChild(copyBtn);
+      } else {
+        const hintBtn = document.createElement("button");
+        hintBtn.type = "button";
+        hintBtn.id = "step3HintBtn";
+        hintBtn.className = "btn";
+        hintBtn.textContent = "Hint";
+        hintBtn.addEventListener("click", () => {
+          const lv = curMerge.leftVals[st.li];
+          const rv = curMerge.rightVals[st.ri];
+          st.hintSide = lv <= rv ? "left" : "right";
+          st.caption = `Compare fronts: ${Math.min(lv, rv)} is smaller than ${Math.max(lv, rv)}.`;
+          st.tone = "";
+          renderStep3(`.tile-btn.is-front[data-side="${st.hintSide}"]`);
+        });
+        stepActionsEl.appendChild(hintBtn);
+      }
+    }
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn";
+    resetBtn.innerHTML = makeCompactButtonHTML("Reset ↺", "↺");
+    resetBtn.setAttribute("aria-label", "Reset");
+    resetBtn.addEventListener("click", () => {
+      initStep3();
+      focusBySelector("#step3SplitBtn");
+    });
+    stepActionsEl.appendChild(resetBtn);
+
+    updateNavPrimary(st.done);
+    updateControlsBarHeight();
+
+    if (focusTarget) {
+      if (!focusBySelector(focusTarget)) {
+        focusBySelector(".tile-btn.is-front") || focusBySelector("#nextBtn");
+      }
+    }
+  }
+
+  function handleStep3Pick(side) {
+    const st = s3State;
+    if (st.done || !st.mergingStarted) return;
+    const cur = st.trace.merges[st.mergeIdx];
+    if (st.li >= cur.leftVals.length || st.ri >= cur.rightVals.length) return;
+
+    const lv = cur.leftVals[st.li];
+    const rv = cur.rightVals[st.ri];
+    const expected = lv <= rv ? "left" : "right";
+
+    if (side !== expected) {
+      st.caption = `${Math.min(lv, rv)} is smaller than ${Math.max(lv, rv)}, so take ${Math.min(lv, rv)}.`;
+      st.tone = "calm-warn";
+      st.codeLine = "if_le";
+      renderStep3(`.tile-btn.is-front[data-side="${expected}"]`);
+      return;
+    }
+
+    st.hintSide = null;
+    st.cmps += 1;
+    if (side === "left") {
+      st.out.push(lv);
+      st.li += 1;
+      st.codeLine = "if_le";
+      st.caption = `Took ${lv} from left (${lv} <= ${rv}).`;
+    } else {
+      st.out.push(rv);
+      st.ri += 1;
+      st.codeLine = "else_take";
+      st.caption = `Took ${rv} from right (${rv} < ${lv}).`;
+    }
+    st.tone = "";
+
+    let nextFocus = `.tile-btn.is-front[data-side="${side}"]`;
+    if (st.li >= cur.leftVals.length || st.ri >= cur.rightVals.length) {
+      st.caption = formatLastComparisonEmptyCaption(side, lv, rv);
+      st.codeLine = st.li < cur.leftVals.length ? "copy_left" : "copy_right";
+      nextFocus = "#step3CopyRestBtn";
+    }
+    renderStep3(nextFocus);
+  }
+
+  function handleStep3CopyRest() {
+    const st = s3State;
+    const cur = st.trace.merges[st.mergeIdx];
+    while (st.li < cur.leftVals.length) st.out.push(cur.leftVals[st.li++]);
+    while (st.ri < cur.rightVals.length) st.out.push(cur.rightVals[st.ri++]);
+    st.hintSide = null;
+
+    if (st.mergeIdx < st.trace.merges.length - 1) {
+      const finished = cur.mergedVals.join(", ");
+      st.mergeIdx += 1;
+      st.li = 0;
+      st.ri = 0;
+      st.out = [];
+      st.codeLine = "m_while";
+      st.caption = `Merged [${finished}]. Now merge ${st.mergeIdx + 1} of 5: tap the smaller front.`;
+      st.tone = "";
+      renderStep3('.tile-btn.is-front[data-side="left"]');
+    } else {
+      st.done = true;
+      st.codeLine = "ms_end2";
+      st.caption = "Uneven halves are fine. mid = (start + end) / 2. Total: 10 comparisons.";
+      st.tone = "success";
+      renderStep3("#nextBtn");
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Step 4: Ties Stay in Order
+  // ---------------------------------------------------------------------------
+  let s4State = null;
+
+  function initStep4() {
+    s4State = {
+      left: [
+        { v: 3, tag: "a", label: "3ᵃ", orig: "#0", origNum: 0, aria: "left front 3a, originally at position 0" },
+        { v: 5, tag: "", label: "5", orig: "#1", origNum: 1, aria: "left 5, originally at position 1" },
+      ],
+      right: [
+        { v: 3, tag: "b", label: "3ᵇ", orig: "#2", origNum: 2, aria: "right front 3b, originally at position 2" },
+        { v: 4, tag: "", label: "4", orig: "#3", origNum: 3, aria: "right 4, originally at position 3" },
+      ],
+      revealed: false,
+      wrongChosen: false,
+      strictMode: false,
+      caption: "Choose which 3 should move into the output first.",
+      tone: "",
+      codeLine: "if_le",
+    };
+    renderStep4();
+  }
+
+  function renderStep4(focusSelector) {
+    const st = s4State;
+    instructionEl.textContent = "Both fronts are 3. Tap the one that should go into the output first.";
+    setCounters(0, "1", { showCmp: false, showLvl: false });
+    setCaption(st.caption, st.tone);
+    renderCodePanel(st.codeLine, st.strictMode);
+
+    stageEl.innerHTML = "";
+    const pilesWrap = document.createElement("div");
+    pilesWrap.className = "piles-wrap";
+
+    function makeTiePile(side, items, consumedFirst) {
+      const box = document.createElement("div");
+      box.className = `pile-box ${side}-pile`;
+      box.innerHTML = `<div class="pile-header"><span class="side-tag ${side}">${side}</span><span class="pile-count">${consumedFirst ? "merged" : "2 items"}</span></div>`;
+      const list = document.createElement("div");
+      list.className = "pile-items";
+      items.forEach((it, i) => {
+        const w = document.createElement("div");
+        w.className = "tile-slot-wrap";
+        if (i === 0 && !consumedFirst) {
+          const ft = document.createElement("span");
+          ft.className = "front-tag";
+          ft.textContent = "front";
+          w.appendChild(ft);
+        }
+        const tileBtn = document.createElement("button");
+        tileBtn.type = "button";
+        tileBtn.className = `tile-btn ${side}-tile ${consumedFirst ? "is-consumed" : i === 0 ? "is-front" : "is-inactive"}`;
+        tileBtn.innerHTML = `<span>${it.label}</span><span class="orig-badge">${it.orig}</span>`;
+        tileBtn.setAttribute("aria-label", it.aria);
+
+        if (i === 0 && !consumedFirst) {
+          tileBtn.dataset.side = side;
+          tileBtn.addEventListener("click", () => {
+            if (side === "left") {
+              st.revealed = true;
+              st.wrongChosen = false;
+              st.strictMode = false;
+              st.codeLine = "if_le";
+              st.caption = "Take the left one on a tie (<=). Equal elements keep their order, so merge sort is stable.";
+              st.tone = "success";
+              renderStep4("#strictToggleChk");
+            } else {
+              st.wrongChosen = true;
+              st.codeLine = "if_le";
+              st.caption = "Not yet. 3ᵇ was originally at #2, after 3ᵃ (#0). Taking the right one flips their order.";
+              st.tone = "calm-warn";
+              renderStep4("#step4ShowMeBtn");
+            }
+          });
+        } else {
+          tileBtn.disabled = true;
+          tileBtn.setAttribute("aria-disabled", "true");
+        }
+        w.appendChild(tileBtn);
+        list.appendChild(w);
+      });
+      box.appendChild(list);
+      return box;
+    }
+
+    pilesWrap.appendChild(makeTiePile("left", st.left, st.revealed));
+    pilesWrap.appendChild(makeTiePile("right", st.right, st.revealed));
+    stageEl.appendChild(pilesWrap);
+
+    if (st.revealed) {
+      // Run real mergeSortTrace on the tie array (with strictMode flag)
+      const tieArr = [...st.left, ...st.right].map((it) => ({
+        v: it.v,
+        tag: it.tag,
+        label: it.label,
+        orig: it.orig,
+        origNum: it.origNum,
+      }));
+      const res = mergeSortTrace(tieArr, { objects: true, strict: st.strictMode });
+      const finalItems = res.merges[res.merges.length - 1].mergedItems;
+
+      const outWrap = document.createElement("div");
+      outWrap.className = "output-wrap";
+      outWrap.innerHTML = `<div class="output-head"><span>${st.strictMode ? "Merged output (unstable with <)" : "Merged output (stable with <=)"}</span><span>4 / 4</span></div>`;
+      const slots = document.createElement("div");
+      slots.className = "output-slots four";
+      finalItems.forEach((it) => {
+        const s = document.createElement("div");
+        const isSwapped = st.strictMode && it.v === 3;
+        s.className = "out-slot filled" + (isSwapped ? " is-warn" : "");
+        s.innerHTML = `<span>${it.label}</span><span class="orig-badge">${it.orig}</span>`;
+        slots.appendChild(s);
+      });
+      outWrap.appendChild(slots);
+      stageEl.appendChild(outWrap);
+
+      const switchLbl = document.createElement("label");
+      switchLbl.className = "toggle-label";
+      const sw = document.createElement("input");
+      sw.type = "checkbox";
+      sw.id = "strictToggleChk";
+      sw.checked = st.strictMode;
+      sw.addEventListener("change", () => {
+        st.strictMode = sw.checked;
+        if (st.strictMode) {
+          st.caption = "With <, a tie takes the right one first. 3ᵇ jumps ahead of 3ᵃ, so the sort is no longer stable. One character decides it.";
+          st.tone = "calm-warn";
+        } else {
+          st.caption = "Take the left one on a tie (<=). Equal elements keep their order, so merge sort is stable.";
+          st.tone = "success";
+        }
+        renderStep4("#strictToggleChk");
+      });
+      const swTxt = document.createElement("span");
+      swTxt.textContent = "Try < instead of <=";
+      switchLbl.append(sw, swTxt);
+
+      const whyNote = document.createElement("div");
+      whyNote.className = "why-note";
+      whyNote.textContent =
+        "Why it matters: if a class list is already sorted by name and you then sort it by grade with a stable sort, students with the same grade stay in name order.";
+
+      const postRow = document.createElement("div");
+      postRow.className = "s4-post-row";
+      postRow.append(switchLbl, whyNote);
+      stageEl.appendChild(postRow);
+    }
+
+    stepActionsEl.innerHTML = "";
+    if (!st.revealed && st.wrongChosen) {
+      const showBtn = document.createElement("button");
+      showBtn.type = "button";
+      showBtn.id = "step4ShowMeBtn";
+      showBtn.className = "btn btn-primary";
+      showBtn.textContent = "Show me";
+      showBtn.addEventListener("click", () => {
+        st.revealed = true;
+        st.strictMode = false;
+        st.codeLine = "if_le";
+        st.caption = "Take the left one on a tie (<=). Equal elements keep their order, so merge sort is stable.";
+        st.tone = "success";
+        renderStep4("#strictToggleChk");
+      });
+      stepActionsEl.appendChild(showBtn);
+    }
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn";
+    resetBtn.innerHTML = makeCompactButtonHTML("Reset ↺", "↺");
+    resetBtn.setAttribute("aria-label", "Reset");
+    resetBtn.addEventListener("click", () => {
+      initStep4();
+      focusBySelector('.tile-btn.is-front[data-side="left"]');
+    });
+    stepActionsEl.appendChild(resetBtn);
+
+    updateNavPrimary(st.revealed);
+    updateControlsBarHeight();
+
+    if (focusSelector) {
+      focusBySelector(focusSelector);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. Step 5: Merge Sort vs Quicksort (n = 32)
+  // ---------------------------------------------------------------------------
+  let s5State = null;
+
+  function initStep5() {
+    s5State = {
+      predicted: false,
+      predictionFeedback: "",
+      explainText: "",
+      explainTone: "",
+      inputKind: "sorted", // "random" | "sorted" | "reversed"
+      msCmps: null,
+      qsCmps: null,
+      caption: "Choose an answer above to see the comparison for n = 32.",
+      tone: "",
+    };
+    renderStep5();
+  }
+
+  function makeArray32(kind) {
+    const base = Array.from({ length: 32 }, (_, i) => i + 1);
+    if (kind === "sorted") return base;
+    if (kind === "reversed") return base.slice().reverse();
+    for (let i = base.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = base[i];
+      base[i] = base[j];
+      base[j] = tmp;
+    }
+    return base;
+  }
+
+  function runStep5Comparison(focusSelector) {
+    const st = s5State;
+    const arr = makeArray32(st.inputKind);
+    const ms = mergeSortTrace(arr);
+    const qs = quickSortFirstPivotCount(arr);
+    st.msCmps = ms.totalComparisons;
+    st.qsCmps = qs.comparisons;
+
+    const sortedNote = st.inputKind === "sorted" ? "" : ` (${MS_SORTED_32} on sorted input)`;
+    const tail = `when one pile empties early, the rest is copied without comparing, and ordered input makes piles empty early. It always stays under n log₂ n = 160.`;
+    const b6Note = `Merge sort needed ${ms.totalComparisons}${st.inputKind === "sorted" ? "" : " here"}${sortedNote}: ${tail}`;
+
+    if (st.inputKind === "sorted") {
+      st.explainText = `Sorted input: the first element is always the smallest, so each partition splits off only the pivot: 31 + 30 + … + 1 = ${qs.comparisons} comparisons, which grows like n². ${b6Note}`;
+      st.caption = "Try Random or Reversed next.";
+    } else if (st.inputKind === "reversed") {
+      st.explainText = `Reversed input: the first element is again a bad pivot. The splits stay lopsided, so quicksort needs ${qs.comparisons} comparisons, which grows like n². ${b6Note}`;
+      st.caption = "Try Random or Sorted next.";
+    } else {
+      st.explainText = `This shuffle: merge sort ${ms.totalComparisons}, quicksort ${qs.comparisons} (nowhere near the ${QS_SORTED_32} it needed on sorted input). ${b6Note}`;
+      st.caption = "Tap Shuffle again, or try Sorted or Reversed next.";
+    }
+    st.explainTone = "success";
+    st.tone = "";
+    renderStep5(focusSelector);
+  }
+
+  function renderStep5(focusSelector) {
+    const st = s5State;
+    instructionEl.textContent = "Compare merge sort and quicksort (First pivot) on n = 32 elements.";
+    setCounters(st.msCmps !== null ? st.msCmps : "—", "5 (log₂ 32)", {
+      showCmp: true,
+      showLvl: true,
+      cmpLabel: "merge sort comparisons",
+    });
+    setCaption(st.caption, st.tone);
+    renderCodePanel(null);
+
+    stageEl.innerHTML = "";
+
+    if (!st.predicted) {
+      const predCard = document.createElement("div");
+      predCard.className = "predict-card";
+      const q = document.createElement("p");
+      q.className = "predict-q";
+      q.textContent = "The input is already sorted: 1, 2, …, 32. Which needs more comparisons?";
+      predCard.appendChild(q);
+
+      const row = document.createElement("div");
+      row.className = "choice-row";
+      [
+        { id: "ms", label: "Merge sort" },
+        { id: "qs", label: "Quicksort (first pivot)" },
+        { id: "same", label: "About the same" },
+      ].forEach((opt) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.textContent = opt.label;
+        b.addEventListener("click", () => {
+          st.predicted = true;
+          st.inputKind = "sorted";
+          st.predictionFeedback =
+            opt.id === "qs"
+              ? `Right — quicksort (first pivot) needs ${QS_SORTED_32} comparisons on sorted input, versus ${MS_SORTED_32} for merge sort.`
+              : `Quicksort (first pivot) actually needs far more here (${QS_SORTED_32} vs ${MS_SORTED_32}), because every pivot is the smallest item.`;
+          runStep5Comparison('.seg-btn[data-kind="sorted"]');
+        });
+        row.appendChild(b);
+      });
+      predCard.appendChild(row);
+      stageEl.appendChild(predCard);
+    } else {
+      const ctrlRow = document.createElement("div");
+      ctrlRow.className = "compare-controls";
+
+      const seg = document.createElement("div");
+      seg.className = "seg-group";
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", "Input order for n = 32");
+      [
+        { id: "random", label: "Random" },
+        { id: "sorted", label: "Sorted" },
+        { id: "reversed", label: "Reversed" },
+      ].forEach((opt) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "seg-btn";
+        b.dataset.kind = opt.id;
+        b.textContent = opt.label;
+        b.setAttribute("aria-pressed", String(st.inputKind === opt.id));
+        b.addEventListener("click", () => {
+          st.inputKind = opt.id;
+          st.predictionFeedback = "";
+          runStep5Comparison(opt.id === "random" ? "#shuffleAgainBtn" : `.seg-btn[data-kind="${opt.id}"]`);
+        });
+        seg.appendChild(b);
+      });
+
+      const nBadge = document.createElement("span");
+      nBadge.className = "badge-pill";
+      nBadge.textContent = "n = 32 (n log₂ n = 160)";
+
+      ctrlRow.append(seg, nBadge);
+      stageEl.appendChild(ctrlRow);
+
+      if (st.predictionFeedback) {
+        const fb = document.createElement("div");
+        fb.className = "why-note";
+        fb.textContent = st.predictionFeedback;
+        stageEl.appendChild(fb);
+      }
+
+      const maxScale = Math.max(520, st.qsCmps || 0, st.msCmps || 0);
+      const refPct = ((32 * 5) / maxScale) * 100;
+      const msPct = st.msCmps !== null ? (st.msCmps / maxScale) * 100 : 0;
+      const qsPct = st.qsCmps !== null ? (st.qsCmps / maxScale) * 100 : 0;
+
+      const barsCard = document.createElement("div");
+      barsCard.className = "bars-card";
+      barsCard.innerHTML = `
+        <div class="bar-row">
+          <div class="bar-label-row">
+            <span style="color:var(--left)">Merge sort</span>
+            <span>${st.msCmps !== null ? st.msCmps + " comparisons" : "—"}</span>
+          </div>
+          <div class="bar-track">
+            <div class="nlogn-ref" style="left:${refPct.toFixed(1)}%" title="n log2 n = 160"></div>
+            <div class="bar-fill ms" style="width:${msPct.toFixed(1)}%"></div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label-row">
+            <span style="color:var(--right-text)">Quicksort (First pivot)</span>
+            <span>${st.qsCmps !== null ? st.qsCmps + " comparisons" : "—"}</span>
+          </div>
+          <div class="bar-track">
+            <div class="nlogn-ref" style="left:${refPct.toFixed(1)}%" title="n log2 n = 160"></div>
+            <div class="bar-fill qs" style="width:${qsPct.toFixed(1)}%"></div>
+          </div>
+        </div>
+        <div class="ref-legend">Dashed line: n · log₂ n = 160</div>
+      `;
+      if (st.explainText) {
+        const expBox = document.createElement("div");
+        expBox.id = "step5ExplainBox";
+        expBox.className = "caption-box bars-explain" + (st.explainTone ? " " + st.explainTone : "");
+        expBox.textContent = st.explainText;
+        barsCard.appendChild(expBox);
+      }
+      stageEl.appendChild(barsCard);
+
+      const tblWrap = document.createElement("div");
+      tblWrap.className = "prop-table-wrap";
+      tblWrap.innerHTML = `
+        <table class="prop-table">
+          <thead>
+            <tr>
+              <th>Property</th>
+              <th>Merge sort</th>
+              <th>Quicksort</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Time, best</td><td>O(n log n)</td><td>O(n log n)</td></tr>
+            <tr><td>Time, worst</td><td>O(n log n)</td><td>O(n²)</td></tr>
+            <tr><td>Extra space</td><td>O(n): the tmp array</td><td>O(log n) recursion (O(n) worst)</td></tr>
+            <tr><td>Works on linked lists</td><td>yes, reads only fronts</td><td>not well</td></tr>
+            <tr><td>Stable (ties keep order)</td><td>yes (takes left on a tie)</td><td>no</td></tr>
+          </tbody>
+        </table>
+      `;
+      stageEl.appendChild(tblWrap);
+
+      const javaNote = document.createElement("div");
+      javaNote.className = "why-note";
+      javaNote.innerHTML =
+        "In Java: <code>Arrays.sort</code> on objects (and <code>Collections.sort</code>) uses TimSort, a merge-sort variant, partly because it is stable. <code>Arrays.sort</code> on primitives such as <code>int[]</code> uses dual-pivot quicksort; swapping two equal ints can't change anything you could see.";
+      stageEl.appendChild(javaNote);
+    }
+
+    stepActionsEl.innerHTML = "";
+    if (st.predicted && st.inputKind === "random") {
+      const shuffleBtn = document.createElement("button");
+      shuffleBtn.type = "button";
+      shuffleBtn.id = "shuffleAgainBtn";
+      shuffleBtn.className = "btn btn-primary";
+      shuffleBtn.textContent = "Shuffle again";
+      shuffleBtn.addEventListener("click", () => runStep5Comparison("#shuffleAgainBtn"));
+      stepActionsEl.appendChild(shuffleBtn);
+    }
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn";
+    resetBtn.innerHTML = makeCompactButtonHTML("Reset ↺", "↺");
+    resetBtn.setAttribute("aria-label", "Reset");
+    resetBtn.addEventListener("click", () => {
+      initStep5();
+      focusBySelector(".predict-card .btn");
+    });
+
+    stepActionsEl.append(resetBtn);
+    updateNavPrimary(st.predicted);
+    updateControlsBarHeight();
+
+    if (focusSelector) {
+      focusBySelector(focusSelector);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. Step 6: Check Yourself (B12)
+  // ---------------------------------------------------------------------------
+  const QUIZ_ITEMS = [
+    {
+      q: "Merging [1, 2, 3] and [4, 5, 6]: how many comparisons?",
+      options: ["3", "5", "6"],
+      correctIdx: 0,
+      wrongHints: {
+        1: "Count only until one pile runs out. After that, nothing is compared.",
+        2: "Once the left pile is empty, do 4, 5, 6 still need comparing?",
+      },
+      explanation: "1, 2 and 3 each beat 4. Then the left pile is empty, so 4, 5, 6 are copied without comparing.",
+    },
+    {
+      q: "In merge, <= is changed to <. What changes?",
+      options: [
+        "The output is no longer sorted",
+        "Equal elements can swap order, so it is no longer stable",
+        "Nothing",
+      ],
+      correctIdx: 1,
+      wrongHints: {
+        0: "< still takes the smaller value when the fronts differ. Only ties are affected.",
+        2: "Think about the moment the two fronts are equal. Which one goes first now?",
+      },
+      explanation: "The output is still sorted, but ties now take the right one first.",
+    },
+    {
+      q: "Why does merge sort never become quadratic like quicksort can?",
+      options: [
+        "It always picks a good pivot",
+        "It skips parts that are already sorted",
+        "It always splits in the middle, so there are only about log₂ n levels, each costing about n",
+      ],
+      correctIdx: 2,
+      wrongHints: {
+        0: "Merge sort has no pivot. Where does it split?",
+        1: "It does the same splits on every input. What decides how many levels there are?",
+      },
+      explanation: "The split never depends on the data, so the tree always has about log₂ n levels.",
+    },
+  ];
+
+  let s6State = null;
+
+  function initStep6() {
+    s6State = {
+      qIdx: 0,
+      answeredCorrectly: false,
+      selectedIdx: null,
+      triedWrong: [],
+      hadWrongOnCurrent: false,
+      firstTryScore: 0,
+      finished: false,
+      feedback: "",
+      caption: "Question 1 of 3: pick the best answer.",
+      tone: "",
+    };
+    renderStep6();
+  }
+
+  function renderStep6(focusSelector) {
+    const st = s6State;
+    instructionEl.textContent = "Check your understanding with three short questions.";
+    setCounters(0, "6", { showCmp: false, showLvl: false });
+    setCaption(st.caption, st.tone);
+    renderCodePanel(null);
+
+    stageEl.innerHTML = "";
+
+    if (!st.finished) {
+      const item = QUIZ_ITEMS[st.qIdx];
+      const card = document.createElement("div");
+      card.className = "predict-card";
+
+      const badge = document.createElement("span");
+      badge.className = "badge-pill";
+      badge.textContent = `Question ${st.qIdx + 1} of ${QUIZ_ITEMS.length}`;
+      card.appendChild(badge);
+
+      const qEl = document.createElement("p");
+      qEl.className = "predict-q";
+      qEl.textContent = item.q;
+      card.appendChild(qEl);
+
+      const optsWrap = document.createElement("div");
+      optsWrap.className = "quiz-options";
+      item.options.forEach((optTxt, idx) => {
+        const isTried = st.triedWrong.includes(idx);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className =
+          "btn" +
+          (st.selectedIdx === idx && !isTried ? " is-selected" : "") +
+          (isTried ? " is-tried" : "");
+        b.textContent = optTxt;
+        b.disabled = st.answeredCorrectly || isTried;
+        b.addEventListener("click", () => {
+          st.selectedIdx = idx;
+          if (idx === item.correctIdx) {
+            if (!st.hadWrongOnCurrent) st.firstTryScore += 1;
+            st.answeredCorrectly = true;
+            st.feedback = `Correct. ${item.explanation}`;
+            st.caption = "Tap Next question to continue.";
+            st.tone = "success";
+          } else {
+            if (!st.triedWrong.includes(idx)) st.triedWrong.push(idx);
+            st.hadWrongOnCurrent = true;
+            const hint = item.wrongHints[idx] || "";
+            st.feedback = `Not quite. ${hint} Try another option.`;
+            st.caption = "Have another try at this question.";
+            st.tone = "calm-warn";
+          }
+          renderStep6("#quizFeedbackBox");
+        });
+        optsWrap.appendChild(b);
+      });
+      card.appendChild(optsWrap);
+
+      if (st.feedback) {
+        const fb = document.createElement("div");
+        fb.id = "quizFeedbackBox";
+        fb.tabIndex = -1;
+        fb.className = "quiz-feedback " + (st.answeredCorrectly ? "ok" : "retry");
+        fb.textContent = st.feedback;
+        card.appendChild(fb);
+      }
+
+      if (st.answeredCorrectly) {
+        const advBtn = document.createElement("button");
+        advBtn.type = "button";
+        advBtn.id = "quizNextBtn";
+        advBtn.className = "btn btn-primary";
+        advBtn.textContent = st.qIdx < QUIZ_ITEMS.length - 1 ? "Next question ▸" : "See score ▸";
+        advBtn.addEventListener("click", () => {
+          if (st.qIdx < QUIZ_ITEMS.length - 1) {
+            st.qIdx += 1;
+            st.answeredCorrectly = false;
+            st.selectedIdx = null;
+            st.triedWrong = [];
+            st.hadWrongOnCurrent = false;
+            st.feedback = "";
+            st.caption = `Question ${st.qIdx + 1} of ${QUIZ_ITEMS.length}: pick the best answer.`;
+            st.tone = "";
+            renderStep6(".quiz-options .btn");
+          } else {
+            st.finished = true;
+            st.caption = `Finished all 3 questions: ${st.firstTryScore} of 3 on the first try.`;
+            st.tone = "success";
+            renderStep6("#quizTryAgainBtn");
+          }
+        });
+        card.appendChild(advBtn);
+      }
+
+      stageEl.appendChild(card);
+    } else {
+      const doneCard = document.createElement("div");
+      doneCard.className = "predict-card";
+      doneCard.innerHTML = `
+        <span class="badge-pill">Score: ${st.firstTryScore} / ${QUIZ_ITEMS.length} on first try</span>
+        <p class="predict-q">All 3 questions complete.</p>
+        <p style="margin:0;font-size:0.88rem;color:var(--muted);">You checked merging counts, the &lt;= tie rule for stability, and why splitting in the middle guarantees O(n log n).</p>
+      `;
+      const tryBtn = document.createElement("button");
+      tryBtn.type = "button";
+      tryBtn.id = "quizTryAgainBtn";
+      tryBtn.className = "btn btn-primary";
+      tryBtn.textContent = "Try again";
+      tryBtn.addEventListener("click", () => {
+        initStep6();
+        focusBySelector(".quiz-options .btn");
+      });
+      doneCard.appendChild(tryBtn);
+      stageEl.appendChild(doneCard);
+    }
+
+    stepActionsEl.innerHTML = "";
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "btn";
+    resetBtn.innerHTML = makeCompactButtonHTML("Reset ↺", "↺");
+    resetBtn.setAttribute("aria-label", "Reset");
+    resetBtn.addEventListener("click", () => {
+      initStep6();
+      focusBySelector(".quiz-options .btn");
+    });
+    stepActionsEl.appendChild(resetBtn);
+
+    updateNavPrimary(false);
+    updateControlsBarHeight();
+
+    if (focusSelector) {
+      focusBySelector(focusSelector);
+      if (focusSelector === "#quizFeedbackBox") {
+        requestAnimationFrame(() => {
+          const fbEl = document.getElementById("quizFeedbackBox");
+          const barEl = document.getElementById("controlsBar");
+          if (fbEl && barEl && fbEl.scrollIntoView) {
+            const fbR = fbEl.getBoundingClientRect();
+            const barTop = barEl.getBoundingClientRect().top;
+            if (fbR.bottom > barTop) {
+              fbEl.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+            }
+          }
+        });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 11. Step Navigation & Keyboard Shortcuts
+  // ---------------------------------------------------------------------------
+  function goToStep(stepNum) {
+    clearActiveTimer();
+    currentStep = Math.max(1, Math.min(6, stepNum));
+    const meta = STEPS_META[currentStep - 1];
+    stepHeadingEl.textContent = meta.title;
+    renderStepBar();
+
+    if (currentStep === 1) initStep1();
+    else if (currentStep === 2) initStep2(false);
+    else if (currentStep === 3) initStep3();
+    else if (currentStep === 4) initStep4();
+    else if (currentStep === 5) initStep5();
+    else if (currentStep === 6) initStep6();
+    updateControlsBarHeight();
+  }
+
+  backBtn.addEventListener("click", () => {
+    if (currentStep > 1) goToStep(currentStep - 1);
+  });
+
+  nextBtn.addEventListener("click", () => {
+    if (currentStep < 6) goToStep(currentStep + 1);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "ArrowRight" && currentStep < 6 && document.activeElement === document.body) {
+      goToStep(currentStep + 1);
+    } else if (e.key === "ArrowLeft" && currentStep > 1 && document.activeElement === document.body) {
+      goToStep(currentStep - 1);
+    }
+  });
+
+  // Boot on Step 1 and run self-test once all constants and Step 1 DOM are ready
+  goToStep(1);
+  selfTest();
+})();
+</script>
+</body>
+</html>
