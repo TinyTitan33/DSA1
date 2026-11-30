@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bin Sort: No Comparisons at All</title>
+<style>
+/* ========== Reset & Base ========== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #FDF6E9; color: #2B2B2B; line-height: 1.5;
+  min-height: 100vh; overflow-x: hidden;
+}
+/* Force light mode */
+@media (prefers-color-scheme: dark) {
+  body { background: #FDF6E9; color: #2B2B2B; }
+}
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+
+/* ========== Palette Variables ========== */
+:root {
+  --bg: #FDF6E9;
+  --surface: #FFFFFF;
+  --ink: #2B2B2B;
+  --muted: #6F6A60;
+  --bin-red: #C8102E;
+  --bin-red-dark: #A00D24;
+  --envelope: #F2C14E;
+  --envelope-dark: #D4A63B;
+  --teal: #1D6E8C;
+  --teal-light: #E8F4F8;
+  --good: #2a7d2a;
+  --speed: 800ms;
+}
+
+/* ========== Widget Container ========== */
+#widget {
+  max-width: 960px; margin: 0 auto; padding: 8px;
+  min-height: 100vh; display: flex; flex-direction: column;
+}
+
+/* ========== Step Bar ========== */
+.step-bar {
+  display: flex; align-items: center; gap: 4px;
+  padding: 8px 4px; flex-wrap: wrap; justify-content: center;
+  margin-bottom: 8px;
+}
+.step-indicator {
+  display: flex; align-items: center; gap: 4px;
+  padding: 6px 10px; border-radius: 20px;
+  font-size: 0.8rem; font-weight: 500;
+  background: var(--surface); color: var(--muted);
+  border: 2px solid transparent; cursor: default;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  white-space: nowrap;
+}
+.step-indicator.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+.step-indicator.completed { background: var(--teal-light); color: var(--teal); border-color: var(--teal); }
+.step-indicator .step-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  font-size: 0.75rem; font-weight: 700;
+  background: rgba(255,255,255,0.3); color: inherit;
+}
+.step-indicator.completed .step-num { background: var(--teal); color: #fff; }
+.step-label { display: none; }
+@media (min-width: 580px) { .step-label { display: inline; } }
+
+/* ========== Instruction Area ========== */
+.instruction-bar {
+  background: var(--surface); border-radius: 8px;
+  padding: 10px 14px; margin-bottom: 10px;
+  border-left: 4px solid var(--teal);
+  min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.instruction-bar .inst-title { font-weight: 700; color: var(--teal); font-size: 0.9rem; margin-right: 6px; }
+.instruction-bar .inst-text { font-size: 0.9rem; color: var(--ink); }
+
+/* ========== Main Visualization ========== */
+.viz-area { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+
+/* ========== Badges & phase chip ========== */
+.badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.comparisons-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 2px solid var(--teal); border-radius: 20px;
+  padding: 4px 14px; font-size: 0.85rem; font-weight: 600;
+  color: var(--teal); background: var(--surface);
+}
+.comparisons-badge .badge-icon { font-size: 1.1rem; }
+.comparisons-badge.ghost { border-style: dashed; border-color: #b8b0a0; color: var(--muted); font-weight: 500; }
+.comparisons-badge.ghost strong { color: var(--ink); }
+.phase-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 20px; padding: 4px 12px;
+  font-size: 0.8rem; font-weight: 700; border: 2px solid transparent;
+  transition: background 0.2s, color 0.2s;
+}
+.phase-chip.make    { background: var(--bin-red); color: #fff; border-color: var(--bin-red); }
+.phase-chip.place   { background: var(--envelope); color: var(--ink); border-color: var(--envelope-dark); }
+.phase-chip.collect { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+/* ========== Incoming Tray ========== */
+.tray-label, .pigeonholes-label, .output-label {
+  font-size: 0.8rem; color: var(--muted); font-weight: 600;
+  margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.label-note { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.tray {
+  position: relative;
+  display: flex; gap: 8px; padding: 10px;
+  background: var(--surface); border-radius: 8px;
+  border: 1px solid #e0d8c8; overflow-x: auto;
+  min-height: 70px; align-items: flex-start; flex-wrap: wrap;
+}
+
+/* ========== Envelopes ========== */
+.envelope {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 64px; min-height: 52px; padding: 6px 10px;
+  background: var(--envelope); color: var(--ink);
+  border-radius: 6px; font-size: 0.8rem; font-weight: 600;
+  border: 2px solid var(--envelope-dark);
+  position: relative; cursor: default;
+  transition: transform 0.3s ease, opacity 0.3s ease, border-color 0.2s;
+  flex-shrink: 0;
+}
+.envelope .env-name { font-size: 0.78rem; font-weight: 700; line-height: 1.2; transition: opacity 0.6s ease; }
+.envelope .env-grade {
+  font-size: 0.72rem; font-weight: 600;
+  background: var(--ink); color: var(--envelope);
+  border-radius: 10px; padding: 0 6px; margin-top: 2px; line-height: 1.4;
+}
+.envelope.current {
+  transform: scale(1.1); z-index: 10;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  border-color: var(--teal);
+}
+.envelope.placed { opacity: 0.35; transform: scale(0.9); }
+.envelope.in-bin { transform: none; opacity: 1; }
+.envelope.flying {
+  position: fixed; z-index: 1000; pointer-events: none;
+  min-width: 0; min-height: 0; transform: none;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+}
+.envelope .env-position {
+  position: absolute; top: -8px; right: -8px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--teal); color: #fff;
+  font-size: 0.6rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.envelope .env-position.out-of-order { background: var(--bin-red); }
+.envelope.number-only .env-name { display: none; }
+.envelope.number-only .env-grade { font-size: 1rem; background: none; color: var(--ink); padding: 0; }
+.envelope.number-only { min-width: 44px; min-height: 44px; }
+.envelope.dropping-name .env-name { opacity: 0; }
+/* Face-down: name hidden until the prediction is answered */
+.envelope.face-down .env-name { color: transparent; position: relative; }
+.envelope.face-down .env-name::after {
+  content: "✉"; color: var(--ink); position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+}
+
+/* ========== Hand (current envelope, pinned next to the bins) ========== */
+.hand {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 8px; padding: 6px 10px;
+  background: var(--surface); border-radius: 8px; border: 2px dashed var(--envelope-dark);
+}
+.hand-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.hand .envelope { min-width: 84px; min-height: 54px; border-color: var(--teal); }
+.hand .envelope .env-name { font-size: 0.9rem; }
+.hand .envelope .env-grade { font-size: 0.85rem; }
+.hand-empty { font-size: 0.85rem; font-weight: 700; color: var(--good); }
+
+/* ========== Pigeonholes ========== */
+.pigeonholes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+@media (max-width: 479px) { .pigeonholes { grid-template-columns: repeat(3, 1fr); } }
+.pigeonhole {
+  background: var(--surface); border: 2px solid var(--bin-red);
+  border-radius: 8px; min-height: 80px; display: flex; flex-direction: column;
+  overflow: hidden; cursor: pointer;
+  transition: box-shadow 0.15s, border-color 0.15s, opacity 0.3s;
+  -webkit-tap-highlight-color: transparent;
+}
+.pigeonhole:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+@media (hover: hover) { .pigeonhole:hover { box-shadow: 0 2px 12px rgba(200,16,46,0.25); } }
+.pigeonhole.pre-make { opacity: 0.2; }
+.pigeonhole.making { box-shadow: 0 0 14px rgba(200,16,46,0.5); }
+.pigeonhole.correct-flash { border-color: var(--good); box-shadow: 0 0 12px rgba(42,125,42,0.4); }
+.pigeonhole.wrong-flash { border-color: var(--bin-red); box-shadow: 0 0 14px rgba(200,16,46,0.55); }
+.pigeonhole.collecting { border-color: var(--teal); box-shadow: 0 0 12px rgba(29,110,140,0.35); }
+.pigeonhole .ph-tab {
+  background: var(--bin-red); color: #fff;
+  text-align: center; padding: 4px 0;
+  font-size: 0.85rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 28px;
+}
+.pigeonhole.collecting .ph-tab { background: var(--teal); }
+.ph-tab .tab-index { display: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.78rem; }
+.pigeonholes.indexed .ph-tab .tab-plain { display: none; }
+.pigeonholes.indexed .ph-tab .tab-index { display: inline; }
+.pigeonhole .ph-content {
+  flex: 1; padding: 4px; display: flex; flex-direction: column; gap: 4px;
+  align-items: center; min-height: 50px;
+}
+.pigeonhole .ph-content .envelope {
+  width: 100%; min-width: auto; font-size: 0.72rem; min-height: 36px; padding: 3px 4px;
+}
+.pigeonhole .ph-content .envelope .env-name { font-size: 0.7rem; }
+.pigeonhole .ph-content .envelope .env-grade { font-size: 0.65rem; padding: 0 4px; }
+.pigeonhole .ph-content .envelope .env-position {
+  top: 2px; right: 2px; width: 16px; height: 16px; font-size: 0.55rem;
+}
+.pigeonhole.disabled { pointer-events: none; cursor: default; }
+
+/* Tally counter mode */
+.pigeonhole.tally-mode .ph-content { align-items: center; justify-content: center; padding: 8px; }
+.tally-display { text-align: center; }
+.tally-count { font-size: 1.5rem; font-weight: 800; color: var(--teal); line-height: 1.2; }
+.tally-marks { font-size: 0.75rem; color: var(--teal); letter-spacing: 2px; word-break: break-all; max-width: 80px; min-height: 1em; }
+
+/* ========== Output Row ========== */
+.output-row {
+  display: flex; gap: 6px; padding: 10px;
+  background: var(--surface); border-radius: 8px;
+  border: 1px solid #e0d8c8; overflow-x: auto;
+  min-height: 60px; align-items: flex-start; flex-wrap: wrap;
+}
+.alt-row { border-color: var(--bin-red); }
+.envelope.appear { animation: fadeIn 0.35s ease; }
+
+/* ========== Counters ========== */
+.counters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 4px 0; }
+.counter-item { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.counter-item .counter-val { font-weight: 700; color: var(--teal); font-size: 0.95rem; }
+
+/* ========== Step actions (dynamic buttons live here only) ========== */
+.step-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.step-actions:empty { display: none; }
+
+/* ========== Caption / Feedback ========== */
+.caption {
+  font-size: 0.88rem; color: var(--ink); padding: 8px 12px;
+  background: var(--surface); border-radius: 8px;
+  border-left: 4px solid var(--envelope);
+  min-height: 32px;
+}
+.caption:empty { display: none; }
+.caption strong { color: var(--teal); }
+.caption.error-msg { border-left-color: var(--bin-red); }
+
+/* ========== Code Panel ========== */
+.code-toggle-btn {
+  background: var(--surface); border: 1px solid #d0c8b8;
+  border-radius: 6px; padding: 6px 14px; min-height: 36px;
+  font-size: 0.8rem; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 600; font-family: inherit;
+}
+.code-toggle-btn:hover { background: #f5efe0; }
+.code-toggle-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.code-panel {
+  background: var(--surface); border: 1px solid #d0c8b8;
+  border-radius: 8px; overflow: hidden; margin-bottom: 10px;
+  display: none;
+}
+.code-panel.visible { display: block; }
+.code-panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 12px; background: #f5efe0;
+  font-size: 0.8rem; font-weight: 600; color: var(--muted);
+}
+.code-panel pre {
+  margin: 0; padding: 10px 12px; overflow-x: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.78rem; line-height: 1.6; color: var(--ink);
+}
+.code-panel .code-line { display: block; padding: 1px 4px; border-radius: 3px; transition: background 0.15s; }
+.code-panel .code-line.highlight { background: var(--teal-light); border-left: 3px solid var(--teal); padding-left: 6px; margin-left: -3px; }
+.code-panel .code-comment { color: var(--muted); }
+
+/* ========== Controls ========== */
+.controls {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 0; gap: 8px; flex-wrap: wrap; margin-top: auto;
+}
+.controls-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.controls-right { display: flex; align-items: center; gap: 6px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 18px; border-radius: 8px;
+  font-size: 0.85rem; font-weight: 600;
+  border: 2px solid transparent; cursor: pointer;
+  min-width: 44px; min-height: 44px;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+  font-family: inherit;
+}
+.btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.btn:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+.btn-primary { background: var(--teal); color: #fff; border-color: var(--teal); }
+.btn-primary:hover:not(:disabled) { background: #165a72; }
+.btn-secondary { background: var(--surface); color: var(--teal); border-color: var(--teal); }
+.btn-secondary:hover:not(:disabled) { background: var(--teal-light); }
+.btn-ghost { background: transparent; color: var(--muted); border-color: #d0c8b8; }
+.btn-ghost:hover:not(:disabled) { background: var(--surface); color: var(--ink); }
+
+.speed-control { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid #d0c8b8; }
+.speed-btn {
+  padding: 6px 10px; border: none; cursor: pointer;
+  font-size: 0.75rem; font-weight: 600;
+  background: var(--surface); color: var(--muted);
+  min-width: 44px; min-height: 44px; font-family: inherit;
+  transition: background 0.15s, color 0.15s;
+}
+.speed-btn + .speed-btn { border-left: 1px solid #d0c8b8; }
+.speed-btn.active { background: var(--teal); color: #fff; }
+.speed-btn:hover:not(.active) { background: #f5efe0; }
+.speed-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: -2px; }
+
+/* ========== Prediction Box ========== */
+.prediction-box { background: var(--surface); border: 2px solid var(--teal); border-radius: 10px; padding: 10px 14px; }
+.prediction-box .pred-question { font-size: 0.9rem; font-weight: 600; color: var(--ink); margin-bottom: 10px; }
+.prediction-box .pred-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.pred-option {
+  padding: 10px 16px; border-radius: 8px;
+  border: 2px solid var(--teal); background: var(--surface);
+  color: var(--teal); font-weight: 600; font-size: 0.85rem;
+  cursor: pointer; min-height: 44px;
+  display: flex; align-items: center; gap: 6px; font-family: inherit;
+  transition: background 0.15s, color 0.15s;
+}
+.pred-option:hover { background: var(--teal-light); }
+.pred-option:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.pred-option.selected-correct, .pred-option.correct-reveal { background: #e6f5e6; border-color: var(--good); color: var(--good); }
+.pred-option.selected-wrong { background: #fde8e8; border-color: var(--bin-red); color: var(--bin-red); }
+.pred-option:disabled { cursor: default; }
+.pred-option:disabled:not(.correct-reveal):not(.selected-wrong) { opacity: 0.6; }
+.prediction-box .pred-reveal {
+  margin-top: 10px; padding: 8px 12px;
+  background: var(--teal-light); border-radius: 6px;
+  font-size: 0.85rem; color: var(--ink); display: none;
+}
+.prediction-box .pred-reveal.visible { display: block; }
+
+/* ========== Step 4 ========== */
+.complexity-section { display: flex; flex-direction: column; gap: 12px; }
+.challenge-card {
+  background: var(--surface); border: 2px solid var(--envelope-dark); border-radius: 10px;
+  padding: 10px 14px; display: flex; flex-direction: column; gap: 4px;
+}
+.challenge-card.done { border-color: var(--good); background: #f1f9f1; }
+.challenge-card .ch-title { font-weight: 700; font-size: 0.88rem; }
+.challenge-card .ch-text { font-size: 0.88rem; }
+.challenge-card .ch-status { font-size: 0.82rem; color: var(--muted); }
+.challenge-card.done .ch-status { color: var(--good); font-weight: 600; }
+.slider-group { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.slider-item { flex: 1; min-width: 140px; }
+.slider-item label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.slider-item input[type="range"] { width: 100%; accent-color: var(--teal); min-height: 44px; }
+.slider-item .slider-val { font-weight: 700; color: var(--teal); font-size: 0.95rem; }
+.panel { background: var(--surface); border: 1px solid #e0d8c8; border-radius: 10px; padding: 10px 12px; }
+.panel-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.work-row { margin-bottom: 8px; }
+.work-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.85rem; margin-bottom: 3px; }
+.work-head .work-name { font-weight: 700; }
+.work-head .work-val { font-weight: 700; color: var(--ink); }
+.work-track { height: 18px; background: #efe8da; border-radius: 4px; overflow: hidden; }
+.work-bar { height: 100%; border-radius: 4px; transition: width 0.3s ease; min-width: 2px; }
+.work-bar.bin { background: var(--teal); }
+.work-bar.merge { background: #8a8378; }
+.work-verdict { font-size: 0.85rem; padding-top: 2px; }
+.work-verdict strong { color: var(--teal); }
+.cost-bar { display: flex; height: 32px; border-radius: 6px; overflow: hidden; background: #e0d8c8; }
+.cost-bar .cost-segment {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.7rem; font-weight: 700; color: #fff;
+  min-width: 2px; transition: width 0.3s ease;
+  overflow: hidden; white-space: nowrap; padding: 0 4px;
+}
+.cost-bar .cost-make-bins { background: var(--bin-red); }
+.cost-bar .cost-place { background: var(--envelope-dark); color: var(--ink); }
+.cost-bar .cost-collect { background: var(--teal); }
+.cost-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 0.75rem; color: var(--muted); }
+.cost-legend span { display: flex; align-items: center; gap: 4px; }
+.cost-legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.bins-strip { display: flex; gap: 2px; margin-top: 10px; align-items: flex-end; overflow: hidden; max-height: 40px; }
+.bins-strip .mini-bin { width: 6px; height: 24px; background: var(--bin-red); border-radius: 2px; flex-shrink: 0; opacity: 0.6; }
+.bins-strip .ellipsis { font-size: 0.8rem; color: var(--muted); padding: 0 4px; white-space: nowrap; }
+
+.scenario-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (max-width: 479px) { .scenario-cards { grid-template-columns: 1fr; } }
+.scenario-card {
+  background: var(--surface); border: 2px solid #d0c8b8;
+  border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.scenario-card .sc-title { font-weight: 700; font-size: 0.88rem; color: var(--ink); }
+.scenario-card .sc-buttons { display: flex; gap: 6px; }
+.scenario-card .sc-btn {
+  flex: 1; padding: 8px 10px; border-radius: 6px;
+  border: 2px solid var(--teal); background: var(--surface);
+  color: var(--teal); font-weight: 600; font-size: 0.8rem;
+  cursor: pointer; min-height: 44px; font-family: inherit;
+  transition: background 0.15s;
+}
+.scenario-card .sc-btn:hover { background: var(--teal-light); }
+.scenario-card .sc-btn:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.scenario-card .sc-btn.correct { background: #e6f5e6; border-color: var(--good); color: var(--good); }
+.scenario-card .sc-btn.wrong { background: #fde8e8; border-color: var(--bin-red); color: var(--bin-red); }
+.scenario-card .sc-btn:disabled { cursor: default; }
+.scenario-card .sc-reason { font-size: 0.8rem; color: var(--muted); padding: 6px 8px; background: #f5efe0; border-radius: 4px; display: none; }
+.scenario-card .sc-reason.visible { display: block; }
+.scenario-card.answered { border-color: var(--teal); }
+
+/* ========== Responsive ========== */
+@media (max-width: 479px) {
+  #widget { padding: 4px; }
+  .tray { flex-wrap: nowrap; gap: 6px; padding: 8px; min-height: 0; }
+  .envelope { min-width: 56px; min-height: 44px; padding: 4px 6px; font-size: 0.75rem; }
+  .output-row { gap: 4px; padding: 8px; }
+  .controls { flex-direction: column; align-items: stretch; }
+  .controls-left, .controls-right { justify-content: center; }
+  .instruction-bar { padding: 8px 10px; }
+}
+/* Phone landscape: more horizontal space, less vertical */
+@media (max-height: 450px) and (orientation: landscape) {
+  .step-bar { padding: 4px; margin-bottom: 4px; }
+  .step-indicator { padding: 4px 8px; font-size: 0.72rem; }
+  .instruction-bar { padding: 6px 10px; margin-bottom: 6px; min-height: 0; }
+  .tray { padding: 6px; min-height: 0; gap: 4px; flex-wrap: nowrap; }
+  .envelope { min-height: 40px; min-width: 50px; padding: 3px 6px; }
+  .hand { display: none !important; }  /* tray sits right above the bins; save the height */
+  .tray-label, .pigeonholes-label { display: none; }
+  .pigeonhole { min-height: 60px; }
+  .pigeonhole .ph-tab { min-height: 22px; padding: 2px 0; font-size: 0.75rem; }
+  .pigeonhole .ph-content { min-height: 36px; padding: 2px; }
+  .output-row { min-height: 46px; padding: 6px; }
+  .controls { padding: 4px 0; }
+  .caption { padding: 6px 10px; font-size: 0.82rem; }
+  .viz-area { gap: 6px; }
+}
+
+/* ========== Reduced Motion ========== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ========== A11y ========== */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ========== Misc ========== */
+.hidden { display: none !important; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div id="widget" aria-label="Bin Sort Interactive Widget">
+  <!-- Step bar -->
+  <nav class="step-bar" aria-label="Steps">
+    <div class="step-indicator active" id="step-ind-1"><span class="step-num">1</span><span class="step-label">Post envelopes</span></div>
+    <div class="step-indicator" id="step-ind-2"><span class="step-num">2</span><span class="step-label">Collect</span></div>
+    <div class="step-indicator" id="step-ind-3"><span class="step-num">3</span><span class="step-label">Just count</span></div>
+    <div class="step-indicator" id="step-ind-4"><span class="step-num">4</span><span class="step-label">When?</span></div>
+  </nav>
+
+  <!-- Instruction -->
+  <div class="instruction-bar" id="instruction">
+    <span class="inst-title" id="inst-title">Step 1 of 4:</span>
+    <span class="inst-text" id="inst-text"></span>
+  </div>
+
+  <!-- Code panel toggle + panel -->
+  <div style="margin-bottom: 6px;">
+    <button class="code-toggle-btn" id="code-toggle" aria-expanded="false" aria-controls="code-panel">
+      ⟨/⟩ <span>Show Code</span>
+    </button>
+  </div>
+  <div class="code-panel" id="code-panel" role="region" aria-label="Algorithm code">
+    <div class="code-panel-header"><span id="code-panel-title">binsort (Algorithm 6.3)</span></div>
+    <pre id="code-pre"></pre>
+  </div>
+
+  <!-- Main viz area -->
+  <div class="viz-area" id="viz-area">
+    <div class="badge-row" id="badge-row">
+      <div class="phase-chip hidden" id="phase-chip" aria-live="polite"></div>
+      <div class="comparisons-badge" id="comp-badge" aria-label="Comparisons: 0">
+        <span class="badge-icon" aria-hidden="true">⚖️</span>
+        <span>Comparisons: <strong>0</strong></span>
+      </div>
+      <div class="comparisons-badge ghost hidden" id="ghost-badge"></div>
+    </div>
+
+    <!-- Prediction -->
+    <div class="prediction-box hidden" id="prediction-box">
+      <div class="pred-question" id="pred-question"></div>
+      <div class="pred-options" id="pred-options" role="group"></div>
+      <div class="pred-reveal" id="pred-reveal" aria-live="polite"></div>
+    </div>
+
+    <!-- Incoming tray -->
+    <div class="tray-section" id="tray-section">
+      <div class="tray-label" id="tray-label">📬 Incoming mail</div>
+      <div class="tray" id="tray" role="list" aria-label="Incoming envelopes"></div>
+    </div>
+
+    <!-- Pigeonholes -->
+    <div class="pigeonholes-section" id="pigeonholes-section">
+      <div class="hand hidden" id="hand">
+        <span class="hand-label">In your hand:</span>
+        <div id="hand-slot"></div>
+      </div>
+      <div class="pigeonholes-label">🗂️ Pigeonholes</div>
+      <div class="pigeonholes" id="pigeonholes" role="group" aria-label="Pigeonholes 0 through 5"></div>
+    </div>
+
+    <!-- Output row -->
+    <div class="output-section" id="output-section">
+      <div class="output-label">📤 Sorted output <span class="label-note" id="output-legend"></span></div>
+      <div class="output-row" id="output-row" role="list" aria-label="Sorted output"></div>
+    </div>
+
+    <!-- "What if bins were stacks" comparison row -->
+    <div class="output-section hidden" id="alt-section">
+      <div class="output-label">🔁 If each bin were a stack <span class="label-note">(red # = arrival order broken)</span></div>
+      <div class="output-row alt-row" id="alt-row" role="list" aria-label="Output if bins were stacks"></div>
+    </div>
+
+    <!-- Counters -->
+    <div class="counters" id="counters">
+      <div class="counter-item"><span><span id="cnt-a-label">Elements placed</span>:</span> <span class="counter-val" id="cnt-a">0</span></div>
+      <div class="counter-item"><span><span id="cnt-b-label">Bins made</span>:</span> <span class="counter-val" id="cnt-b">0</span></div>
+    </div>
+
+    <!-- Step 4 content -->
+    <div class="complexity-section hidden" id="complexity-section">
+      <div class="challenge-card" id="challenge-card">
+        <div class="ch-title">🎯 Challenge</div>
+        <div class="ch-text">Set <strong>n = 100</strong>. Find an <strong>m</strong> where bin sort does <strong>more</strong> work than merge sort.</div>
+        <div class="ch-status" id="ch-status" aria-live="polite"></div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-item">
+          <label for="slider-m">Max key (m): <span class="slider-val" id="slider-m-val">5</span></label>
+          <input type="range" id="slider-m" min="0" max="4" value="0" step="1">
+        </div>
+        <div class="slider-item">
+          <label for="slider-n">Elements (n): <span class="slider-val" id="slider-n-val">10</span></label>
+          <input type="range" id="slider-n" min="0" max="2" value="0" step="1">
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Total work</div>
+        <div class="work-row">
+          <div class="work-head"><span class="work-name">Bin sort</span><span class="work-val" id="work-bin-val"></span></div>
+          <div class="work-track"><div class="work-bar bin" id="work-bin"></div></div>
+        </div>
+        <div class="work-row">
+          <div class="work-head"><span class="work-name">Merge sort</span><span class="work-val" id="work-merge-val"></span></div>
+          <div class="work-track"><div class="work-bar merge" id="work-merge"></div></div>
+        </div>
+        <div class="work-verdict" id="work-verdict" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-label">Where bin sort's work goes: the three phases from steps 1 and 2</div>
+        <div class="cost-bar" id="cost-bar" role="img" aria-label="Cost breakdown bar chart">
+          <div class="cost-segment cost-make-bins" id="cost-make"></div>
+          <div class="cost-segment cost-place" id="cost-place"></div>
+          <div class="cost-segment cost-collect" id="cost-collect"></div>
+        </div>
+        <div class="cost-legend">
+          <span><span class="dot" style="background:var(--bin-red)"></span> Make bins (m+1)</span>
+          <span><span class="dot" style="background:var(--envelope-dark)"></span> Place (n)</span>
+          <span><span class="dot" style="background:var(--teal)"></span> Collect (m+1 bins + n elements)</span>
+        </div>
+        <div class="bins-strip" id="bins-strip" aria-hidden="true"></div>
+      </div>
+
+      <div class="scenario-cards" id="scenario-cards"></div>
+    </div>
+    <!-- Dynamic buttons for the current step (cleared on every step change) -->
+    <div class="step-actions" id="step-actions"></div>
+
+    <!-- Caption / feedback -->
+    <div class="caption" id="caption" aria-live="polite"></div>
+
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="controls-left">
+      <div class="speed-control" role="radiogroup" aria-label="Animation speed">
+        <button class="speed-btn" data-speed="1200" role="radio" aria-checked="false">Slow</button>
+        <button class="speed-btn active" data-speed="800" role="radio" aria-checked="true">Normal</button>
+        <button class="speed-btn" data-speed="250" role="radio" aria-checked="false">Fast</button>
+      </div>
+      <button class="btn btn-ghost" id="btn-reset" aria-label="Reset current step">↺ Reset</button>
+    </div>
+    <div class="controls-right">
+      <button class="btn btn-ghost" id="btn-back" disabled>◀ Back</button>
+      <button class="btn btn-primary" id="btn-next" disabled>Next ▶</button>
+    </div>
+  </div>
+
+  <div class="sr-only" aria-live="polite" id="sr-announce"></div>
+</div>
+
+<script>
+'use strict';
+
+/* ================================================================
+   DATA
+   Nobody got a 2: bin 2 stays empty on purpose, so students see
+   that collecting still has to visit it (the m in O(m + n)).
+   ================================================================ */
+const STUDENTS = [
+  { name: 'Aino',  grade: 3, idx: 1  },
+  { name: 'Eero',  grade: 5, idx: 2  },
+  { name: 'Mikko', grade: 0, idx: 3  },
+  { name: 'Sara',  grade: 3, idx: 4  },
+  { name: 'Leo',   grade: 1, idx: 5  },
+  { name: 'Iida',  grade: 5, idx: 6  },
+  { name: 'Onni',  grade: 4, idx: 7  },
+  { name: 'Ella',  grade: 3, idx: 8  },
+  { name: 'Veeti', grade: 4, idx: 9  },
+  { name: 'Noora', grade: 1, idx: 10 }
+];
+const N = STUDENTS.length;
+const MAX_KEY = 5;
+const M_VALUES = [5, 10, 100, 1000, 1000000];
+const N_VALUES = [10, 100, 1000];
+const AUTO_POST_AFTER = 4;     // envelopes posted by hand before auto is offered
+const AUTO_COLLECT_AFTER = 3;  // bins emptied by hand (0, 1 and the empty 2) before auto is offered
+
+const BINSORT_CODE = [
+  { text: 'public static void binsort(List<Student> A, int maxkey) {', comment: '' },
+  { text: '  ArrayList<List<Student>> bins = new ArrayList<>(maxkey + 1);', comment: '' },
+  { text: '  for (int i = 0; i <= maxkey; i++)', comment: '' },
+  { text: '    bins.add(new LinkedList<>());', comment: '// 1. make m+1 empty bins: O(m)' },
+  { text: '  for (int i = 0; i < A.size(); i++)', comment: '' },
+  { text: '    bins.get(A.get(i).getKey()).add(A.get(i));', comment: '// 2. the key is the address: O(1) each' },
+  { text: '  A.clear();', comment: '' },
+  { text: '  for (int i = 0; i <= maxkey; i++)', comment: '' },
+  { text: '    A.addAll(bins.get(i));', comment: '// 3. collect bins in order: O(m + n)' },
+  { text: '}', comment: '' }
+];
+const CODE_MAKE = 3, CODE_PLACE = 5, CODE_COLLECT_LOOP = 7, CODE_COLLECT = 8;
+
+const COUNTING_CODE = [
+  { text: 'public static void countingSort(int[] A, int maxkey) {', comment: '' },
+  { text: '  int[] count = new int[maxkey + 1];', comment: '' },
+  { text: '  for (int x : A) count[x]++;', comment: '// count each value' },
+  { text: '  int pos = 0;', comment: '' },
+  { text: '  for (int key = 0; key <= maxkey; key++)', comment: '' },
+  { text: '    for (int c = 0; c < count[key]; c++)', comment: '' },
+  { text: '      A[pos++] = key;', comment: '// write them back in order' },
+  { text: '}', comment: '' }
+];
+const CODE_COUNT = 2, CODE_WRITE = 6;
+
+const SCENARIOS = [
+  { title: 'Exam grades 0–5', answer: 'good', reason: 'Only 6 bins needed.' },
+  { title: 'Ages of people 0–120', answer: 'good', reason: '121 bins is very manageable.' },
+  { title: 'Birth years 1990–2025', answer: 'good', reason: 'Big numbers, but a small range: subtract 1990 from each key and you need only 36 bins.' },
+  { title: 'Phone numbers (10 digits)', answer: 'bad', reason: '10 billion bins for a few hundred people.' },
+  { title: 'Names or decimal numbers', answer: 'bad', reason: 'They are not small whole numbers, so they cannot be used as a bin address.' }
+];
+
+/* ================================================================
+   ALGORITHMS (drive the animations and the self-test)
+   ================================================================ */
+function runBinsort(students, maxkey) {
+  const bins = [];
+  for (let i = 0; i <= maxkey; i++) bins.push([]);
+  for (const s of students) bins[s.grade].push({ ...s });
+  const output = [];
+  for (let i = 0; i <= maxkey; i++) for (const s of bins[i]) output.push({ ...s });
+  return { bins, output };
+}
+
+function runCountingSort(arr, maxkey) {
+  const count = new Array(maxkey + 1).fill(0);
+  for (const x of arr) count[x]++;
+  const output = [];
+  for (let key = 0; key <= maxkey; key++)
+    for (let c = 0; c < count[key]; c++) output.push(key);
+  return { count, output };
+}
+
+// Comparisons insertion sort makes on the same data (for the contrast badge)
+function insertionSortComparisons(values) {
+  const a = values.slice();
+  let comps = 0;
+  for (let i = 1; i < a.length; i++) {
+    const key = a[i];
+    let j = i - 1;
+    while (j >= 0) {
+      comps++;
+      if (a[j] > key) { a[j + 1] = a[j]; j--; } else break;
+    }
+    a[j + 1] = key;
+  }
+  return comps;
+}
+
+/* ================================================================
+   STATE
+   ================================================================ */
+const state = {
+  step: 1,
+  runId: 0,              // bumped on every step change/reset; async loops stop when it changes
+  animating: false,
+  speedMs: 800,
+  phase: null,
+  done: { 1: false, 2: false, 3: false },
+  // Step 1
+  currentEnvelope: 0,
+  autoMode: false,
+  // Step 2
+  collectPhase: 'predict', // predict | tap | auto | done
+  collectBinIdx: 0,
+  altShown: false,
+  // Step 3
+  countArr: [],
+  countOutput: [],
+  // Step 4
+  mIndex: 0,
+  nIndex: 0,
+  scenarioAnswers: SCENARIOS.map(() => null),
+  challengeDone: false,
+  challengeMsg: '',
+  // Counters
+  counterA: 0,
+  counterB: 0
+};
+
+/* ================================================================
+   DOM
+   ================================================================ */
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+const dom = {
+  tray: $('#tray'), trayLabel: $('#tray-label'), traySection: $('#tray-section'),
+  pigeonholes: $('#pigeonholes'), pigeonholesSection: $('#pigeonholes-section'),
+  hand: $('#hand'), handSlot: $('#hand-slot'),
+  outputRow: $('#output-row'), outputSection: $('#output-section'), outputLegend: $('#output-legend'),
+  altSection: $('#alt-section'), altRow: $('#alt-row'),
+  caption: $('#caption'),
+  instTitle: $('#inst-title'), instText: $('#inst-text'),
+  badgeRow: $('#badge-row'), phaseChip: $('#phase-chip'), ghostBadge: $('#ghost-badge'),
+  counters: $('#counters'), cntA: $('#cnt-a'), cntB: $('#cnt-b'), cntALabel: $('#cnt-a-label'), cntBLabel: $('#cnt-b-label'),
+  stepActions: $('#step-actions'),
+  btnBack: $('#btn-back'), btnNext: $('#btn-next'), btnReset: $('#btn-reset'),
+  codeToggle: $('#code-toggle'), codePanel: $('#code-panel'), codePre: $('#code-pre'), codePanelTitle: $('#code-panel-title'),
+  predictionBox: $('#prediction-box'), predQuestion: $('#pred-question'), predOptions: $('#pred-options'), predReveal: $('#pred-reveal'),
+  complexitySection: $('#complexity-section'),
+  sliderM: $('#slider-m'), sliderN: $('#slider-n'), sliderMVal: $('#slider-m-val'), sliderNVal: $('#slider-n-val'),
+  costBar: $('#cost-bar'), costMake: $('#cost-make'), costPlace: $('#cost-place'), costCollect: $('#cost-collect'),
+  binsStrip: $('#bins-strip'), scenarioCards: $('#scenario-cards'),
+  workBin: $('#work-bin'), workMerge: $('#work-merge'), workBinVal: $('#work-bin-val'), workMergeVal: $('#work-merge-val'), workVerdict: $('#work-verdict'),
+  challengeCard: $('#challenge-card'), chStatus: $('#ch-status'),
+  srAnnounce: $('#sr-announce')
+};
+
+/* ================================================================
+   UTILITIES
+   ================================================================ */
+function announce(msg) {
+  dom.srAnnounce.textContent = '';
+  setTimeout(() => { dom.srAnnounce.textContent = msg; }, 50);
+}
+function reducedMotion() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function getSpeed() { return reducedMotion() ? 10 : state.speedMs; }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function alive(run) { return run === state.runId; }
+
+function setCaption(html, isError) {
+  dom.caption.innerHTML = html;
+  dom.caption.classList.toggle('error-msg', !!isError);
+}
+function setInstruction(title, text) {
+  dom.instTitle.textContent = title;
+  dom.instText.textContent = text;
+}
+
+const PHASES = {
+  make:    { cls: 'make',    text: '① Make bins' },
+  place:   { cls: 'place',   text: '② Place' },
+  collect: { cls: 'collect', text: '③ Collect' },
+  count:   { cls: 'place',   text: '② Count' },
+  write:   { cls: 'collect', text: '③ Write back' }
+};
+function setPhase(p) {
+  state.phase = p;
+  if (!p) { dom.phaseChip.classList.add('hidden'); return; }
+  const ph = PHASES[p];
+  dom.phaseChip.className = 'phase-chip ' + ph.cls;
+  dom.phaseChip.textContent = 'Phase ' + ph.text;
+}
+
+function setCounterLabels(a, b) { dom.cntALabel.textContent = a; dom.cntBLabel.textContent = b; }
+function updateCounters() { dom.cntA.textContent = state.counterA; dom.cntB.textContent = state.counterB; }
+
+function showSections(o) {
+  dom.traySection.classList.toggle('hidden', !o.tray);
+  dom.pigeonholesSection.classList.toggle('hidden', !o.bins);
+  dom.outputSection.classList.toggle('hidden', !o.output);
+  dom.badgeRow.classList.toggle('hidden', !o.badges);
+  dom.counters.classList.toggle('hidden', !o.counters);
+  dom.complexitySection.classList.toggle('hidden', !o.complexity);
+  dom.hand.classList.toggle('hidden', !o.hand);
+}
+
+function clearActions() { dom.stepActions.innerHTML = ''; }
+function addAction(label, cls, onClick, id) {
+  const btn = document.createElement('button');
+  btn.className = 'btn ' + cls;
+  btn.textContent = label;
+  if (id) btn.id = id;
+  btn.addEventListener('click', onClick);
+  dom.stepActions.appendChild(btn);
+  return btn;
+}
+
+function hideAlt() { dom.altSection.classList.add('hidden'); dom.altRow.innerHTML = ''; state.altShown = false; }
+
+// Keep the current tray item visible when the tray scrolls sideways (small screens)
+function scrollTrayTo(el) {
+  if (!el || dom.tray.scrollWidth <= dom.tray.clientWidth) return;
+  const target = el.offsetLeft - dom.tray.clientWidth / 2 + el.offsetWidth / 2;
+  dom.tray.scrollTo({ left: Math.max(0, target), behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+/* A floating copy flies from `first` (a rect) to where `target` already sits.
+   Using a fixed-position copy means the bins' overflow:hidden can't clip it. */
+async function fly(target, first) {
+  if (reducedMotion() || !first) return;
+  const last = target.getBoundingClientRect();
+  const ghost = target.cloneNode(true);
+  ghost.removeAttribute('id');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.classList.add('flying');
+  Object.assign(ghost.style, {
+    left: first.left + 'px', top: first.top + 'px',
+    width: first.width + 'px', height: first.height + 'px', margin: '0'
+  });
+  document.body.appendChild(ghost);
+  target.style.visibility = 'hidden';
+  ghost.offsetHeight; // reflow
+  const sp = getSpeed();
+  ghost.style.transition = `left ${sp}ms ease-in-out, top ${sp}ms ease-in-out, width ${sp}ms ease-in-out, height ${sp}ms ease-in-out`;
+  Object.assign(ghost.style, {
+    left: last.left + 'px', top: last.top + 'px',
+    width: last.width + 'px', height: last.height + 'px'
+  });
+  await sleep(sp);
+  ghost.remove();
+  target.style.visibility = '';
+}
+function removeFlyingGhosts() { $$('.envelope.flying').forEach(g => g.remove()); }
+
+/* ================================================================
+   CODE PANEL
+   ================================================================ */
+function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function renderCode(codeArr, title) {
+  dom.codePanelTitle.textContent = title;
+  dom.codePre.innerHTML = '';
+  codeArr.forEach((line, i) => {
+    const span = document.createElement('span');
+    span.className = 'code-line';
+    span.dataset.line = i;
+    let html = escapeHtml(line.text);
+    if (line.comment) html += ' <span class="code-comment">' + escapeHtml(line.comment) + '</span>';
+    span.innerHTML = html;
+    dom.codePre.appendChild(span);
+    dom.codePre.appendChild(document.createTextNode('\n'));
+  });
+}
+function highlightCodeLine(idx) {
+  dom.codePre.querySelectorAll('.code-line').forEach((l, i) => l.classList.toggle('highlight', i === idx));
+}
+function clearCodeHighlight() { highlightCodeLine(-1); }
+
+dom.codeToggle.addEventListener('click', () => {
+  const visible = dom.codePanel.classList.toggle('visible');
+  dom.codeToggle.setAttribute('aria-expanded', visible);
+  dom.codeToggle.querySelector('span').textContent = visible ? 'Hide Code' : 'Show Code';
+});
+
+/* ================================================================
+   ELEMENTS
+   ================================================================ */
+function createEnvelopeEl(student, showPosition) {
+  const el = document.createElement('div');
+  el.className = 'envelope';
+  el.setAttribute('role', 'listitem');
+  el.setAttribute('aria-label', student.name + ', grade ' + student.grade + (showPosition ? ', arrived #' + student.idx : ''));
+  el.innerHTML =
+    '<span class="env-name">' + student.name + '</span>' +
+    '<span class="env-grade">' + student.grade + '</span>' +
+    (showPosition ? '<span class="env-position">#' + student.idx + '</span>' : '');
+  el.dataset.name = student.name;
+  el.dataset.grade = student.grade;
+  el.dataset.idx = student.idx;
+  return el;
+}
+function addPositionBadge(el) {
+  if (el.querySelector('.env-position')) return;
+  const b = document.createElement('span');
+  b.className = 'env-position';
+  b.textContent = '#' + el.dataset.idx;
+  el.appendChild(b);
+  el.setAttribute('aria-label', el.dataset.name + ', grade ' + el.dataset.grade + ', arrived #' + el.dataset.idx);
+}
+function createNumberEnvelopeEl(grade) {
+  const el = document.createElement('div');
+  el.className = 'envelope number-only';
+  el.setAttribute('role', 'listitem');
+  el.setAttribute('aria-label', 'Grade ' + grade);
+  el.innerHTML = '<span class="env-grade">' + grade + '</span>';
+  el.dataset.grade = grade;
+  return el;
+}
+
+/* mode: 'bins' (lists of envelopes, tabs bins[i]) or 'tally' (counts, tabs count[i]) */
+function createPigeonholes(mode) {
+  const arrName = mode === 'tally' ? 'count' : 'bins';
+  dom.pigeonholes.innerHTML = '';
+  dom.pigeonholes.classList.remove('indexed');
+  for (let i = 0; i <= MAX_KEY; i++) {
+    const ph = document.createElement('div');
+    ph.className = 'pigeonhole' + (mode === 'tally' ? ' tally-mode' : '');
+    ph.setAttribute('role', 'button');
+    ph.setAttribute('tabindex', '0');
+    ph.setAttribute('aria-label', 'Pigeonhole ' + i);
+    ph.dataset.bin = i;
+
+    const tab = document.createElement('div');
+    tab.className = 'ph-tab';
+    tab.innerHTML = '<span class="tab-plain">' + i + '</span><span class="tab-index">' + arrName + '[' + i + ']</span>';
+    ph.appendChild(tab);
+
+    const content = document.createElement('div');
+    content.className = 'ph-content';
+    content.id = 'ph-content-' + i;
+    if (mode === 'tally') {
+      content.innerHTML =
+        '<div class="tally-display">' +
+        '<div class="tally-count" id="tally-count-' + i + '">0</div>' +
+        '<div class="tally-marks" id="tally-marks-' + i + '"></div>' +
+        '</div>';
+    }
+    ph.appendChild(content);
+
+    ph.addEventListener('click', () => handlePigeonholeTap(i));
+    ph.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handlePigeonholeTap(i); }
+    });
+    dom.pigeonholes.appendChild(ph);
+  }
+}
+function setIndexed(on) { dom.pigeonholes.classList.toggle('indexed', on); }
+function pigeonholeEl(i) { return $$('.pigeonhole')[i]; }
+function binContent(i) { return $('#ph-content-' + i); }
+function enablePigeonholes(enabled) {
+  $$('.pigeonhole').forEach(ph => {
+    ph.classList.toggle('disabled', !enabled);
+    ph.setAttribute('tabindex', enabled ? '0' : '-1');
+    ph.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+  });
+}
+function flash(ph, cls, ms) {
+  ph.classList.add(cls);
+  setTimeout(() => ph.classList.remove(cls), ms);
+}
+
+function handlePigeonholeTap(i) {
+  if (state.animating) return;
+  if (state.step === 1) step1Tap(i);
+  else if (state.step === 2 && state.collectPhase === 'tap') step2Tap(i);
+}
+
+/* ================================================================
+   PREDICTION BOX (shared by steps 2 and 3)
+   ================================================================ */
+function showPrediction({ question, options, reveal, onAnswer }) {
+  dom.predictionBox.classList.remove('hidden');
+  dom.predQuestion.innerHTML = question;
+  dom.predOptions.innerHTML = '';
+  dom.predReveal.classList.remove('visible');
+  dom.predReveal.innerHTML = '';
+  const run = state.runId;
+  let answered = false;
+  const buttons = options.map(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'pred-option';
+    btn.textContent = opt.text;
+    btn.addEventListener('click', () => {
+      if (answered || !alive(run)) return;
+      answered = true;
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        if (options[i].correct) b.classList.add('correct-reveal');
+      });
+      btn.classList.add(opt.correct ? 'selected-correct' : 'selected-wrong');
+      dom.predReveal.innerHTML = (opt.correct ? '<strong>Right.</strong> ' : '<strong>Not quite.</strong> ') + reveal;
+      dom.predReveal.classList.add('visible');
+      announce(dom.predReveal.textContent);
+      onAnswer(opt.correct);
+    });
+    dom.predOptions.appendChild(btn);
+    return btn;
+  });
+}
+function hidePrediction() { dom.predictionBox.classList.add('hidden'); }
+
+/* ================================================================
+   STEP NAVIGATION
+   ================================================================ */
+function updateStepBar() {
+  for (let i = 1; i <= 4; i++) {
+    const ind = $('#step-ind-' + i);
+    ind.classList.remove('active', 'completed');
+    if (i === state.step) { ind.classList.add('active'); ind.setAttribute('aria-current', 'step'); }
+    else { ind.removeAttribute('aria-current'); if (i < state.step) ind.classList.add('completed'); }
+  }
+}
+
+function goToStep(n) {
+  if (n < 1 || n > 4) return;
+  state.runId++;               // stops any running animation loop
+  state.animating = false;
+  state.autoMode = false;
+  removeFlyingGhosts();
+  state.step = n;
+  updateStepBar();
+  clearActions();
+  hidePrediction();
+  hideAlt();
+  dom.ghostBadge.classList.add('hidden');
+  setCaption('');
+  dom.btnBack.disabled = (n === 1);
+  dom.btnNext.disabled = true;
+  switch (n) {
+    case 1: initStep1(); break;
+    case 2: initStep2(); break;
+    case 3: initStep3(); break;
+    case 4: initStep4(); break;
+  }
+}
+
+dom.btnBack.addEventListener('click', () => { if (state.step > 1) goToStep(state.step - 1); });
+dom.btnNext.addEventListener('click', () => { if (state.step < 4) goToStep(state.step + 1); });
+dom.btnReset.addEventListener('click', () => {
+  const s = state.step;
+  if (s <= 3) state.done[s] = false;
+  if (s === 4) {
+    state.scenarioAnswers = SCENARIOS.map(() => null);
+    state.challengeDone = false;
+    state.challengeMsg = '';
+    state.mIndex = 0;
+    state.nIndex = 0;
+  }
+  goToStep(s);
+});
+
+$$('.speed-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('.speed-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-checked', 'false'); });
+    btn.classList.add('active');
+    btn.setAttribute('aria-checked', 'true');
+    state.speedMs = parseInt(btn.dataset.speed, 10);
+    document.documentElement.style.setProperty('--speed', state.speedMs + 'ms');
+  });
+});
+
+/* ================================================================
+   STEP 1: POST EVERY ENVELOPE
+   ================================================================ */
+function initStep1() {
+  setInstruction('Step 1 of 4:', 'Post each envelope: tap the pigeonhole that matches its grade.');
+  showSections({ tray: true, bins: true, output: false, badges: true, counters: true, hand: true });
+  dom.trayLabel.textContent = '📬 Incoming mail';
+  setCounterLabels('Elements placed', 'Bins made');
+  renderCode(BINSORT_CODE, 'binsort (Algorithm 6.3)');
+  createPigeonholes('bins');
+
+  dom.tray.innerHTML = '';
+  STUDENTS.forEach((s, i) => {
+    const el = createEnvelopeEl(s, false);
+    el.id = 'tray-env-' + i;
+    dom.tray.appendChild(el);
+  });
+
+  if (state.done[1]) {
+    // Revisit: show the finished state instead of making students redo it
+    state.currentEnvelope = N;
+    dom.tray.querySelectorAll('.envelope').forEach(e => e.classList.add('placed'));
+    const { bins } = runBinsort(STUDENTS, MAX_KEY);
+    bins.forEach((list, b) => list.forEach(s => {
+      const el = createEnvelopeEl(s, false);
+      el.classList.add('in-bin');
+      binContent(b).appendChild(el);
+    }));
+    setIndexed(true);
+    state.counterA = N;
+    state.counterB = MAX_KEY + 1;
+    updateCounters();
+    finishStep1();
+    return;
+  }
+
+  state.currentEnvelope = 0;
+  state.autoMode = false;
+  state.counterA = 0;
+  state.counterB = 0;
+  updateCounters();
+  $('#tray-env-0').classList.add('current');
+  renderHand();
+  enablePigeonholes(true);
+  setPhase('make');
+  highlightCodeLine(CODE_MAKE);
+  setCaption('First, make one empty bin for every possible grade: 0 to 5 is <strong>6 bins</strong>.');
+  makeBinsIntro(state.runId);
+}
+
+async function makeBinsIntro(run) {
+  const phs = [...$$('.pigeonhole')];
+  const rm = reducedMotion();
+  if (!rm) phs.forEach(p => p.classList.add('pre-make'));
+  for (let i = 0; i < phs.length; i++) {
+    if (!alive(run) || state.phase !== 'make') break;
+    phs[i].classList.remove('pre-make');
+    phs[i].classList.add('making');
+    state.counterB = i + 1;
+    updateCounters();
+    await sleep(rm ? 0 : 160);
+  }
+  if (!alive(run)) return;
+  phs.forEach(p => p.classList.remove('pre-make'));
+  state.counterB = MAX_KEY + 1;
+  updateCounters();
+  await sleep(rm ? 0 : 600);
+  if (!alive(run)) return;
+  phs.forEach(p => p.classList.remove('making'));
+  if (state.phase === 'make') {
+    setPhase('place');
+    highlightCodeLine(CODE_PLACE);
+    const s = STUDENTS[0];
+    setCaption('Now post the envelopes. ' + s.name + ' has grade ' + s.grade + '.');
+  }
+}
+
+function renderHand() {
+  dom.handSlot.innerHTML = '';
+  if (state.currentEnvelope < N) {
+    const el = createEnvelopeEl(STUDENTS[state.currentEnvelope], false);
+    el.setAttribute('role', 'img');
+    dom.handSlot.appendChild(el);
+  } else {
+    dom.handSlot.innerHTML = '<span class="hand-empty">All 10 posted ✓</span>';
+  }
+}
+
+function step1Tap(i) {
+  if (state.done[1] || state.autoMode || state.currentEnvelope >= N) return;
+  const s = STUDENTS[state.currentEnvelope];
+  if (i !== s.grade) {
+    flash(pigeonholeEl(i), 'wrong-flash', 500);
+    setCaption(s.name + ' has grade ' + s.grade + '. Find pigeonhole ' + s.grade + '.', true);
+    announce(s.name + ' has grade ' + s.grade + '. Try pigeonhole ' + s.grade + '.');
+    return;
+  }
+  placeEnvelope(state.currentEnvelope, state.runId);
+}
+
+async function placeEnvelope(envIdx, run) {
+  state.animating = true;
+  // Tapping before the "make bins" intro ends just skips it
+  if (state.phase === 'make') {
+    setPhase('place');
+    $$('.pigeonhole').forEach(p => p.classList.remove('pre-make', 'making'));
+    state.counterB = MAX_KEY + 1;
+  }
+  highlightCodeLine(CODE_PLACE);
+
+  const s = STUDENTS[envIdx];
+  const ph = pigeonholeEl(s.grade);
+  const handEnv = dom.handSlot.querySelector('.envelope');
+  const trayEl = $('#tray-env-' + envIdx);
+  // Fly from the hand card; if it is hidden (phone landscape), fly from the tray instead
+  const origin = (handEnv && handEnv.offsetParent) ? handEnv : trayEl;
+  const first = origin ? origin.getBoundingClientRect() : null;
+  if (handEnv) handEnv.style.visibility = 'hidden';
+
+  if (trayEl) { trayEl.classList.remove('current'); trayEl.classList.add('placed'); }
+
+  ph.classList.add('correct-flash');
+  const binEl = createEnvelopeEl(s, false);
+  binEl.classList.add('in-bin');
+  binContent(s.grade).appendChild(binEl);
+  await fly(binEl, first);
+  if (!alive(run)) return;
+  ph.classList.remove('correct-flash');
+
+  state.currentEnvelope++;
+  state.counterA++;
+  updateCounters();
+
+  // Third envelope: the key insight. Tabs turn into array indexes.
+  if (envIdx === 2) {
+    setIndexed(true);
+    setCaption(s.name + ' goes to <code>bins[' + s.grade + ']</code>. <strong>Notice: you never compared two envelopes.</strong> ' +
+      'The grade is not compared with anything: it is the <strong>address</strong> of the bin.');
+  } else if (envIdx > 2) {
+    setCaption(s.name + ' → <code>bins[' + s.grade + ']</code>. No comparison, just the address.');
+  } else {
+    setCaption(s.name + ' goes straight into pigeonhole ' + s.grade + '.');
+  }
+
+  renderHand();
+  if (state.currentEnvelope < N) {
+    const nextEl = $('#tray-env-' + state.currentEnvelope);
+    if (nextEl) { nextEl.classList.add('current'); scrollTrayTo(nextEl); }
+  }
+  if (state.currentEnvelope === AUTO_POST_AFTER && !state.autoMode) {
+    addAction('▶ Post the rest automatically', 'btn-secondary', autoPostRemaining, 'auto-post-btn');
+  }
+  if (state.currentEnvelope >= N) finishStep1();
+  state.animating = false;
+}
+
+async function autoPostRemaining() {
+  if (state.autoMode || state.animating) return;
+  const run = state.runId;
+  state.autoMode = true;
+  enablePigeonholes(false);
+  clearActions();
+  while (alive(run) && state.currentEnvelope < N) {
+    await placeEnvelope(state.currentEnvelope, run);
+    if (!alive(run)) return;
+    if (state.currentEnvelope < N) await sleep(Math.max(getSpeed() / 2, 100));
+  }
+}
+
+function finishStep1() {
+  state.done[1] = true;
+  enablePigeonholes(false);
+  clearActions();
+  clearCodeHighlight();
+  setPhase(null);
+  renderHand();
+  const comps = insertionSortComparisons(STUDENTS.map(s => s.grade));
+  dom.ghostBadge.innerHTML = 'Insertion sort on the same 10 grades: <strong>' + comps + '</strong> comparisons';
+  dom.ghostBadge.classList.remove('hidden');
+  setCaption('10 envelopes, 10 direct placements, <strong>0 comparisons</strong>. ' +
+    'Insertion sort would need ' + comps + ' comparisons for the same grades. The trick: the key is used as an <strong>address</strong>, never compared.');
+  dom.btnNext.disabled = false;
+  announce('All envelopes posted with zero comparisons.');
+}
+
+/* ================================================================
+   STEP 2: COLLECT IN ORDER
+   ================================================================ */
+function initStep2() {
+  setInstruction('Step 2 of 4:', 'Answer the question, then empty the bins.');
+  showSections({ tray: false, bins: true, output: true, badges: true, counters: true, hand: false });
+  setCounterLabels('Elements collected', 'Bins visited');
+  renderCode(BINSORT_CODE, 'binsort (Algorithm 6.3)');
+  createPigeonholes('bins');
+  setIndexed(true);
+  enablePigeonholes(false);
+  dom.outputRow.innerHTML = '';
+  dom.outputLegend.textContent = '(#n = the order it arrived in)';
+  state.collectBinIdx = 0;
+  setPhase('collect');
+
+  if (state.done[2]) { renderStep2Done(); return; }
+
+  state.collectPhase = 'predict';
+  state.counterA = 0;
+  state.counterB = 0;
+  updateCounters();
+  highlightCodeLine(CODE_COLLECT_LOOP);
+
+  // Bins are full, but names stay face-down so the answer is not on screen
+  const { bins } = runBinsort(STUDENTS, MAX_KEY);
+  bins.forEach((list, b) => list.forEach(s => {
+    const el = createEnvelopeEl(s, false);
+    el.classList.add('in-bin', 'face-down');
+    el.setAttribute('aria-label', 'Envelope, grade ' + s.grade);
+    binContent(b).appendChild(el);
+  }));
+
+  setCaption('The bins are full. Before we empty them, a question.');
+  showPrediction({
+    question: 'Bin 3 got <strong>Aino</strong> first, then <strong>Sara</strong>, then <strong>Ella</strong>. In which order will they come out?',
+    options: [
+      { text: 'Aino, Sara, Ella', correct: true },
+      { text: 'Ella, Sara, Aino', correct: false },
+      { text: 'Alphabetical', correct: false }
+    ],
+    reveal: 'In arrival order. Each bin is a list, and <code>add</code> puts new elements at the end. Bin sort is <strong>stable</strong>.',
+    onAnswer: () => {
+      $$('.ph-content .envelope').forEach(el => { el.classList.remove('face-down'); addPositionBadge(el); });
+      state.collectPhase = 'tap';
+      enablePigeonholes(true);
+      setInstruction('Step 2 of 4:', 'Empty the bins: tap the bin we collect first.');
+      setCaption('The # on each envelope is the order it arrived in. Which bin do we empty first?');
+    }
+  });
+}
+
+function step2Tap(i) {
+  if (i !== state.collectBinIdx) {
+    flash(pigeonholeEl(i), 'wrong-flash', 500);
+    setCaption('We empty the bins in key order, smallest first. The next one is bin ' + state.collectBinIdx + '.', true);
+    announce('Next is bin ' + state.collectBinIdx + '.');
+    return;
+  }
+  const run = state.runId;
+  collectOneBin(i, run).then(() => {
+    if (!alive(run)) return;
+    if (state.collectBinIdx > MAX_KEY) { finishStep2(); return; }
+    if (state.collectBinIdx === AUTO_COLLECT_AFTER) {
+      setInstruction('Step 2 of 4:', 'Tap the next bin, or collect the rest automatically.');
+      addAction('▶ Collect the rest', 'btn-secondary', autoCollect, 'auto-collect-btn');
+    } else if (state.collectBinIdx < AUTO_COLLECT_AFTER) {
+      setInstruction('Step 2 of 4:', 'Tap the next bin.');
+    }
+  });
+}
+
+async function collectOneBin(bin, run) {
+  state.animating = true;
+  const ph = pigeonholeEl(bin);
+  const content = binContent(bin);
+  ph.classList.add('collecting');
+  state.counterB++;
+  updateCounters();
+  highlightCodeLine(CODE_COLLECT);
+
+  const envs = [...content.querySelectorAll('.envelope')];
+  if (envs.length === 0) {
+    setCaption('Bin ' + bin + ' is empty, but we still had to look inside. Every bin costs a visit, full or not: that is the <strong>m</strong> in O(m + n).');
+    announce('Bin ' + bin + ' is empty, but it still costs a visit.');
+    await sleep(Math.max(getSpeed(), 300));
+  }
+  for (const envEl of envs) {
+    if (!alive(run)) return;
+    const student = { name: envEl.dataset.name, grade: parseInt(envEl.dataset.grade, 10), idx: parseInt(envEl.dataset.idx, 10) };
+    const outEl = createEnvelopeEl(student, true);
+    outEl.classList.add('in-bin');
+    const first = envEl.getBoundingClientRect();
+    envEl.style.opacity = '0.25';
+    dom.outputRow.appendChild(outEl);
+    await fly(outEl, first);
+    if (!alive(run)) return;
+    state.counterA++;
+    updateCounters();
+    setCaption('Collected ' + student.name + ' (#' + student.idx + ') from <code>bins[' + bin + ']</code>.');
+  }
+  content.innerHTML = '';
+  await sleep(Math.max(getSpeed() / 3, 50));
+  if (!alive(run)) return;
+  ph.classList.remove('collecting');
+  state.collectBinIdx++;
+  state.animating = false;
+}
+
+async function autoCollect() {
+  if (state.animating || state.collectPhase !== 'tap') return;
+  const run = state.runId;
+  state.collectPhase = 'auto';
+  enablePigeonholes(false);
+  clearActions();
+  setInstruction('Step 2 of 4:', 'Watch the rest of the bins being emptied in order.');
+  while (alive(run) && state.collectBinIdx <= MAX_KEY) {
+    await collectOneBin(state.collectBinIdx, run);
+  }
+  if (alive(run)) finishStep2();
+}
+
+function finishStep2() {
+  state.collectPhase = 'done';
+  state.done[2] = true;
+  enablePigeonholes(false);
+  clearActions();
+  clearCodeHighlight();
+  hidePrediction();
+  setInstruction('Step 2 of 4:', 'Done. Compare with what would happen if each bin were a stack.');
+  setCaption('All 6 bins visited in order 0→5, the empty one too. Envelopes with the same grade kept their arrival order (look at the #): bin sort is <strong>stable</strong>.');
+  addAction('🔁 What if each bin were a stack?', 'btn-secondary', toggleAlt, 'alt-toggle');
+  dom.btnNext.disabled = false;
+  announce('Collection complete. Bin sort is stable.');
+}
+
+function renderStep2Done() {
+  const { output } = runBinsort(STUDENTS, MAX_KEY);
+  output.forEach(s => {
+    const el = createEnvelopeEl(s, true);
+    el.classList.add('in-bin');
+    dom.outputRow.appendChild(el);
+  });
+  state.counterA = N;
+  state.counterB = MAX_KEY + 1;
+  updateCounters();
+  finishStep2();
+}
+
+async function toggleAlt() {
+  const btn = $('#alt-toggle');
+  state.altShown = !state.altShown;
+  if (btn) btn.textContent = state.altShown ? 'Hide the stack version' : '🔁 What if each bin were a stack?';
+  if (!state.altShown) {
+    dom.altSection.classList.add('hidden');
+    dom.altRow.innerHTML = '';
+    setCaption('With lists, same-grade envelopes keep their arrival order: bin sort is <strong>stable</strong>.');
+    return;
+  }
+  const run = state.runId;
+  dom.altSection.classList.remove('hidden');
+  dom.altRow.innerHTML = '';
+  const { bins } = runBinsort(STUDENTS, MAX_KEY);
+  const items = [];
+  bins.forEach(list => {
+    const reversed = list.slice().reverse(); // a stack gives back the last one first
+    reversed.forEach(s => items.push({ s, broken: list.length > 1 }));
+  });
+  setCaption('With stacks, the last envelope in comes out first. The grades are still sorted, but Ella (#8) now comes before Aino (#1): <strong>not stable</strong>. ' +
+    'Radix sort, on the next page, only works because bin sort keeps arrival order.');
+  for (const { s, broken } of items) {
+    if (!alive(run) || !state.altShown) return;
+    const el = createEnvelopeEl(s, true);
+    el.classList.add('in-bin', 'appear');
+    if (broken) el.querySelector('.env-position').classList.add('out-of-order');
+    dom.altRow.appendChild(el);
+    await sleep(reducedMotion() ? 0 : Math.max(getSpeed() / 4, 60));
+  }
+}
+
+/* ================================================================
+   STEP 3: JUST COUNT
+   ================================================================ */
+function initStep3() {
+  setInstruction('Step 3 of 4:', 'When the element is just a number, do we still need bins of lists?');
+  showSections({ tray: true, bins: true, output: true, badges: true, counters: true, hand: false });
+  dom.trayLabel.textContent = '📬 Incoming grades';
+  setCounterLabels('Values counted', 'Counts read');
+  renderCode(COUNTING_CODE, 'countingSort');
+  clearCodeHighlight();
+  createPigeonholes('tally');
+  setIndexed(true);
+  enablePigeonholes(false);
+  dom.outputRow.innerHTML = '';
+  dom.outputLegend.textContent = '';
+  setPhase(null);
+  state.countArr = new Array(MAX_KEY + 1).fill(0);
+  state.countOutput = [];
+
+  if (state.done[3]) { renderStep3Done(); return; }
+
+  state.counterA = 0;
+  state.counterB = 0;
+  updateCounters();
+
+  // Start with the names still on, so students see what counting throws away
+  dom.tray.innerHTML = '';
+  STUDENTS.forEach(s => dom.tray.appendChild(createEnvelopeEl(s, false)));
+
+  setCaption('Suppose each pigeonhole keeps only a <strong>count</strong>, not a list of envelopes.');
+  const run = state.runId;
+  showPrediction({
+    question: 'After counting, can we still tell <em>who</em> got a 3?',
+    options: [
+      { text: 'Yes, the counts remember it', correct: false },
+      { text: 'No, only how many', correct: true }
+    ],
+    reveal: '<code>count[3] = 3</code> says <em>how many</em> got a 3, not <em>who</em>. Counting only works when the element <strong>is</strong> the key, like a plain list of numbers.',
+    onAnswer: () => dropNames(run)
+  });
+}
+
+async function dropNames(run) {
+  dom.tray.querySelectorAll('.envelope').forEach(e => e.classList.add('dropping-name'));
+  await sleep(reducedMotion() ? 0 : 900);
+  if (!alive(run)) return;
+  renderNumberTray();
+  setInstruction('Step 3 of 4:', 'Run counting sort on the plain grades.');
+  setCaption('The names are gone. Now each element is just a number: ' + STUDENTS.map(s => s.grade).join(' ') + '.');
+  addAction('▶ Run counting sort', 'btn-primary', runCountingAnimation, 'count-run-btn');
+}
+
+function renderNumberTray() {
+  dom.tray.innerHTML = '';
+  STUDENTS.forEach(s => dom.tray.appendChild(createNumberEnvelopeEl(s.grade)));
+}
+
+function setTally(key) {
+  const countEl = $('#tally-count-' + key);
+  const marksEl = $('#tally-marks-' + key);
+  if (countEl) countEl.textContent = state.countArr[key];
+  if (marksEl) marksEl.textContent = '|'.repeat(state.countArr[key]);
+}
+
+async function runCountingAnimation() {
+  if (state.animating) return;
+  const run = state.runId;
+  state.animating = true;
+  clearActions();
+  hidePrediction();
+  const grades = STUDENTS.map(s => s.grade);
+
+  // Phase: count
+  setPhase('count');
+  const trayEls = dom.tray.querySelectorAll('.envelope');
+  for (let i = 0; i < grades.length; i++) {
+    if (!alive(run)) return;
+    const grade = grades[i];
+    highlightCodeLine(CODE_COUNT);
+    trayEls[i].classList.add('current');
+    scrollTrayTo(trayEls[i]);
+    state.countArr[grade]++;
+    state.counterA++;
+    updateCounters();
+    setTally(grade);
+    const ph = pigeonholeEl(grade);
+    ph.classList.add('correct-flash');
+    setCaption('Grade ' + grade + ': <code>count[' + grade + ']</code> becomes ' + state.countArr[grade] + '.');
+    await sleep(getSpeed());
+    if (!alive(run)) return;
+    trayEls[i].classList.remove('current');
+    trayEls[i].classList.add('placed');
+    ph.classList.remove('correct-flash');
+  }
+
+  setCaption('Counts: [' + state.countArr.join(', ') + ']. <code>count[2]</code> is 0: nobody got a 2. Now write the values back in order.');
+  await sleep(getSpeed() * 1.5);
+  if (!alive(run)) return;
+
+  // Phase: write back
+  setPhase('write');
+  for (let key = 0; key <= MAX_KEY; key++) {
+    if (!alive(run)) return;
+    state.counterB++;
+    updateCounters();
+    const ph = pigeonholeEl(key);
+    ph.classList.add('collecting');
+    highlightCodeLine(CODE_WRITE);
+    if (state.countArr[key] === 0) {
+      setCaption('<code>count[' + key + ']</code> is 0: nothing to write, but we still had to read it.');
+      await sleep(getSpeed() / 2);
+    }
+    while (state.countArr[key] > 0) {
+      if (!alive(run)) return;
+      const el = createNumberEnvelopeEl(key);
+      el.classList.add('in-bin', 'appear');
+      dom.outputRow.appendChild(el);
+      state.countOutput.push(key);
+      state.countArr[key]--;
+      setTally(key);
+      setCaption('Write ' + key + ' to output position ' + state.countOutput.length + '.');
+      await sleep(getSpeed() / 2);
+    }
+    if (!alive(run)) return;
+    ph.classList.remove('collecting');
+    await sleep(Math.max(getSpeed() / 3, 50));
+  }
+  if (!alive(run)) return;
+  state.animating = false;
+  finishStep3();
+}
+
+function finishStep3() {
+  state.done[3] = true;
+  setPhase(null);
+  clearCodeHighlight();
+  setInstruction('Step 3 of 4:', 'Done. Next: when does bin sort work, and when does it fail?');
+  setCaption('Output: ' + STUDENTS.map(s => s.grade).sort((a, b) => a - b).join(' ') +
+    '. When the element <strong>is</strong> the key itself, an array of counts is enough: no lists, no comparisons.');
+  dom.btnNext.disabled = false;
+  announce('Counting sort complete.');
+}
+
+function renderStep3Done() {
+  renderNumberTray();
+  dom.tray.querySelectorAll('.envelope').forEach(e => e.classList.add('placed'));
+  runCountingSort(STUDENTS.map(s => s.grade), MAX_KEY).output.forEach(k => {
+    const el = createNumberEnvelopeEl(k);
+    el.classList.add('in-bin');
+    dom.outputRow.appendChild(el);
+  });
+  state.counterA = N;
+  state.counterB = MAX_KEY + 1;
+  updateCounters();
+  finishStep3();
+}
+
+/* ================================================================
+   STEP 4: WHEN DOES BIN SORT WORK?
+   ================================================================ */
+function initStep4() {
+  setInstruction('Step 4 of 4:', 'Move the sliders. When does bin sort lose to merge sort?');
+  showSections({ tray: false, bins: false, output: false, badges: false, counters: false, complexity: true, hand: false });
+  renderCode(BINSORT_CODE, 'binsort (Algorithm 6.3)');
+  clearCodeHighlight();
+  setPhase(null);
+
+  dom.sliderM.value = state.mIndex;
+  dom.sliderN.value = state.nIndex;
+  dom.sliderM.oninput = updateComplexity;
+  dom.sliderN.oninput = updateComplexity;
+  updateComplexity();
+  renderScenarioCards();
+  checkStep4Complete();
+}
+
+function mergeSortWork(n) { return Math.round(n * Math.log2(n)); }
+function binSortWork(m, n) { return (m + 1) + n + (m + 1 + n); }
+const fmt = (x) => x.toLocaleString('en-US');
+
+function updateComplexity() {
+  const mIdx = parseInt(dom.sliderM.value, 10);
+  const nIdx = parseInt(dom.sliderN.value, 10);
+  const m = M_VALUES[mIdx];
+  const n = N_VALUES[nIdx];
+  state.mIndex = mIdx;
+  state.nIndex = nIdx;
+
+  dom.sliderMVal.textContent = fmt(m);
+  dom.sliderNVal.textContent = fmt(n);
+  dom.sliderM.setAttribute('aria-valuetext', 'm = ' + fmt(m));
+  dom.sliderN.setAttribute('aria-valuetext', 'n = ' + fmt(n));
+
+  // Total work: bin sort vs merge sort
+  const bin = binSortWork(m, n);
+  const merge = mergeSortWork(n);
+  const max = Math.max(bin, merge);
+  dom.workBin.style.width = (bin / max * 100) + '%';
+  dom.workMerge.style.width = (merge / max * 100) + '%';
+  dom.workBinVal.textContent = fmt(bin) + ' steps';
+  dom.workMergeVal.textContent = '≈ ' + fmt(merge) + ' comparisons';
+  const emptyBins = Math.max(0, m + 1 - n);
+  if (bin <= merge) {
+    dom.workVerdict.innerHTML = '<strong>Bin sort wins.</strong> The key range is small compared with the number of elements.';
+  } else {
+    dom.workVerdict.innerHTML = '<strong>Merge sort wins.</strong> At least ' + fmt(emptyBins) + ' of the ' + fmt(m + 1) +
+      ' bins must be empty, and visiting them costs more than the comparisons bin sort saves.';
+  }
+
+  // Breakdown of bin sort's work into the three phases
+  const makeBins = m + 1, place = n, collect = m + 1 + n;
+  const total = makeBins + place + collect;
+  dom.costMake.style.width = (makeBins / total * 100) + '%';
+  dom.costPlace.style.width = (place / total * 100) + '%';
+  dom.costCollect.style.width = (collect / total * 100) + '%';
+  dom.costMake.textContent = makeBins / total > 0.08 ? fmt(makeBins) : '';
+  dom.costPlace.textContent = place / total > 0.08 ? fmt(place) : '';
+  dom.costCollect.textContent = collect / total > 0.08 ? fmt(collect) : '';
+  dom.costBar.setAttribute('aria-label', 'Make bins: ' + fmt(makeBins) + ', place: ' + fmt(place) + ', collect: ' + fmt(collect));
+
+  renderBinsStrip(m);
+  updateChallenge(m, n, bin, merge);
+}
+
+function updateChallenge(m, n, bin, merge) {
+  if (!state.challengeDone) {
+    if (n !== 100) {
+      state.challengeMsg = 'Move n to 100 first.';
+    } else if (bin <= merge) {
+      state.challengeMsg = 'Not yet: with m = ' + fmt(m) + ', bin sort needs ' + fmt(bin) + ' steps and merge sort about ' + fmt(merge) + '. Try a bigger m.';
+    } else {
+      state.challengeDone = true;
+      state.challengeMsg = '✓ Found it: with m = ' + fmt(m) + ', bin sort needs ' + fmt(bin) + ' steps, merge sort only about ' + fmt(merge) +
+        '. The empty bins cost more than the comparisons they save.';
+      announce('Challenge solved.');
+    }
+  }
+  dom.chStatus.textContent = state.challengeMsg;
+  dom.challengeCard.classList.toggle('done', state.challengeDone);
+  checkStep4Complete();
+}
+
+function renderBinsStrip(m) {
+  dom.binsStrip.innerHTML = '';
+  const addBins = (k) => { for (let i = 0; i < k; i++) { const b = document.createElement('div'); b.className = 'mini-bin'; dom.binsStrip.appendChild(b); } };
+  if (m <= 60) {
+    addBins(m + 1);
+  } else {
+    addBins(20);
+    const ell = document.createElement('span');
+    ell.className = 'ellipsis';
+    ell.textContent = '… ' + fmt(m + 1) + ' bins …';
+    dom.binsStrip.appendChild(ell);
+    addBins(10);
+  }
+}
+
+function renderScenarioCards() {
+  dom.scenarioCards.innerHTML = '';
+  SCENARIOS.forEach((sc, i) => {
+    const card = document.createElement('div');
+    card.className = 'scenario-card';
+    card.innerHTML =
+      '<div class="sc-title">' + sc.title + '</div>' +
+      '<div class="sc-buttons">' +
+      '<button class="sc-btn" data-answer="good">👍 Good fit</button>' +
+      '<button class="sc-btn" data-answer="bad">👎 Bad fit</button>' +
+      '</div>' +
+      '<div class="sc-reason" aria-live="polite">' + sc.reason + '</div>';
+    card.querySelectorAll('.sc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.scenarioAnswers[i] !== null) return;
+        state.scenarioAnswers[i] = btn.dataset.answer;
+        applyScenarioAnswer(card, i);
+        checkStep4Complete();
+      });
+    });
+    dom.scenarioCards.appendChild(card);
+    if (state.scenarioAnswers[i] !== null) applyScenarioAnswer(card, i);
+  });
+}
+
+function applyScenarioAnswer(card, i) {
+  const sc = SCENARIOS[i];
+  const answer = state.scenarioAnswers[i];
+  card.classList.add('answered');
+  card.querySelectorAll('.sc-btn').forEach(btn => {
+    btn.disabled = true;
+    if (btn.dataset.answer === sc.answer) btn.classList.add('correct');
+    else if (btn.dataset.answer === answer) btn.classList.add('wrong');
+  });
+  card.querySelector('.sc-reason').classList.add('visible');
+}
+
+function checkStep4Complete() {
+  if (state.step !== 4) return;
+  if (state.scenarioAnswers.every(a => a !== null)) {
+    setCaption('Bin sort is O(m + n): superb when the key range m is small, hopeless when it is huge. ' +
+      '<strong>Next: radix sort</strong> sorts big keys one small piece (digit) at a time, with a stable bin sort for each piece.');
+  } else {
+    setCaption('');
+  }
+}
+
+/* ================================================================
+   SELF TEST
+   ================================================================ */
+function selfTest() {
+  const { bins, output } = runBinsort(STUDENTS, MAX_KEY);
+  const expectBins = [['Mikko'], ['Leo', 'Noora'], [], ['Aino', 'Sara', 'Ella'], ['Onni', 'Veeti'], ['Eero', 'Iida']];
+  expectBins.forEach((names, b) => {
+    console.assert(bins[b].map(s => s.name).join(',') === names.join(','), 'Bin ' + b + ' wrong: ' + bins[b].map(s => s.name));
+  });
+  console.assert(output.map(s => s.name).join(',') === 'Mikko,Leo,Noora,Aino,Sara,Ella,Onni,Veeti,Eero,Iida', 'Binsort output order wrong');
+  console.assert(output.map(s => s.grade).join(',') === '0,1,1,3,3,3,4,4,5,5', 'Binsort output grades wrong');
+
+  const grades = STUDENTS.map(s => s.grade);
+  const cs = runCountingSort(grades, MAX_KEY);
+  console.assert(cs.count.join(',') === '1,2,0,3,2,2', 'Count array wrong: ' + cs.count);
+  console.assert(cs.output.join(',') === '0,1,1,3,3,3,4,4,5,5', 'Counting sort output wrong: ' + cs.output);
+
+  console.assert(insertionSortComparisons(grades) === 28, 'Insertion sort comparisons: ' + insertionSortComparisons(grades));
+  console.assert(binSortWork(5, 10) < mergeSortWork(10), 'Default sliders: bin sort should win');
+  console.assert(binSortWork(100, 100) < mergeSortWork(100) && binSortWork(1000, 100) > mergeSortWork(100), 'Challenge crossover should be between m=100 and m=1000');
+  console.log('selfTest: done');
+}
+
+/* ================================================================
+   INIT
+   ================================================================ */
+let initialized = false;
+function init() {
+  if (initialized) return;
+  initialized = true;
+  selfTest();
+  goToStep(1);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+</script>
+</body>
+</html>
