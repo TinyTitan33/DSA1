@@ -1,0 +1,3480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interface vs implementation — DSA I</title>
+<style>
+  /* Locked "Old library" palette — no OS dark-mode switching */
+  :root {
+    --page: #FAF6EE;
+    --card: #FFFFFF;
+    --line: #E6DCCB;
+    --ink: #2A2522;
+    --muted: #6E6358;
+    --code-bg: #F3EDE2;
+    --plate: #5A3E2B;
+    --plate-ink: #FAF6EE;
+    --impl-a: #3B5B8C;
+    --impl-a-tint: #E3EAF5;
+    --impl-a-ink: #22385A;
+    --impl-b: #B45F23;
+    --impl-b-tint: #F8E6D8;
+    --impl-b-ink: #6B3510;
+    --action: #2A2522;
+    --ok: #2F855A;
+    --ok-tint: #E6F4EC;
+    --ok-ink: #1E5C3D;
+    --bad: #C53030;
+    --bad-tint: #FBE9E9;
+    --depends: #9A6B12;
+    --depends-tint: #F7EEDA;
+    --depends-ink: #7A530B;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --anim-ms: 600ms;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+    overflow-x: clip; /* clip (not hidden) so the sticky task line works */
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Header (one row): title left, 5 step dots right */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 700;
+    color: var(--ink);
+    min-width: 0;
+  }
+
+  .step-dots {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .step-dot-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  .step-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--muted);
+    background: transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .step-dot-btn.is-done .step-dot {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .step-dot-btn[aria-current="step"] .step-dot {
+    width: 16px;
+    height: 16px;
+    border: 3px solid var(--ink);
+    background: var(--card);
+    box-shadow: 0 0 0 2px var(--page);
+  }
+
+  /* Task line: the ONLY instruction on screen */
+  .task-line {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--ink);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .task-line.is-done {
+    background: var(--ok-tint);
+    border-color: var(--ok);
+    border-left-color: var(--ok);
+    color: var(--ok-ink);
+  }
+
+  /* Buttons — touch first >= 44x44px, >= 8px gaps */
+  button {
+    font-family: var(--font-sans);
+    touch-action: manipulation;
+    user-select: none;
+  }
+
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+  }
+
+  .btn:not(:disabled) {
+    border-color: var(--muted);
+  }
+
+  .btn:active:not(:disabled),
+  .btn.is-pressed:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-primary {
+    background: var(--action);
+    color: #FFFFFF;
+    border-color: var(--action) !important;
+    font-weight: 700;
+  }
+
+  .btn-quiet {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--ink);
+  }
+
+  .btn[aria-pressed="true"]:not(.btn-primary):not(.swap-btn) {
+    background: var(--code-bg);
+    border-color: var(--ink);
+    border-width: 2px;
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  button:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* Layout grid */
+  .stage-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+    min-width: 0;
+  }
+
+  .stage-grid.is-single {
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  @media (min-width: 900px) {
+    .stage-grid.has-code-side {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    }
+    .stage-grid.has-code-first {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    }
+  }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Code blocks */
+  .code-panel {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .code-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 4px;
+  }
+
+  .code-block {
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    line-height: 1.6;
+    margin: 0;
+    white-space: pre;
+    color: var(--ink);
+  }
+
+  .code-line {
+    display: block;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border-left: 3px solid transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  /* Interactive code-line toggles in Step 1 Task 2 */
+  .code-line-btn {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    margin: 2px 0;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    line-height: 1.45;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+    cursor: pointer;
+  }
+
+  .code-line-btn {
+    background: var(--card);
+    border: 1px solid var(--muted);
+    border-left: 1px solid var(--muted);
+    gap: 10px;
+  }
+
+  .code-line-btn::before {
+    content: "";
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--muted);
+    border-radius: 4px;
+    background: var(--card);
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .code-line-btn[aria-pressed="true"] {
+    border: 2px solid var(--ink);
+    font-weight: 700;
+  }
+
+  .code-line-btn[aria-pressed="true"]::before {
+    content: "\2713";
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .code-line-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .code-line-text {
+    min-width: 0;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  .code-line-text .code-token-a,
+  .code-line-text .code-token-b {
+    white-space: nowrap;
+  }
+
+  .scene-intro {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--ink);
+  }
+
+  .unlock-note {
+    font-size: 0.82rem;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .swap-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  [data-focus-target] {
+    scroll-margin-top: 90px;
+  }
+
+  @media (max-width: 899px) and (min-height: 461px) {
+    .task-line {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      box-shadow: 0 2px 0 var(--page);
+    }
+  }
+
+  .code-line.is-active-a {
+    background: var(--impl-a-tint);
+    border-left-color: var(--impl-a);
+  }
+
+  .code-line.is-active-b {
+    background: var(--impl-b-tint);
+    border-left-color: var(--impl-b);
+  }
+
+  .code-line.is-active-neutral {
+    background: var(--card);
+    border-left-color: var(--ink);
+  }
+
+  .code-comment {
+    color: var(--muted);
+  }
+
+  .code-token-a {
+    background: var(--impl-a-tint);
+    color: var(--impl-a-ink);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+
+  .code-token-b {
+    background: var(--impl-b-tint);
+    color: var(--impl-b-ink);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+
+  .choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* Candidate / Case headers & tables */
+  .cand-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .cand-name {
+    font-family: var(--font-mono);
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .cand-lang {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    padding: 3px 9px;
+    border-radius: 5px;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+
+  .cand-desc {
+    margin: 0;
+    font-size: 0.96rem;
+    color: var(--ink);
+  }
+
+  .req-table-wrap {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .req-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+  }
+
+  .req-table th, .req-table td {
+    border: 1px solid var(--line);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .req-table th {
+    background: var(--code-bg);
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .req-group-row th {
+    background: var(--code-bg);
+    color: var(--ink);
+    font-weight: 700;
+    padding: 6px 10px;
+  }
+
+  .req-row-ok {
+    background: var(--ok-tint);
+    color: var(--ok-ink);
+  }
+
+  .req-row-bad {
+    background: var(--bad-tint);
+    color: var(--bad);
+    font-weight: 600;
+  }
+
+  .req-row-dep {
+    background: var(--depends-tint);
+    color: var(--depends-ink);
+    font-weight: 600;
+  }
+
+  .row-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    margin-right: 6px;
+    color: #FFFFFF;
+    vertical-align: middle;
+  }
+
+  .mark-ok { background: var(--ok); }
+  .mark-bad { background: var(--bad); }
+  .mark-dep { background: var(--depends); }
+
+  /* Inline feedback directly under control */
+  .feedback-box {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--page);
+  }
+
+  .feedback-box.is-ok {
+    background: var(--ok-tint);
+    border-color: var(--ok);
+    color: var(--ok-ink);
+  }
+
+  .feedback-box.is-bad {
+    background: var(--bad-tint);
+    border-color: var(--bad);
+    color: var(--ink);
+  }
+
+  .feedback-box.is-dep {
+    background: var(--depends-tint);
+    border-color: var(--depends);
+    color: var(--depends-ink);
+  }
+
+  .icon-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 0.86rem;
+    color: #FFFFFF;
+  }
+
+  .icon-ok { background: var(--ok); }
+  .icon-bad { background: var(--bad); }
+  .icon-dep { background: var(--depends); }
+
+  .feedback-msg {
+    margin: 0;
+    font-size: 0.93rem;
+    flex: 1 1 200px;
+  }
+
+  .inline-note {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+
+  .predict-card {
+    background: var(--page);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Step 1 (Two stacks): Three-layer diagram */
+  .layers-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .layer-box {
+    background: var(--page);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .layer-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .layer-title {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .editor-line {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 0.94rem;
+    min-height: 42px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .word-chip {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+
+  .editor-placeholder {
+    color: var(--muted);
+    font-style: italic;
+    font-size: 0.86rem;
+  }
+
+  .cursor-blink {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    background: var(--ink);
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  /* Thin connector line with single pulse dot */
+  .connector-zone {
+    position: relative;
+    height: 22px;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
+
+  .connector-line {
+    width: 2px;
+    height: 100%;
+    background: var(--line);
+    position: relative;
+  }
+
+  .connector-zone.is-pulsing .connector-line {
+    background: var(--plate);
+  }
+
+  .connector-dot {
+    position: absolute;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--plate);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .connector-zone.is-down .connector-dot {
+    opacity: 1;
+    animation: dotDown var(--anim-ms) linear forwards;
+  }
+
+  .connector-zone.is-up .connector-dot {
+    opacity: 1;
+    animation: dotUp var(--anim-ms) linear forwards;
+  }
+
+  @keyframes dotDown {
+    0% { top: 0%; }
+    100% { top: 100%; }
+  }
+
+  @keyframes dotUp {
+    0% { top: 100%; }
+    100% { top: 0%; }
+  }
+
+  /* Leather-brown Interface wall plate */
+  .interface-plate {
+    background: var(--plate);
+    color: var(--plate-ink);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .plate-title {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: var(--plate-ink);
+  }
+
+  .sockets-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .socket {
+    background: rgba(250, 246, 238, 0.14);
+    color: var(--plate-ink);
+    border: 1.5px solid rgba(250, 246, 238, 0.45);
+    border-radius: 5px;
+    padding: 6px 4px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    word-break: break-word;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .socket.is-active {
+    background: var(--plate-ink);
+    color: var(--plate);
+    border-color: var(--plate-ink);
+  }
+
+  /* Segmented swap switch in Implementation layer */
+  .swap-toggle {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .swap-btn {
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1.5px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swap-btn.is-a {
+    border-color: var(--impl-a);
+    color: var(--impl-a-ink);
+  }
+
+  .swap-btn.is-a[aria-pressed="true"] {
+    background: var(--impl-a);
+    color: #FFFFFF;
+    border-color: var(--impl-a);
+  }
+
+  .swap-btn.is-b {
+    border-color: var(--impl-b);
+    color: var(--impl-b-ink);
+  }
+
+  .swap-btn.is-b[aria-pressed="true"] {
+    background: var(--impl-b);
+    color: #FFFFFF;
+    border-color: var(--impl-b);
+  }
+
+  @keyframes suggestPulseA {
+    0%, 100% { box-shadow: 0 0 0 3px var(--impl-a); }
+    50% { box-shadow: 0 0 0 5px var(--impl-a); }
+  }
+
+  @keyframes suggestPulseB {
+    0%, 100% { box-shadow: 0 0 0 3px var(--impl-b); }
+    50% { box-shadow: 0 0 0 5px var(--impl-b); }
+  }
+
+  .swap-btn.is-a.is-suggested {
+    box-shadow: 0 0 0 3px var(--impl-a);
+    animation: suggestPulseA 1.4s ease-in-out infinite;
+  }
+
+  .swap-btn.is-b.is-suggested {
+    box-shadow: 0 0 0 3px var(--impl-b);
+    animation: suggestPulseB 1.4s ease-in-out infinite;
+  }
+
+  /* Behind the wall internals */
+  .impl-internals {
+    border-radius: 6px;
+    padding: 10px;
+    background: var(--card);
+    border: 1.5px solid var(--impl-a);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .impl-internals.is-linked {
+    border-color: var(--impl-b);
+  }
+
+  .stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .stats-row strong {
+    color: var(--ink);
+  }
+
+  .array-cells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: flex-end;
+  }
+
+  .array-cell {
+    min-width: 52px;
+    border: 1.5px solid var(--impl-a);
+    border-radius: 5px;
+    background: var(--impl-a-tint);
+    padding: 5px 6px 4px;
+    text-align: center;
+    font-family: var(--font-mono);
+  }
+
+  .array-cell.is-empty {
+    border-style: dashed;
+    border-color: var(--line);
+    background: var(--page);
+    color: var(--muted);
+  }
+
+  .array-cell.is-top {
+    box-shadow: 0 0 0 2px var(--impl-a);
+  }
+
+  .cell-val {
+    display: block;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--impl-a-ink);
+    min-height: 1.2em;
+  }
+
+  .array-cell.is-empty .cell-val {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .cell-idx {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .top-tag {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--impl-a);
+    color: #FFFFFF;
+    padding: 1px 5px;
+    border-radius: 3px;
+    margin-bottom: 3px;
+  }
+
+  .linked-chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+  }
+
+  .node-box {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1.5px solid var(--impl-b);
+    border-radius: 5px;
+    background: var(--impl-b-tint);
+    overflow: hidden;
+  }
+
+  .node-val {
+    padding: 5px 8px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--impl-b-ink);
+  }
+
+  .node-next {
+    padding: 5px 6px;
+    font-size: 0.8rem;
+    border-left: 1px solid var(--impl-b);
+    color: var(--impl-b-ink);
+    background: var(--card);
+    display: flex;
+    align-items: center;
+  }
+
+  .chain-arrow {
+    color: var(--impl-b-ink);
+    font-weight: 700;
+    font-size: 1rem;
+  }
+
+  .top-pointer {
+    background: var(--impl-b);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.82rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+  }
+
+  /* Disclosure ("More") */
+  .more-box {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--page);
+  }
+
+  .more-box > summary {
+    min-height: 44px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+  }
+
+  .more-box > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .more-box > summary::before {
+    content: "\25B8";
+    font-size: 0.85rem;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+
+  .more-box[open] > summary::before {
+    transform: rotate(90deg);
+  }
+
+  .more-body {
+    padding: 0 12px 12px;
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+
+  .cmp-table-wrap {
+    overflow-x: auto;
+  }
+
+  .cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+  }
+
+  .cmp-table th, .cmp-table td {
+    border: 1px solid var(--line);
+    padding: 7px 9px;
+    text-align: left;
+  }
+
+  .cmp-table th {
+    background: var(--code-bg);
+    font-family: var(--font-mono);
+  }
+
+  .col-a { color: var(--impl-a-ink); background: var(--impl-a-tint) !important; }
+  .col-b { color: var(--impl-b-ink); background: var(--impl-b-tint) !important; }
+
+  /* Step 3: Scenario + neutral parallel diagram */
+  .scenario-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .scenario-btn {
+    min-height: 48px;
+    width: 100%;
+    text-align: left;
+    justify-content: flex-start;
+    padding: 10px 14px;
+  }
+
+  .parallel-diagram {
+    background: var(--page);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    color: var(--ink);
+  }
+
+  .diag-plate {
+    padding: 6px 12px;
+    border-radius: 5px;
+    background: var(--plate);
+    color: var(--plate-ink);
+    font-weight: 700;
+  }
+
+  .diag-box {
+    padding: 6px 10px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  /* Step 5: Pictures */
+  .leak-pictures {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .leak-picture {
+    background: var(--page);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px;
+  }
+
+  /* Step 2: One switch chip in code */
+  .swap-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 44px;
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 2px solid var(--ink);
+    background: var(--card);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+
+  @keyframes suggestPulseChip {
+    0%, 100% { box-shadow: 0 0 0 3px var(--ink); }
+    50% { box-shadow: 0 0 0 5px var(--ink); }
+  }
+
+  .swap-chip.is-suggested {
+    box-shadow: 0 0 0 3px var(--ink);
+    animation: suggestPulseChip 1.4s ease-in-out infinite;
+  }
+
+  .console-out {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: var(--font-mono);
+  }
+
+  .console-list {
+    list-style: decimal;
+    margin: 4px 0 8px;
+    padding-left: 24px;
+    font-size: 0.98rem;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .console-note {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-family: var(--font-sans);
+  }
+
+  /* Footer: Back + Reset on left, Next on right */
+  .footer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    margin-top: auto;
+  }
+
+  .nav-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* Phone landscape compact layout */
+  @media (max-height: 460px) and (orientation: landscape) {
+    html, body {
+      height: 100%;
+    }
+    .app-shell {
+      height: 100vh;
+      height: 100dvh;
+      padding: 4px 10px 6px;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .top-bar {
+      padding-bottom: 2px;
+    }
+    h1 { font-size: 0.95rem; }
+    .task-line {
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+    .stage-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+      align-items: stretch;
+    }
+    .stage-grid.is-single {
+      max-width: 100%;
+    }
+    .stage-grid.has-code-side {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    }
+    .stage-grid.has-code-first {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    }
+    .stage-grid > * {
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .panel, .code-panel {
+      padding: 8px 10px;
+      gap: 8px;
+    }
+    .connector-zone { height: 14px; }
+    .interface-plate { padding: 6px 8px; gap: 4px; }
+    .socket { padding: 4px 2px; font-size: 0.8rem; }
+    .footer-bar {
+      padding-top: 6px;
+      flex-shrink: 0;
+    }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .swap-btn.is-suggested,
+    .swap-chip.is-suggested {
+      animation: none !important;
+    }
+    .connector-dot {
+      display: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="top-bar">
+    <h1>Interface vs implementation</h1>
+    <nav class="step-dots" id="stepDots" aria-label="Lesson steps"></nav>
+  </header>
+
+  <div class="task-line" id="taskLine"></div>
+  <div class="sr-only" id="liveRegion" aria-live="polite"></div>
+
+  <main class="stage-grid" id="stageGrid"></main>
+
+  <footer class="footer-bar">
+    <div class="nav-group">
+      <button type="button" class="btn btn-quiet" id="backBtn">&#8592; Back</button>
+      <button type="button" class="btn btn-quiet" id="resetBtn">Reset &#8634;</button>
+    </div>
+    <div class="nav-group">
+      <button type="button" class="btn" id="nextBtn">Next &#8594;</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. REAL IMPLEMENTATIONS (Java 21 semantics mirrored faithfully in JS)
+  // =========================================================================
+
+  class NoSuchElementException extends Error {
+    constructor(msg = 'Stack is empty') {
+      super(msg);
+      this.name = 'NoSuchElementException';
+    }
+  }
+
+  /**
+   * ArrayStack<E> implementing SimpleStack<E>.
+   * Doubles capacity when full.
+   */
+  class ArrayStack {
+    constructor(initialCapacity = 4) {
+      this._data = new Array(initialCapacity).fill(null);
+      this._top = -1;
+      this.lastResize = null;
+    }
+
+    push(x) {
+      this.lastResize = null;
+      if (this._top + 1 === this._data.length) {
+        const oldCap = this._data.length;
+        const newCap = oldCap * 2;
+        const nextArr = new Array(newCap).fill(null);
+        for (let i = 0; i <= this._top; i++) {
+          nextArr[i] = this._data[i];
+        }
+        this._data = nextArr;
+        this.lastResize = { oldCap, newCap, copiedCount: this._top + 1 };
+      }
+      this._top += 1;
+      this._data[this._top] = x;
+    }
+
+    pop() {
+      if (this.isEmpty()) throw new NoSuchElementException();
+      const val = this._data[this._top];
+      this._data[this._top] = null;
+      this._top -= 1;
+      return val;
+    }
+
+    peek() {
+      if (this.isEmpty()) throw new NoSuchElementException();
+      return this._data[this._top];
+    }
+
+    isEmpty() {
+      return this._top === -1;
+    }
+
+    capacity() {
+      return this._data.length;
+    }
+
+    size() {
+      return this._top + 1;
+    }
+
+    topIndex() {
+      return this._top;
+    }
+
+    cells() {
+      return this._data.slice();
+    }
+
+    toArray() {
+      return this._data.slice(0, this._top + 1);
+    }
+  }
+
+  /**
+   * LinkedStack<E> implementing SimpleStack<E>.
+   * Singly linked nodes: top -> node -> node -> null.
+   */
+  class LinkedStack {
+    constructor() {
+      this._top = null;
+      this._size = 0;
+    }
+
+    push(x) {
+      this._top = { value: x, next: this._top };
+      this._size += 1;
+    }
+
+    pop() {
+      if (this.isEmpty()) throw new NoSuchElementException();
+      const val = this._top.value;
+      this._top = this._top.next;
+      this._size -= 1;
+      return val;
+    }
+
+    peek() {
+      if (this.isEmpty()) throw new NoSuchElementException();
+      return this._top.value;
+    }
+
+    isEmpty() {
+      return this._top === null;
+    }
+
+    size() {
+      return this._size;
+    }
+
+    nodes() {
+      const out = [];
+      let cur = this._top;
+      while (cur !== null) {
+        out.push(cur.value);
+        cur = cur.next;
+      }
+      return out;
+    }
+
+    toArray() {
+      return this.nodes().reverse();
+    }
+  }
+
+  /**
+   * Java 21 String.hashCode() and HashMap bucket computation (capacity 16).
+   */
+  function javaStringHashCode(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) {
+      h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+    }
+    return h;
+  }
+
+  function javaHashMapHash(h) {
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+
+  class JavaHashSet {
+    constructor(capacity = 16) {
+      this._buckets = Array.from({ length: capacity }, () => []);
+    }
+
+    add(item) {
+      const h = javaHashMapHash(javaStringHashCode(item));
+      const idx = (this._buckets.length - 1) & h;
+      const bucket = this._buckets[idx];
+      if (!bucket.includes(item)) {
+        bucket.push(item);
+        return true;
+      }
+      return false;
+    }
+
+    toList() {
+      const out = [];
+      for (const bucket of this._buckets) {
+        for (const item of bucket) {
+          out.push(item);
+        }
+      }
+      return out;
+    }
+  }
+
+  class JavaLinkedHashSet {
+    constructor() {
+      this._items = [];
+    }
+
+    add(item) {
+      if (!this._items.includes(item)) {
+        this._items.push(item);
+        return true;
+      }
+      return false;
+    }
+
+    toList() {
+      return this._items.slice();
+    }
+  }
+
+  class JavaTreeSet {
+    constructor() {
+      this._items = [];
+    }
+
+    add(item) {
+      if (!this._items.includes(item)) {
+        this._items.push(item);
+        this._items.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        return true;
+      }
+      return false;
+    }
+
+    toList() {
+      return this._items.slice();
+    }
+  }
+
+  // =========================================================================
+  // 2. CURRICULUM DATA
+  // =========================================================================
+
+  const STEP_META = [
+    { id: 1, short: 'Two stacks' },
+    { id: 2, short: 'One word in Java' },
+    { id: 3, short: 'Interface first' },
+    { id: 4, short: 'Use or build?' },
+    { id: 5, short: 'Does it leak?' }
+  ];
+
+  // Step 1 line-prediction answer key: ONLY line 1
+  const STEP1_LINE_ANSWER_KEY = [1];
+
+  // Step 2 (One word in Java)
+  const STEP2_SET_TYPES = [
+    {
+      id: 'HashSet',
+      note: 'Buckets in a hash table — no guaranteed order.',
+      extraNote: "Java's real hash put Aino in an earlier bucket than Mikko and Eero.",
+      expectedOrderStr: 'Aino, Mikko, Eero'
+    },
+    {
+      id: 'LinkedHashSet',
+      note: 'Keeps the order in which names were added.',
+      expectedOrderStr: 'Mikko, Aino, Eero',
+      wrongHint: 'It remembers the order names were added.'
+    },
+    {
+      id: 'TreeSet',
+      note: 'Keeps names sorted alphabetically.',
+      expectedOrderStr: 'Aino, Eero, Mikko',
+      wrongHint: 'It keeps names sorted alphabetically.'
+    }
+  ];
+
+  const STEP2_ORDER_OPTIONS = [
+    'Mikko, Aino, Eero',
+    'Aino, Eero, Mikko',
+    'Aino, Mikko, Eero'
+  ];
+
+  const STEP2_BUG_OPTIONS = [
+    { id: 'yes', text: 'Yes — swapping should never change output', correct: false, hint: 'Look at what the Set interface promises: no duplicates. Does it promise any order?' },
+    { id: 'no', text: 'No — Set never promised an order', correct: true }
+  ];
+
+  // Step 3 (Interface first scenario — shuffled once per page load)
+  const STEP3_BASE_OPTIONS = [
+    { id: 'interface', text: 'The interface: the operations and what each one promises', correct: true },
+    { id: 'array_size', text: 'The size of the array inside the stack', correct: false, hint: "That's an implementation detail — Eero can change it later without telling Aino." },
+    { id: 'button_look', text: 'How the Undo button looks in the editor', correct: false, hint: "That's Aino's application detail — Eero never needs to know." }
+  ];
+
+  function shuffleOnce(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  const STEP3_OPTIONS = shuffleOnce(STEP3_BASE_OPTIONS);
+
+  // Step 4 (Use or build?)
+  const APP_NEEDS = [
+    { key: 'ops', label: 'Operations', need: 'add, poll, peek, isEmpty' },
+    { key: 'speed', label: 'Speed', need: 'fast enough for our data' },
+    { key: 'elem', label: 'Element type', need: 'any object <E>' },
+    { key: 'lang', label: 'Language', need: 'Java' },
+    { key: 'lic', label: 'Licence', need: 'allows use in our project' }
+  ];
+
+  const STEP4_CANDIDATES = [
+    {
+      id: 'heaplite',
+      name: 'HeapLite',
+      langLabel: 'Java',
+      desc: 'Provides add(x), peek() and isEmpty(), without poll().',
+      expected: 'reject',
+      decidingKey: 'ops',
+      wrongHint: 'Look at the operations our app needs: it cannot remove the top priority item without poll().',
+      verdictText: 'Reject: a needed operation is missing.',
+      hasValues: {
+        ops: 'add, peek, isEmpty (no poll)',
+        speed: 'O(log n)',
+        elem: 'Generic <E>',
+        lang: 'Java',
+        lic: 'MIT'
+      }
+    },
+    {
+      id: 'fastpq',
+      name: 'FastPQ',
+      langLabel: 'C++ only',
+      desc: 'Fast priority queue with all operations, written for C++.',
+      expected: 'reject',
+      decidingKey: 'lang',
+      wrongHint: 'Check the programming language: our application is written in Java.',
+      verdictText: 'Reject: wrong programming language.',
+      hasValues: {
+        ops: 'all four (C++ names)',
+        speed: 'O(log n)',
+        elem: 'Templates',
+        lang: 'C++ only',
+        lic: 'Apache-2.0'
+      }
+    },
+    {
+      id: 'openheap',
+      name: 'OpenHeap',
+      langLabel: 'Java',
+      desc: 'All operations and O(log n) speed, but its licence forbids use in other projects.',
+      expected: 'reject',
+      decidingKey: 'lic',
+      wrongHint: 'Check the software licence: we are not legally allowed to include it in our project.',
+      verdictText: 'Reject: unsuitable licence.',
+      hasValues: {
+        ops: 'add, poll, peek, isEmpty',
+        speed: 'O(log n)',
+        elem: 'Generic <E>',
+        lang: 'Java',
+        lic: 'Forbids external use'
+      }
+    },
+    {
+      id: 'tinyqueue',
+      name: 'TinyQueue',
+      langLabel: 'Java',
+      desc: 'Java library with all operations and a permissive licence, where poll() takes O(n) time.',
+      expected: 'depends',
+      decidingKey: 'speed',
+      wrongHint: 'Look at the speed: is O(n) poll() too slow? That depends on how much data you have.',
+      verdictText: 'Depends: efficient enough depends on your data.',
+      hasValues: {
+        ops: 'add, poll, peek, isEmpty',
+        speed: 'O(n) poll()',
+        elem: 'Generic <E>',
+        lang: 'Java',
+        lic: 'MIT'
+      }
+    },
+    {
+      id: 'javapq',
+      name: 'java.util.PriorityQueue',
+      langLabel: 'Java 21',
+      desc: 'Standard Java library with all operations, O(log n) add/poll and generic <E>.',
+      expected: 'use',
+      decidingKey: 'all',
+      wrongHint: 'Check all five rows — every single requirement for our Java app fits.',
+      verdictText: 'Use it: all five points fit.',
+      hasValues: {
+        ops: 'add, poll, peek, isEmpty',
+        speed: 'O(log n)',
+        elem: 'Generic <E>',
+        lang: 'Java 21',
+        lic: 'Standard JDK'
+      }
+    }
+  ];
+
+  // Step 5 (Does it leak?)
+  const STEP5_CASES = [
+    {
+      id: 'stack',
+      title: 'Stack: ArrayStack \u21C4 LinkedStack',
+      prompt: 'Swapping ArrayStack and LinkedStack changes…',
+      expected: 'speed',
+      wrongHint: 'Think back to Step 1: did push and pop return anything different when you swapped?',
+      reveal: 'Only speed: push, pop, peek and isEmpty behave identically; only resizing vs node creation differs.',
+      picture: 'stack'
+    },
+    {
+      id: 'map',
+      title: 'Map: HashMap \u21C4 TreeMap (only put / get)',
+      prompt: 'When you only call put(k, v) and get(k) with ordinary keys like String, swapping changes…',
+      expected: 'speed',
+      wrongHint: 'Both maps return the exact same value for every key when you only use put and get.',
+      reveal: 'Only speed: get(k) returns the exact same value (HashMap ~O(1), TreeMap O(log n)).',
+      moreTitle: 'More: when can Map edge cases leak?',
+      moreText: 'Edge cases leak: TreeMap throws on a null key, and new BigDecimal("1.0") vs "1.00" are different keys in HashMap but the same key in TreeMap.',
+      picture: 'map'
+    },
+    {
+      id: 'list',
+      title: 'Positions: index number \u21C4 node reference',
+      prompt: "List is [A, B]. You remember where B is — either as an index number (1) or as a reference to B's node. Then X is inserted just before B. Swapping how a position is stored changes…",
+      expected: 'behaviour',
+      wrongHint: 'In an array a position is an index number; in a linked list it is a node reference.',
+      reveal: 'Behaviour too! After inserting X before B, index 1 now holds X, while the linked node reference still holds B.',
+      javaListNote: "Note: Java's List uses index numbers for both ArrayList and LinkedList, so swapping those two in Java changes only speed.",
+      moreTitle: 'More: another way implementations differ',
+      moreText: 'A sorted set even adds operations an unordered set does not have (first, last, ceiling…).',
+      picture: 'list'
+    }
+  ];
+
+  const STEP5_FINAL_CHECK_OPTIONS = [
+    { id: 'bug', text: "The printed order can change — and that's a bug", correct: false, hint: 'Is the order part of what Map promises?' },
+    { id: 'not_bug', text: 'The printed order can change — not a bug, Map promises no order', correct: true },
+    { id: 'nothing', text: 'Nothing changes', correct: false, hint: 'TreeMap keeps keys sorted; HashMap uses hash buckets.' }
+  ];
+
+  const SAMPLE_WORDS = ['sun', 'map', 'cat', 'tree', 'book', 'star', 'node', 'lamp'];
+  const ANIM_MS = 600;
+
+  // =========================================================================
+  // 3. APPLICATION STATE
+  // =========================================================================
+
+  function createInitialState() {
+    return {
+      currentStep: 1,
+      completedSteps: new Set(),
+      lastFeedback: '',
+
+      // Step 1: Two stacks (starting capacity 2)
+      s1Impl: 'ArrayStack', // 'ArrayStack' | 'LinkedStack'
+      s1Stack: new ArrayStack(2),
+      s1WordCursor: 0,
+      s1Pushes: 0,
+      s1HasThreeWords: false,
+      s1WallOpen: false,
+      s1ShowResizeNote: false,
+      s1HasResizedOnce: false,
+      s1LineSelected: new Set(), // line numbers 1, 2, 3
+      s1LineStatus: 'pending', // 'pending' | 'retry' | 'resolved'
+      s1LineMsg: '',
+      s1HasSwapped: false,
+      s1ShowSwapFeedback: false,
+      s1ShowTable: false,
+      s1UndoOptions: null,
+      s1UndoPick: null,
+      s1UndoWarn: false,
+      s1UndoStatus: 'pending', // 'pending' | 'resolved'
+      s1UndoMsg: '',
+      s1UndoCorrect: false,
+      s1ActiveCodeLine: 0,
+      s1ActiveSocket: null,
+      s1PulseDir: null,
+      s1Resizing: null,
+      s1Animating: false,
+
+      // Step 2: One word in Java
+      s2SetIndex: 0,
+      s2Visited: new Set([0]),
+      s2Predictions: {
+        LinkedHashSet: { status: 'pending', picked: null, usedShowMe: false },
+        TreeSet: { status: 'pending', picked: null, usedShowMe: false }
+      },
+      s2BugStatus: 'pending', // 'pending' | 'retry' | 'resolved'
+      s2BugPick: null,
+      s2BugHint: '',
+
+      // Step 3: Interface first (scenario)
+      s3Status: 'pending', // 'pending' | 'retry' | 'resolved'
+      s3Pick: null,
+      s3Hint: '',
+
+      // Step 4: Use or build?
+      s4Index: 0,
+      s4Results: STEP4_CANDIDATES.map(() => ({
+        status: 'pending', // 'pending' | 'retry' | 'flipped'
+        picked: null,
+        usedShowMe: false,
+        hint: '',
+        tinyTried: new Set(),
+        tinyLast: null
+      })),
+
+      // Step 5: Does it leak? + final check
+      s5CaseIndex: 0,
+      s5Results: STEP5_CASES.map(() => ({
+        status: 'pending', // 'pending' | 'retry' | 'revealed'
+        picked: null,
+        hint: ''
+      })),
+      s5InFinalCheck: false,
+      s5FinalStatus: 'pending', // 'pending' | 'retry' | 'resolved'
+      s5FinalPick: null,
+      s5FinalHint: ''
+    };
+  }
+
+  let state = createInitialState();
+  let animTimer = null;
+  let lastFocusKey = null;
+
+  function focusActiveArea() {
+    if (state.currentStep !== 1 || state.completedSteps.has(1)) { lastFocusKey = null; return; }
+    const sub = getStep1Subtask();
+    const key = 'task' + sub;
+    if (key === lastFocusKey) return;
+    const isFirstView = lastFocusKey === null;
+    lastFocusKey = key;
+    if (isFirstView || sub === 1) return;
+    if (!window.matchMedia || !window.matchMedia('(max-width: 899px)').matches) return;
+    const target = stageGridEl.querySelector(`[data-focus-target="${key}"]`);
+    if (target && target.scrollIntoView) {
+      target.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
+
+  // =========================================================================
+  // 4. DOM REFERENCES & HELPERS
+  // =========================================================================
+
+  const stepDotsEl = document.getElementById('stepDots');
+  const taskLineEl = document.getElementById('taskLine');
+  const liveRegionEl = document.getElementById('liveRegion');
+  const stageGridEl = document.getElementById('stageGrid');
+  const resetBtn = document.getElementById('resetBtn');
+  const backBtn = document.getElementById('backBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function effectiveAnimMs() {
+    return prefersReducedMotion() ? 20 : ANIM_MS;
+  }
+
+  function clearPendingAnim() {
+    if (animTimer !== null) {
+      clearTimeout(animTimer);
+      animTimer = null;
+    }
+    state.s1Animating = false;
+    state.s1ActiveSocket = null;
+    state.s1PulseDir = null;
+    state.s1Resizing = null;
+  }
+
+  function announce(text) {
+    if (text && state.lastFeedback !== text) {
+      state.lastFeedback = text;
+      liveRegionEl.textContent = text;
+    }
+  }
+
+  function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'className') node.className = v;
+      else if (k === 'textContent') node.textContent = v;
+      else if (k === 'innerHTML') node.innerHTML = v;
+      else if (k.startsWith('on') && typeof v === 'function') {
+        node.addEventListener(k.slice(2).toLowerCase(), v);
+      } else {
+        node.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (const child of children) {
+      if (child === null || child === undefined) continue;
+      node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  // Pointer press feedback
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('button');
+    if (btn && !btn.disabled) btn.classList.add('is-pressed');
+  });
+  document.addEventListener('pointerup', () => {
+    document.querySelectorAll('button.is-pressed').forEach((b) => b.classList.remove('is-pressed'));
+  });
+  document.addEventListener('pointercancel', () => {
+    document.querySelectorAll('button.is-pressed').forEach((b) => b.classList.remove('is-pressed'));
+  });
+
+  // =========================================================================
+  // 5. TASK LINE & HEADER RENDERING
+  // =========================================================================
+
+  function getStep1Subtask() {
+    if (!state.s1HasThreeWords) return 1;
+    if (state.s1LineStatus !== 'resolved') return 2;
+    if (!state.s1HasSwapped) return 3;
+    return 4;
+  }
+
+  function getTaskLineInfo() {
+    const s = state.currentStep;
+    const isDone = state.completedSteps.has(s);
+
+    if (s === 1) {
+      if (isDone) {
+        return { done: true, text: 'The application talks only to the interface, so the implementation can be swapped without touching the rest.' };
+      }
+      const sub = getStep1Subtask();
+      if (sub === 1) return { done: false, text: 'Step 1 · Task 1 of 4 — Add words until the document holds three.' };
+      if (sub === 2) return { done: false, text: 'Step 1 · Task 2 of 4 — Which code lines would you have to edit to switch to LinkedStack? Tap them, then Check.' };
+      if (sub === 3) return { done: false, text: 'Step 1 · Task 3 of 4 — Swap to LinkedStack.' };
+      if (state.s1Stack.isEmpty()) {
+        return { done: false, text: "Step 1 · Task 4 of 4 — Add a word first so the stack isn't empty." };
+      }
+      return { done: false, text: 'Step 1 · Task 4 of 4 — What will Undo return now? Pick, then press Undo.' };
+    }
+
+    if (s === 2) {
+      if (isDone) {
+        return { done: true, text: "The code didn't change, but the output did — because Set never promised an order. Rely only on what the interface promises." };
+      }
+      const linkedDone = state.s2Predictions.LinkedHashSet.status === 'resolved';
+      const treeDone = state.s2Predictions.TreeSet.status === 'resolved';
+      const curSetName = STEP2_SET_TYPES[state.s2SetIndex].id;
+      const curPred = curSetName === 'HashSet' ? null : state.s2Predictions[curSetName];
+      if (curPred && curPred.status !== 'resolved') {
+        const taskNum = curSetName === 'LinkedHashSet' ? 2 : 3;
+        return { done: false, text: `Step 2 · Task ${taskNum} of 4 — Predict ${curSetName}'s order.` };
+      }
+      if (linkedDone && treeDone) {
+        return { done: false, text: "Step 2 · Task 4 of 4 — The code didn't change, but the output did. Is that a bug?" };
+      }
+      if (state.s2SetIndex === 0 && !linkedDone && !treeDone) {
+        return { done: false, text: 'Step 2 · Task 1 of 4 — Look at what HashSet prints, then tap HashSet to swap.' };
+      }
+      if (!linkedDone) {
+        if (state.s2SetIndex !== 1) {
+          return { done: false, text: `Step 2 · Task 2 of 4 — Tap ${curSetName} to swap, then predict LinkedHashSet's order.` };
+        }
+        return { done: false, text: "Step 2 · Task 2 of 4 — Predict LinkedHashSet's order." };
+      }
+      if (state.s2SetIndex !== 2) {
+        return { done: false, text: `Step 2 · Task 3 of 4 — Tap ${curSetName} to swap, then predict TreeSet's order.` };
+      }
+      return { done: false, text: "Step 2 · Task 3 of 4 — Predict TreeSet's order." };
+    }
+
+    if (s === 3) {
+      if (isDone) {
+        return { done: true, text: 'The interface comes first. Then the application and the implementation can be written in parallel.' };
+      }
+      return { done: false, text: 'Step 3 — Read the scenario and pick what Aino and Eero must agree on today.' };
+    }
+
+    if (s === 4) {
+      if (isDone) {
+        return { done: true, text: 'Pick a ready implementation if one fits all five points. Write your own only if none does.' };
+      }
+      const cand = STEP4_CANDIDATES[state.s4Index];
+      return { done: false, text: `Step 4 · Candidate ${state.s4Index + 1} of 5 — Can our Java app use ${cand.name}?` };
+    }
+
+    // Step 5
+    if (isDone) {
+      return { done: true, text: "Ideally, swapping changes only speed. Anything the interface doesn't promise may change — so don't rely on it." };
+    }
+    if (state.s5InFinalCheck) {
+      return { done: false, text: 'Step 5 · Final check — What happens when a teammate swaps HashMap to TreeMap?' };
+    }
+    return { done: false, text: `Step 5 · Case ${state.s5CaseIndex + 1} of 3 — Does swapping change only speed, or behaviour too?` };
+  }
+
+  function render() {
+    document.documentElement.style.setProperty('--anim-ms', `${effectiveAnimMs()}ms`);
+
+    // Header 5 step dots
+    stepDotsEl.innerHTML = '';
+    STEP_META.forEach((m) => {
+      const isDone = state.completedSteps.has(m.id);
+      const isCur = m.id === state.currentStep;
+      stepDotsEl.appendChild(el('button', {
+        type: 'button',
+        className: 'step-dot-btn' + (isDone ? ' is-done' : ''),
+        'aria-label': `Step ${m.id}: ${m.short}`,
+        'aria-current': isCur ? 'step' : null,
+        onClick: () => goToStep(m.id)
+      }, [el('span', { className: 'step-dot', 'aria-hidden': 'true' })]));
+    });
+
+    // Task line
+    const taskInfo = getTaskLineInfo();
+    taskLineEl.className = 'task-line' + (taskInfo.done ? ' is-done' : '');
+    taskLineEl.innerHTML = '';
+    if (taskInfo.done) {
+      taskLineEl.appendChild(el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }));
+    }
+    taskLineEl.appendChild(el('span', { textContent: taskInfo.text }));
+
+    // Layout mode
+    stageGridEl.innerHTML = '';
+    if (state.currentStep === 1) {
+      stageGridEl.className = 'stage-grid has-code-side';
+      renderStep1();
+    } else if (state.currentStep === 2) {
+      stageGridEl.className = 'stage-grid has-code-first';
+      renderStep2();
+    } else {
+      stageGridEl.className = 'stage-grid is-single';
+      if (state.currentStep === 3) renderStep3();
+      else if (state.currentStep === 4) renderStep4();
+      else if (state.currentStep === 5) renderStep5();
+    }
+
+    // Footer buttons: Next is always enabled on steps 1..4, primary only when step is done
+    const stepDone = state.completedSteps.has(state.currentStep);
+    backBtn.disabled = state.currentStep === 1;
+    nextBtn.disabled = state.currentStep === STEP_META.length;
+    nextBtn.className = (stepDone && state.currentStep < STEP_META.length) ? 'btn btn-primary' : 'btn';
+
+    focusActiveArea();
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 1 RENDER — Two stacks
+  // -------------------------------------------------------------------------
+  function computeUndoOptions(stackArr) {
+    const topWord = stackArr[stackArr.length - 1];
+    const bottomWord = stackArr[0];
+    let otherWord;
+    if (topWord !== bottomWord) {
+      otherWord = bottomWord;
+    } else if (stackArr.length >= 2 && stackArr[stackArr.length - 2] !== topWord) {
+      otherWord = stackArr[stackArr.length - 2];
+    } else {
+      otherWord = SAMPLE_WORDS.find((w) => w !== topWord) || 'other';
+    }
+    return shuffleOnce([otherWord, topWord, 'An error']);
+  }
+
+  function ensureUndoOptions() {
+    if (state.s1Stack.isEmpty()) {
+      state.s1UndoOptions = null;
+      return null;
+    }
+    const stackArr = state.s1Stack.toArray();
+    const key = stackArr.join('|');
+    if (!state.s1UndoOptions || state.s1UndoOptions.key !== key) {
+      state.s1UndoOptions = { key, options: computeUndoOptions(stackArr) };
+      state.s1UndoPick = null;
+      state.s1UndoWarn = false;
+    }
+    return state.s1UndoOptions.options;
+  }
+
+  function renderStep1() {
+    const sub = getStep1Subtask();
+    const left = el('section', { className: 'panel', 'aria-label': 'Application, interface and implementation' });
+    left.appendChild(el('p', {
+      className: 'scene-intro',
+      textContent: 'An editor keeps every word you add on an undo stack. Undo takes the last word back.'
+    }));
+    const layers = el('div', { className: 'layers-wrap' });
+
+    // (1) Application layer
+    const appWords = state.s1Stack.toArray();
+    const nextWord = SAMPLE_WORDS[state.s1WordCursor % SAMPLE_WORDS.length];
+    const appBox = el('div', { className: 'layer-box' });
+    appBox.appendChild(el('div', { className: 'layer-header' }, [
+      el('span', { className: 'layer-title', textContent: 'Application (Editor)' })
+    ]));
+
+    const editorLine = el('div', { className: 'editor-line', 'aria-label': 'Words in the document' });
+    if (appWords.length === 0) {
+      editorLine.appendChild(el('span', { className: 'editor-placeholder', textContent: '(empty document)' }));
+    } else {
+      appWords.forEach((w) => editorLine.appendChild(el('span', { className: 'word-chip', textContent: w })));
+    }
+    editorLine.appendChild(el('span', { className: 'cursor-blink', 'aria-hidden': 'true' }));
+    appBox.appendChild(editorLine);
+
+    const addPrimary = sub === 1 || (sub === 4 && state.s1Stack.isEmpty());
+    const undoPrimary = sub === 4 && !state.s1Stack.isEmpty() && state.s1UndoPick !== null && state.s1UndoStatus !== 'resolved';
+
+    appBox.appendChild(el('div', { className: 'choice-row' }, [
+      el('button', {
+        type: 'button',
+        className: 'btn' + (addPrimary ? ' btn-primary' : ''),
+        disabled: state.s1Animating,
+        onClick: handleStep1Push
+      }, [`Add "${nextWord}"`]),
+      el('button', {
+        type: 'button',
+        className: 'btn' + (undoPrimary ? ' btn-primary' : ''),
+        disabled: state.s1Animating || state.s1Stack.isEmpty(),
+        onClick: handleStep1Pop
+      }, ['Undo'])
+    ]));
+
+    if (state.s1ShowResizeNote) {
+      appBox.appendChild(el('p', {
+        className: 'inline-note',
+        textContent: "That push copied every item: O(n) once. It is rare, so push is still O(1) on average — 'amortized O(1)'."
+      }));
+    }
+
+    // Sub-task 4 Undo prediction inside Application box
+    if (sub === 4 && state.s1UndoStatus === 'pending' && !state.s1Stack.isEmpty()) {
+      const opts = ensureUndoOptions();
+      const predCard = el('div', { className: 'predict-card', 'data-focus-target': 'task4' });
+      predCard.appendChild(el('p', {
+        className: 'cand-desc',
+        textContent: 'What will Undo return now?'
+      }));
+      const optRow = el('div', { className: 'choice-row' });
+      opts.forEach((opt) => {
+        optRow.appendChild(el('button', {
+          type: 'button',
+          className: 'btn',
+          'aria-pressed': state.s1UndoPick === opt ? 'true' : 'false',
+          disabled: state.s1Animating,
+          onClick: () => { state.s1UndoPick = opt; state.s1UndoWarn = false; render(); }
+        }, [opt]));
+      });
+      predCard.appendChild(optRow);
+      if (state.s1UndoWarn) {
+        predCard.appendChild(el('p', {
+          className: 'inline-note',
+          style: 'color:var(--bad);font-weight:600;',
+          textContent: 'Pick your prediction first.'
+        }));
+      }
+      appBox.appendChild(predCard);
+    }
+
+    if (state.s1UndoStatus === 'resolved') {
+      appBox.appendChild(el('div', { className: 'feedback-box ' + (state.s1UndoCorrect ? 'is-ok' : 'is-bad') }, [
+        el('span', {
+          className: 'icon-badge ' + (state.s1UndoCorrect ? 'icon-ok' : 'icon-bad'),
+          'aria-hidden': 'true',
+          textContent: state.s1UndoCorrect ? '✓' : '✗'
+        }),
+        el('p', { className: 'feedback-msg', textContent: state.s1UndoMsg })
+      ]));
+    }
+
+    layers.appendChild(appBox);
+
+    // Connector 1
+    layers.appendChild(buildConnector());
+
+    // (2) Interface plate
+    const plate = el('div', { className: 'interface-plate' });
+    plate.appendChild(el('div', { className: 'plate-title', textContent: 'Interface: SimpleStack<String>' }));
+    const sockets = el('div', { className: 'sockets-grid' });
+    ['push', 'pop', 'peek', 'isEmpty'].forEach((op) => {
+      sockets.appendChild(el('div', {
+        className: 'socket' + (state.s1ActiveSocket === op ? ' is-active' : ''),
+        textContent: op + '()'
+      }));
+    });
+    plate.appendChild(sockets);
+    layers.appendChild(plate);
+
+    // Connector 2
+    layers.appendChild(buildConnector());
+
+    // (3) Implementation layer
+    const implBox = el('div', { className: 'layer-box', 'data-focus-target': 'task3' });
+    const swapSuggested = sub === 3;
+
+    implBox.appendChild(el('div', { className: 'layer-header' }, [
+      el('span', { className: 'layer-title', textContent: 'Implementation:' }),
+      el('div', { className: 'swap-toggle', role: 'group', 'aria-label': 'Swap stack implementation' }, [
+        el('button', {
+          type: 'button',
+          className: 'swap-btn is-a' + (swapSuggested && state.s1Impl !== 'ArrayStack' ? ' is-suggested' : ''),
+          'aria-pressed': state.s1Impl === 'ArrayStack' ? 'true' : 'false',
+          disabled: state.s1Animating || sub < 3,
+          onClick: () => handleStep1Swap('ArrayStack')
+        }, ['ArrayStack']),
+        el('button', {
+          type: 'button',
+          className: 'swap-btn is-b' + (swapSuggested && state.s1Impl !== 'LinkedStack' ? ' is-suggested' : ''),
+          'aria-pressed': state.s1Impl === 'LinkedStack' ? 'true' : 'false',
+          disabled: state.s1Animating || sub < 3,
+          onClick: () => handleStep1Swap('LinkedStack')
+        }, ['LinkedStack'])
+      ])
+    ]));
+    if (sub < 3) {
+      implBox.appendChild(el('span', { className: 'unlock-note', textContent: 'The switch unlocks in Task 3.' }));
+    }
+
+    implBox.appendChild(el('div', {}, [
+      el('button', {
+        type: 'button',
+        className: 'btn',
+        'aria-expanded': state.s1WallOpen ? 'true' : 'false',
+        onClick: () => { state.s1WallOpen = !state.s1WallOpen; render(); }
+      }, [state.s1WallOpen ? 'Hide the implementation' : 'Look inside the implementation'])
+    ]));
+
+    if (state.s1WallOpen) {
+      implBox.appendChild(buildInternalsView());
+    }
+    layers.appendChild(implBox);
+    left.appendChild(layers);
+
+    if (state.s1ShowSwapFeedback) {
+      left.appendChild(el('div', { className: 'feedback-box is-ok' }, [
+        el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+        el('div', { className: 'feedback-msg' }, [
+          el('div', { textContent: "The application code didn't change — only one word did." }),
+          el('div', {
+            className: 'inline-note',
+            textContent: '(In a real program you change the word and run again — the stack would behave the same.)'
+          })
+        ])
+      ]));
+    }
+
+    if (state.s1ShowTable) {
+      const details = el('details', { className: 'more-box' });
+      details.appendChild(el('summary', { textContent: 'More: compare the two' }));
+      const body = el('div', { className: 'more-body' });
+      body.innerHTML = `
+        <div class="cmp-table-wrap">
+          <table class="cmp-table" aria-label="ArrayStack vs LinkedStack comparison">
+            <thead>
+              <tr>
+                <th>Operation</th>
+                <th class="col-a">ArrayStack</th>
+                <th class="col-b">LinkedStack</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>push</code></td>
+                <td>amortized O(1) (sometimes grows: copies all items, O(n) that once)</td>
+                <td>O(1) (a new node each time)</td>
+              </tr>
+              <tr>
+                <td><code>pop / peek / isEmpty</code></td>
+                <td>O(1)</td>
+                <td>O(1)</td>
+              </tr>
+              <tr>
+                <td>Behaviour seen by app</td>
+                <td>identical</td>
+                <td>identical</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>`;
+      details.appendChild(body);
+      left.appendChild(details);
+    }
+
+    stageGridEl.appendChild(left);
+
+    // Right column: 3 application code lines (interactive toggle buttons during sub-task 2)
+    const codePanel = el('aside', { className: 'code-panel', 'aria-label': 'Application code', 'data-focus-target': 'task2' });
+    const tokenClass = state.s1Impl === 'ArrayStack' ? 'code-token-a' : 'code-token-b';
+    const activeLineClass = state.s1Impl === 'ArrayStack' ? 'is-active-a' : 'is-active-b';
+
+    if (sub === 2 && state.s1LineStatus !== 'resolved') {
+      const lineDefs = [
+        { num: 1, html: `SimpleStack&lt;String&gt; undo = new <span class="${tokenClass}">${state.s1Impl}</span>&lt;&gt;();` },
+        { num: 2, html: 'undo.push(word);' },
+        { num: 3, html: 'String last = undo.pop();' }
+      ];
+      const scrollDiv = el('div', { className: 'code-scroll' });
+      lineDefs.forEach((ld) => {
+        const btn = el('button', {
+          type: 'button',
+          className: 'code-line-btn',
+          'aria-pressed': state.s1LineSelected.has(ld.num) ? 'true' : 'false',
+          disabled: state.s1LineStatus === 'retry',
+          onClick: () => {
+            if (state.s1LineSelected.has(ld.num)) state.s1LineSelected.delete(ld.num);
+            else state.s1LineSelected.add(ld.num);
+            render();
+          }
+        });
+        btn.innerHTML = `<span class="code-line-text">${ld.html}</span>`;
+        scrollDiv.appendChild(btn);
+      });
+      codePanel.appendChild(scrollDiv);
+
+      if (state.s1LineStatus === 'pending') {
+        const hasPick = state.s1LineSelected.size > 0;
+        codePanel.appendChild(el('div', { className: 'choice-row' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn' + (hasPick ? ' btn-primary' : ''),
+            disabled: !hasPick,
+            onClick: handleStep1LineCheck
+          }, ['Check'])
+        ]));
+      } else if (state.s1LineStatus === 'retry') {
+        codePanel.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+          el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+          el('p', { className: 'feedback-msg', textContent: state.s1LineMsg }),
+          el('div', { className: 'choice-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              onClick: () => { state.s1LineStatus = 'pending'; render(); }
+            }, ['Try again']),
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              onClick: () => {
+                state.s1LineSelected = new Set(STEP1_LINE_ANSWER_KEY);
+                state.s1LineStatus = 'resolved';
+                state.s1LineMsg = 'Only the class name changes. push and pop are interface operations.';
+                announce(state.s1LineMsg);
+                render();
+              }
+            }, ['Show me'])
+          ])
+        ]));
+      }
+    } else {
+      const appPre = el('pre', { className: 'code-block' });
+      const swapComment = state.s1HasSwapped ? ' <span class="code-comment">// only this word changes</span>' : '';
+      appPre.innerHTML =
+        `<span class="code-line ${state.s1ActiveCodeLine === 1 ? activeLineClass : ''}">SimpleStack&lt;String&gt; undo = new <span class="${tokenClass}">${state.s1Impl}</span>&lt;&gt;();${swapComment}</span>` +
+        `<span class="code-line ${state.s1ActiveCodeLine === 2 ? activeLineClass : ''}">undo.push(word);</span>` +
+        `<span class="code-line ${state.s1ActiveCodeLine === 3 ? activeLineClass : ''}">String last = undo.pop();</span>`;
+      codePanel.appendChild(el('div', { className: 'code-scroll' }, [appPre]));
+
+      if (state.s1LineStatus === 'resolved' && state.s1LineMsg) {
+        codePanel.appendChild(el('div', { className: 'feedback-box is-ok' }, [
+          el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+          el('p', { className: 'feedback-msg', textContent: state.s1LineMsg })
+        ]));
+      }
+    }
+
+    stageGridEl.appendChild(codePanel);
+  }
+
+  function buildConnector() {
+    const pulsing = state.s1ActiveSocket !== null;
+    const dirClass = pulsing ? (state.s1PulseDir === 'up' ? ' is-pulsing is-up' : ' is-pulsing is-down') : '';
+    return el('div', { className: 'connector-zone' + dirClass, 'aria-hidden': 'true' }, [
+      el('div', { className: 'connector-line' }, [
+        el('span', { className: 'connector-dot' })
+      ])
+    ]);
+  }
+
+  function buildInternalsView() {
+    if (state.s1Impl === 'ArrayStack') {
+      const wrap = el('div', { className: 'impl-internals' });
+      const topIdx = state.s1Stack.topIndex();
+      const cap = state.s1Stack.capacity();
+
+      wrap.appendChild(el('div', { className: 'stats-row' }, [
+        el('span', {}, ['Array capacity: ', el('strong', { textContent: String(cap) })]),
+        el('span', {}, ['top index: ', el('strong', { textContent: String(topIdx) })])
+      ]));
+
+      if (state.s1Resizing) {
+        wrap.appendChild(el('div', {
+          style: 'font-family:var(--font-mono);font-size:0.84rem;color:var(--impl-a-ink);font-weight:700;',
+          textContent: `Array full (${state.s1Resizing.oldArr.length}/${state.s1Resizing.oldArr.length}) \u2192 doubling capacity to ${state.s1Resizing.newCap} and copying...`
+        }));
+      }
+
+      const cells = el('div', { className: 'array-cells' });
+      const cellVals = state.s1Resizing ? state.s1Resizing.oldArr : state.s1Stack.cells();
+      cellVals.forEach((val, idx) => {
+        const isEmpty = val === null;
+        const isTop = idx === topIdx;
+        cells.appendChild(el('div', {
+          className: 'array-cell' + (isEmpty ? ' is-empty' : '') + (isTop ? ' is-top' : '')
+        }, [
+          isTop ? el('span', { className: 'top-tag', textContent: 'top' }) : null,
+          el('span', { className: 'cell-val', textContent: isEmpty ? 'null' : val }),
+          el('span', { className: 'cell-idx', textContent: `[${idx}]` })
+        ]));
+      });
+      wrap.appendChild(cells);
+      return wrap;
+    }
+
+    const wrap = el('div', { className: 'impl-internals is-linked' });
+    const nodes = state.s1Stack.nodes();
+    const chain = el('div', { className: 'linked-chain' });
+    chain.appendChild(el('span', { className: 'top-pointer', textContent: 'top' }));
+    chain.appendChild(el('span', { className: 'chain-arrow', textContent: '\u2192' }));
+
+    if (nodes.length === 0) {
+      chain.appendChild(el('span', { style: 'color:var(--muted)', textContent: 'null' }));
+    } else {
+      nodes.forEach((val) => {
+        chain.appendChild(el('div', { className: 'node-box' }, [
+          el('span', { className: 'node-val', textContent: val }),
+          el('span', { className: 'node-next', textContent: 'next' })
+        ]));
+        chain.appendChild(el('span', { className: 'chain-arrow', textContent: '\u2192' }));
+      });
+      chain.appendChild(el('span', { style: 'color:var(--muted)', textContent: 'null' }));
+    }
+    wrap.appendChild(chain);
+    return wrap;
+  }
+
+  function handleStep1Push() {
+    if (state.s1Animating) return;
+    const word = SAMPLE_WORDS[state.s1WordCursor % SAMPLE_WORDS.length];
+    state.s1ActiveCodeLine = 2;
+    state.s1ActiveSocket = 'push';
+    state.s1PulseDir = 'down';
+    state.s1Animating = true;
+    render();
+
+    const ms = effectiveAnimMs();
+    animTimer = setTimeout(() => {
+      if (state.s1Impl === 'ArrayStack' && state.s1Stack.size() === state.s1Stack.capacity()) {
+        const oldArr = state.s1Stack.cells();
+        const newCap = oldArr.length * 2;
+        state.s1Resizing = { oldArr, newCap };
+        render();
+
+        animTimer = setTimeout(() => {
+          state.s1Resizing = null;
+          state.s1Stack.push(word);
+          state.s1WordCursor += 1;
+          state.s1Pushes += 1;
+          if (state.s1Stack.size() >= 3) state.s1HasThreeWords = true;
+          state.s1Animating = false;
+          state.s1ActiveSocket = null;
+          state.s1PulseDir = null;
+          if (!state.s1HasResizedOnce) {
+            state.s1HasResizedOnce = true;
+            state.s1ShowResizeNote = true;
+            announce("Doubled capacity and copied items. Push is still O(1) on average — 'amortized O(1)'.");
+          } else {
+            announce(`Pushed "${word}".`);
+          }
+          checkStep1Complete();
+          render();
+        }, ms);
+      } else {
+        state.s1Stack.push(word);
+        state.s1WordCursor += 1;
+        state.s1Pushes += 1;
+        if (state.s1Stack.size() >= 3) state.s1HasThreeWords = true;
+        state.s1Animating = false;
+        state.s1ActiveSocket = null;
+        state.s1PulseDir = null;
+        announce(`Pushed "${word}".`);
+        checkStep1Complete();
+        render();
+      }
+    }, ms);
+  }
+
+  function handleStep1LineCheck() {
+    const sel = Array.from(state.s1LineSelected).sort((a, b) => a - b);
+    if (JSON.stringify(sel) === JSON.stringify(STEP1_LINE_ANSWER_KEY)) {
+      state.s1LineStatus = 'resolved';
+      state.s1LineMsg = 'Only the class name changes. push and pop are interface operations.';
+      announce(state.s1LineMsg);
+      checkStep1Complete();
+    } else {
+      state.s1LineStatus = 'retry';
+      state.s1LineMsg = 'push and pop belong to the interface — they look the same for every implementation.';
+      announce(state.s1LineMsg);
+    }
+    render();
+  }
+
+  function handleStep1Pop() {
+    if (state.s1Animating || state.s1Stack.isEmpty()) return;
+    const sub = getStep1Subtask();
+    if (sub === 4 && state.s1UndoStatus === 'pending' && state.s1UndoPick === null) {
+      state.s1UndoWarn = true;
+      announce('Pick your prediction first.');
+      render();
+      return;
+    }
+
+    const hadPick = sub === 4 && state.s1UndoPick !== null && state.s1UndoStatus === 'pending';
+    const picked = state.s1UndoPick;
+
+    state.s1ActiveCodeLine = 3;
+    state.s1ActiveSocket = 'pop';
+    state.s1PulseDir = 'up';
+    state.s1Animating = true;
+    render();
+
+    animTimer = setTimeout(() => {
+      const removed = state.s1Stack.pop();
+      state.s1Animating = false;
+      state.s1ActiveSocket = null;
+      state.s1PulseDir = null;
+
+      if (hadPick) {
+        state.s1UndoStatus = 'resolved';
+        state.s1UndoWarn = false;
+        state.s1UndoCorrect = picked === removed;
+        state.s1UndoMsg = state.s1UndoCorrect
+          ? "The other implementation would give the same answer — LIFO is the interface's promise, not the implementation's."
+          : `Undo returned "${removed}". The other implementation would give the same answer — LIFO is the interface's promise, not the implementation's.`;
+        announce(state.s1UndoMsg);
+      } else {
+        announce(`Popped "${removed}".`);
+      }
+
+      checkStep1Complete();
+      render();
+    }, effectiveAnimMs());
+  }
+
+  function handleStep1Swap(targetImpl) {
+    if (state.s1Animating || state.s1Impl === targetImpl) return;
+    const contents = state.s1Stack.toArray();
+    const nextStack = targetImpl === 'ArrayStack' ? new ArrayStack(2) : new LinkedStack();
+    contents.forEach((item) => nextStack.push(item));
+
+    state.s1Impl = targetImpl;
+    state.s1Stack = nextStack;
+    state.s1HasSwapped = true;
+    state.s1ShowSwapFeedback = true;
+    state.s1ShowTable = true;
+    state.s1ActiveCodeLine = 1;
+    announce("The application code didn't change — only one word did.");
+    checkStep1Complete();
+    render();
+  }
+
+  function checkStep1Complete() {
+    if (
+      state.s1HasThreeWords &&
+      state.s1LineStatus === 'resolved' &&
+      state.s1HasSwapped &&
+      state.s1UndoStatus === 'resolved'
+    ) {
+      state.completedSteps.add(1);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 2 RENDER — One word in Java (code panel FIRST!)
+  // -------------------------------------------------------------------------
+  function computeSetOutput(setName) {
+    const setImpl = setName === 'HashSet'
+      ? new JavaHashSet(16)
+      : setName === 'LinkedHashSet'
+        ? new JavaLinkedHashSet()
+        : new JavaTreeSet();
+    setImpl.add('Mikko');
+    setImpl.add('Aino');
+    setImpl.add('Eero');
+    return setImpl.toList();
+  }
+
+  function renderStep2() {
+    const curSet = STEP2_SET_TYPES[state.s2SetIndex];
+    const printed = computeSetOutput(curSet.id);
+    const pred = curSet.id === 'HashSet' ? null : state.s2Predictions[curSet.id];
+
+    const linkedDone = state.s2Predictions.LinkedHashSet.status === 'resolved';
+    const treeDone = state.s2Predictions.TreeSet.status === 'resolved';
+    const predWaiting = pred !== null && pred.status !== 'resolved';
+    const chipSuggested = !predWaiting && (
+      (state.s2SetIndex === 0 && !linkedDone && !treeDone) ||
+      (!linkedDone && state.s2SetIndex !== 1) ||
+      (linkedDone && !treeDone && state.s2SetIndex !== 2)
+    );
+
+    // FIRST: Java code panel (left on desktop, top on mobile)
+    const codePanel = el('aside', { className: 'code-panel', 'aria-label': 'Java Set swap example' });
+    const codeWrap = el('div', { className: 'code-scroll' });
+    const pre = el('pre', { className: 'code-block' });
+
+    const line1 = el('span', { className: 'code-line is-active-neutral' }, [
+      'Set<String> names = new ',
+      el('button', {
+        type: 'button',
+        className: 'swap-chip' + (chipSuggested ? ' is-suggested' : ''),
+        'aria-label': `Implementation ${curSet.id}, tap to switch`,
+        onClick: cycleStep2Set
+      }, [`${curSet.id} \u21C4`]),
+      '<>();'
+    ]);
+
+    const restLines = el('span', {
+      innerHTML:
+        '<span class="code-line">names.add("Mikko");</span>' +
+        '<span class="code-line">names.add("Aino");</span>' +
+        '<span class="code-line">names.add("Eero");</span>' +
+        '<span class="code-line">for (String name : names) {</span>' +
+        '<span class="code-line">  System.out.println(name);</span>' +
+        '<span class="code-line">}</span>'
+    });
+
+    pre.appendChild(line1);
+    pre.appendChild(restLines);
+    codeWrap.appendChild(pre);
+    codePanel.appendChild(codeWrap);
+    stageGridEl.appendChild(codePanel);
+
+    // SECOND: Output / prediction panel
+    const outPanel = el('section', { className: 'panel', 'aria-label': 'Printed output' });
+
+    if (pred && pred.status === 'pending') {
+      outPanel.appendChild(el('p', { className: 'cand-desc', textContent: 'Which order will this print?' }));
+      const optRow = el('div', { className: 'choice-row' });
+      STEP2_ORDER_OPTIONS.forEach((opt) => {
+        optRow.appendChild(el('button', {
+          type: 'button',
+          className: 'btn',
+          onClick: () => handleStep2Predict(curSet.id, opt)
+        }, [opt]));
+      });
+      outPanel.appendChild(optRow);
+    } else if (pred && pred.status === 'retry') {
+      outPanel.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+        el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+        el('p', { className: 'feedback-msg', textContent: curSet.wrongHint }),
+        el('div', { className: 'choice-row' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onClick: () => { pred.status = 'pending'; render(); }
+          }, ['Try again']),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            onClick: () => {
+              pred.status = 'resolved';
+              pred.usedShowMe = true;
+              render();
+            }
+          }, ['Show me'])
+        ])
+      ]));
+      announce(curSet.wrongHint);
+    } else {
+      if (pred && pred.status === 'resolved') {
+        const msg = `${curSet.id} prints ${curSet.expectedOrderStr}.`;
+        outPanel.appendChild(el('div', { className: 'feedback-box is-ok' }, [
+          el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+          el('p', { className: 'feedback-msg', textContent: msg })
+        ]));
+        announce(msg);
+      }
+
+      const consoleBox = el('div', { className: 'console-out' });
+      const ol = el('ol', { className: 'console-list' });
+      printed.forEach((name) => ol.appendChild(el('li', { textContent: name })));
+      consoleBox.appendChild(ol);
+
+      if (curSet.id === 'HashSet') {
+        consoleBox.appendChild(el('p', {
+          className: 'console-note',
+          style: 'font-weight:700;color:var(--ink);',
+          textContent: '(order not guaranteed)'
+        }));
+        consoleBox.appendChild(el('p', {
+          className: 'console-note',
+          textContent: curSet.extraNote
+        }));
+      }
+      consoleBox.appendChild(el('p', { className: 'console-note', textContent: curSet.note }));
+      outPanel.appendChild(consoleBox);
+    }
+
+    // Sub-task 4: "Is that a bug?" after both LinkedHashSet and TreeSet predictions are resolved
+    const bothSetPredsDone =
+      state.s2Predictions.LinkedHashSet.status === 'resolved' &&
+      state.s2Predictions.TreeSet.status === 'resolved';
+
+    if (bothSetPredsDone) {
+      const bugBox = el('div', { className: 'predict-card' });
+      bugBox.appendChild(el('p', {
+        className: 'cand-desc',
+        textContent: "The code didn't change, but the output did. Is that a bug?"
+      }));
+
+      if (state.s2BugStatus === 'pending') {
+        const row = el('div', { className: 'choice-row' });
+        STEP2_BUG_OPTIONS.forEach((opt) => {
+          row.appendChild(el('button', {
+            type: 'button',
+            className: 'btn',
+            onClick: () => handleStep2BugAnswer(opt)
+          }, [opt.text]));
+        });
+        bugBox.appendChild(row);
+      } else if (state.s2BugStatus === 'retry') {
+        bugBox.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+          el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+          el('p', { className: 'feedback-msg', textContent: state.s2BugHint }),
+          el('div', { className: 'choice-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              onClick: () => { state.s2BugStatus = 'pending'; render(); }
+            }, ['Try again']),
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              onClick: () => {
+                state.s2BugStatus = 'resolved';
+                state.completedSteps.add(2);
+                announce('Not a bug — Set never promised an order.');
+                render();
+              }
+            }, ['Show me'])
+          ])
+        ]));
+      } else {
+        bugBox.appendChild(el('div', { className: 'feedback-box is-ok' }, [
+          el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+          el('p', {
+            className: 'feedback-msg',
+            textContent: 'Not a bug — Set promises no duplicates, not a specific iteration order.'
+          })
+        ]));
+      }
+
+      outPanel.appendChild(bugBox);
+    }
+
+    stageGridEl.appendChild(outPanel);
+  }
+
+  function handleStep2Predict(setId, chosenOrder) {
+    const curSet = STEP2_SET_TYPES.find((s) => s.id === setId);
+    const pred = state.s2Predictions[setId];
+    pred.picked = chosenOrder;
+    if (chosenOrder === curSet.expectedOrderStr) {
+      pred.status = 'resolved';
+      pred.usedShowMe = false;
+    } else {
+      pred.status = 'retry';
+    }
+    render();
+  }
+
+  function handleStep2BugAnswer(opt) {
+    state.s2BugPick = opt.id;
+    if (opt.correct) {
+      state.s2BugStatus = 'resolved';
+      state.s2BugHint = '';
+      state.completedSteps.add(2);
+      announce('Not a bug — Set never promised an order.');
+    } else {
+      state.s2BugStatus = 'retry';
+      state.s2BugHint = opt.hint;
+      announce(opt.hint);
+    }
+    render();
+  }
+
+  function cycleStep2Set() {
+    state.s2SetIndex = (state.s2SetIndex + 1) % STEP2_SET_TYPES.length;
+    state.s2Visited.add(state.s2SetIndex);
+    render();
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 3 RENDER — Interface first (scenario)
+  // -------------------------------------------------------------------------
+  function renderStep3() {
+    const panel = el('section', { className: 'panel', 'aria-label': 'Interface first scenario' });
+
+    panel.appendChild(el('p', {
+      className: 'cand-desc',
+      textContent: 'Aino writes the editor. Eero writes the stack. Both start tomorrow and work in parallel. What must they agree on today?'
+    }));
+
+    if (state.s3Status === 'pending') {
+      const opts = el('div', { className: 'scenario-options' });
+      STEP3_OPTIONS.forEach((opt) => {
+        opts.appendChild(el('button', {
+          type: 'button',
+          className: 'btn scenario-btn',
+          onClick: () => handleStep3Answer(opt)
+        }, [opt.text]));
+      });
+      panel.appendChild(opts);
+    } else if (state.s3Status === 'retry') {
+      panel.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+        el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+        el('p', { className: 'feedback-msg', textContent: state.s3Hint }),
+        el('div', { className: 'choice-row' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onClick: () => { state.s3Status = 'pending'; render(); }
+          }, ['Try again']),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            onClick: () => {
+              state.s3Status = 'resolved';
+              state.completedSteps.add(3);
+              announce('Interface comes first; application and implementation can follow in parallel.');
+              render();
+            }
+          }, ['Show me'])
+        ])
+      ]));
+    } else {
+      panel.appendChild(el('div', { className: 'feedback-box is-ok' }, [
+        el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+        el('p', {
+          className: 'feedback-msg',
+          textContent: 'Once the interface is fixed, Aino and Eero can work in parallel without waiting on each other.'
+        })
+      ]));
+      panel.appendChild(el('div', { className: 'parallel-diagram' }, [
+        el('span', { className: 'diag-plate', textContent: 'Interface' }),
+        el('span', { textContent: '\u2192' }),
+        el('span', { className: 'diag-box', textContent: 'Application (Aino)' }),
+        el('span', { style: 'color:var(--muted)', textContent: '// in parallel //' }),
+        el('span', { className: 'diag-box', textContent: 'Implementation (Eero)' })
+      ]));
+    }
+
+    stageGridEl.appendChild(panel);
+  }
+
+  function handleStep3Answer(opt) {
+    state.s3Pick = opt.id;
+    if (opt.correct) {
+      state.s3Status = 'resolved';
+      state.s3Hint = '';
+      state.completedSteps.add(3);
+      announce('Interface comes first.');
+    } else {
+      state.s3Status = 'retry';
+      state.s3Hint = opt.hint;
+      announce(opt.hint);
+    }
+    render();
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 4 RENDER — Use or build?
+  // -------------------------------------------------------------------------
+  function renderStep4() {
+    const panel = el('section', { className: 'panel', 'aria-label': 'Library candidate' });
+    const cand = STEP4_CANDIDATES[state.s4Index];
+    const res = state.s4Results[state.s4Index];
+
+    panel.appendChild(el('div', { className: 'cand-header' }, [
+      el('span', { className: 'cand-name', textContent: cand.name }),
+      el('span', { className: 'cand-lang', textContent: cand.langLabel })
+    ]));
+    panel.appendChild(el('p', { className: 'cand-desc', textContent: cand.desc }));
+    panel.appendChild(el('p', {
+      className: 'inline-note',
+      textContent: 'The first three rows are your interface. The last two are practical checks.'
+    }));
+
+    const tbl = el('table', { className: 'req-table' });
+    tbl.innerHTML = `<thead><tr><th>Our app needs</th><th>${cand.name} has</th></tr></thead>`;
+    const tbody = el('tbody');
+
+    const rowGroups = [
+      { title: 'Interface — operations and promises', keys: ['ops', 'speed', 'elem'] },
+      { title: 'Practical checks', keys: ['lang', 'lic'] }
+    ];
+
+    rowGroups.forEach((grp) => {
+      const grpTr = el('tr', { className: 'req-group-row' }, [
+        el('th', { colspan: '2', scope: 'colgroup', textContent: grp.title })
+      ]);
+      tbody.appendChild(grpTr);
+
+      grp.keys.forEach((key) => {
+        const row = APP_NEEDS.find((r) => r.key === key);
+        const tr = el('tr');
+        let hasText = cand.hasValues[row.key];
+        let markEl = null;
+        let srFitEl = null;
+
+        if (res.status === 'flipped') {
+          let rowState = 'ok';
+          if (cand.decidingKey === row.key) {
+            if (cand.expected === 'reject') rowState = 'bad';
+            else if (cand.expected === 'depends') {
+              if (res.tinyLast === '10') rowState = 'ok';
+              else if (res.tinyLast === '1000000') rowState = 'bad';
+              else rowState = 'dep';
+            }
+          }
+          if (cand.id === 'tinyqueue' && row.key === 'speed' && res.tinyLast) {
+            hasText = res.tinyLast === '10'
+              ? '10 items: ~10 steps, fine'
+              : '1 000 000 items: far too slow';
+          }
+
+          const isDeciding = cand.decidingKey === row.key || cand.decidingKey === 'all';
+          if (isDeciding) {
+            tr.className = rowState === 'ok' ? 'req-row-ok' : rowState === 'bad' ? 'req-row-bad' : 'req-row-dep';
+          }
+          markEl = el('span', {
+            className: 'row-mark ' + (rowState === 'ok' ? 'mark-ok' : rowState === 'bad' ? 'mark-bad' : 'mark-dep'),
+            'aria-hidden': 'true',
+            textContent: rowState === 'ok' ? '✓' : rowState === 'bad' ? '✗' : '~'
+          });
+          srFitEl = el('span', {
+            className: 'sr-only',
+            textContent: rowState === 'ok' ? ' fits: ' : rowState === 'bad' ? " doesn't fit: " : ' depends: '
+          });
+        }
+
+        tr.appendChild(el('td', {}, [el('strong', { textContent: row.label + ': ' }), row.need]));
+        tr.appendChild(el('td', {}, [markEl, srFitEl, hasText]));
+        tbody.appendChild(tr);
+      });
+    });
+    tbl.appendChild(tbody);
+    panel.appendChild(el('div', { className: 'req-table-wrap' }, [tbl]));
+
+    if (res.status === 'pending') {
+      panel.appendChild(el('div', { className: 'choice-row' }, [
+        el('button', { type: 'button', className: 'btn', onClick: () => handleStep4Choice('use') }, ['Use it']),
+        el('button', { type: 'button', className: 'btn', onClick: () => handleStep4Choice('reject') }, ['Reject']),
+        el('button', { type: 'button', className: 'btn', onClick: () => handleStep4Choice('depends') }, ['It depends'])
+      ]));
+    } else if (res.status === 'retry') {
+      panel.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+        el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+        el('p', { className: 'feedback-msg', textContent: res.hint }),
+        el('div', { className: 'choice-row' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onClick: () => { res.status = 'pending'; render(); }
+          }, ['Try again']),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            onClick: () => { res.status = 'flipped'; res.usedShowMe = true; checkStep4Complete(); render(); }
+          }, ['Show me'])
+        ])
+      ]));
+      announce(res.hint);
+    } else {
+      if (cand.id === 'tinyqueue') {
+        const prefix = res.usedShowMe ? '' : 'Right — ';
+        panel.appendChild(el('div', { className: 'feedback-box is-dep' }, [
+          el('p', { className: 'feedback-msg', textContent: `${prefix}Test both data sizes:` }),
+          el('div', { className: 'choice-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              'aria-pressed': res.tinyTried.has('10') ? 'true' : 'false',
+              onClick: () => {
+                res.tinyTried.add('10');
+                res.tinyLast = '10';
+                checkStep4Complete();
+                announce('10 items: about 10 steps, fine.');
+                render();
+              }
+            }, ['10 elements']),
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              'aria-pressed': res.tinyTried.has('1000000') ? 'true' : 'false',
+              onClick: () => {
+                res.tinyTried.add('1000000');
+                res.tinyLast = '1000000';
+                checkStep4Complete();
+                announce('1 000 000 items: far too slow.');
+                render();
+              }
+            }, ['1 000 000 elements'])
+          ])
+        ]));
+      }
+
+      const boxKind = cand.expected === 'use' ? 'is-ok' : cand.expected === 'depends' ? 'is-dep' : 'is-bad';
+      const iconKind = cand.expected === 'use' ? 'icon-ok' : cand.expected === 'depends' ? 'icon-dep' : 'icon-bad';
+      const iconText = cand.expected === 'use' ? '✓' : cand.expected === 'depends' ? '~' : '✗';
+
+      const verdictRow = el('div', { className: `feedback-box ${boxKind}` }, [
+        el('span', { className: `icon-badge ${iconKind}`, 'aria-hidden': 'true', textContent: iconText }),
+        el('p', { className: 'feedback-msg', textContent: cand.verdictText })
+      ]);
+
+      if (state.s4Index < STEP4_CANDIDATES.length - 1) {
+        const canAdvance = cand.id !== 'tinyqueue' || res.tinyTried.size === 2;
+        verdictRow.appendChild(el('button', {
+          type: 'button',
+          className: canAdvance ? 'btn btn-primary' : 'btn',
+          disabled: !canAdvance,
+          onClick: () => { state.s4Index += 1; render(); }
+        }, ['Next candidate \u2192']));
+      }
+      panel.appendChild(verdictRow);
+      announce(cand.verdictText);
+    }
+
+    stageGridEl.appendChild(panel);
+  }
+
+  function handleStep4Choice(choice) {
+    const cand = STEP4_CANDIDATES[state.s4Index];
+    const res = state.s4Results[state.s4Index];
+    res.picked = choice;
+    if (cand.expected === choice) {
+      res.status = 'flipped';
+      res.usedShowMe = false;
+      res.hint = '';
+      checkStep4Complete();
+    } else {
+      res.status = 'retry';
+      res.hint = cand.wrongHint;
+    }
+    render();
+  }
+
+  function checkStep4Complete() {
+    const allDone = state.s4Results.every((r, idx) => {
+      if (r.status !== 'flipped') return false;
+      if (STEP4_CANDIDATES[idx].id === 'tinyqueue') return r.tinyTried.size === 2;
+      return true;
+    });
+    if (allDone) state.completedSteps.add(4);
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 5 RENDER — Does it leak? + Final check
+  // -------------------------------------------------------------------------
+  function renderStep5() {
+    const panel = el('section', { className: 'panel', 'aria-label': 'Does implementation leak?' });
+
+    if (state.s5InFinalCheck) {
+      panel.appendChild(el('div', { className: 'cand-name', textContent: 'Final check' }));
+      panel.appendChild(el('p', {
+        className: 'cand-desc',
+        textContent: 'Your code says Map<String,Integer> m = new HashMap<>(); and prints m.keySet(). A teammate swaps it to TreeMap. What happens?'
+      }));
+
+      if (state.s5FinalStatus === 'pending') {
+        const opts = el('div', { className: 'scenario-options' });
+        STEP5_FINAL_CHECK_OPTIONS.forEach((opt) => {
+          opts.appendChild(el('button', {
+            type: 'button',
+            className: 'btn scenario-btn',
+            onClick: () => handleStep5FinalAnswer(opt)
+          }, [opt.text]));
+        });
+        panel.appendChild(opts);
+      } else if (state.s5FinalStatus === 'retry') {
+        panel.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+          el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+          el('p', { className: 'feedback-msg', textContent: state.s5FinalHint }),
+          el('div', { className: 'choice-row' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              onClick: () => { state.s5FinalStatus = 'pending'; render(); }
+            }, ['Try again']),
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              onClick: () => {
+                state.s5FinalStatus = 'resolved';
+                checkStep5Complete();
+                announce('The printed order can change — not a bug, Map promises no order.');
+                render();
+              }
+            }, ['Show me'])
+          ])
+        ]));
+      } else {
+        panel.appendChild(el('div', { className: 'feedback-box is-ok' }, [
+          el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+          el('p', {
+            className: 'feedback-msg',
+            textContent: 'The printed order can change — not a bug, Map promises no order.'
+          })
+        ]));
+      }
+
+      stageGridEl.appendChild(panel);
+      return;
+    }
+
+    const curCase = STEP5_CASES[state.s5CaseIndex];
+    const curRes = state.s5Results[state.s5CaseIndex];
+
+    panel.appendChild(el('div', { className: 'cand-name', textContent: curCase.title }));
+    panel.appendChild(el('p', { className: 'cand-desc', textContent: curCase.prompt }));
+
+    if (curRes.status === 'pending') {
+      panel.appendChild(el('div', { className: 'choice-row' }, [
+        el('button', { type: 'button', className: 'btn', onClick: () => handleStep5CaseChoice('speed') }, ['Only speed']),
+        el('button', { type: 'button', className: 'btn', onClick: () => handleStep5CaseChoice('behaviour') }, ['Behaviour too'])
+      ]));
+    } else if (curRes.status === 'retry') {
+      panel.appendChild(el('div', { className: 'feedback-box is-bad' }, [
+        el('span', { className: 'icon-badge icon-bad', 'aria-hidden': 'true', textContent: '!' }),
+        el('p', { className: 'feedback-msg', textContent: curRes.hint }),
+        el('div', { className: 'choice-row' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            onClick: () => { curRes.status = 'pending'; render(); }
+          }, ['Try again']),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            onClick: () => { curRes.status = 'revealed'; checkStep5Complete(); render(); }
+          }, ['Show me'])
+        ])
+      ]));
+      announce(curRes.hint);
+    } else {
+      const box = el('div', { className: 'feedback-box is-ok' }, [
+        el('span', { className: 'icon-badge icon-ok', 'aria-hidden': 'true', textContent: '✓' }),
+        el('p', { className: 'feedback-msg', textContent: curCase.reveal })
+      ]);
+      if (state.s5CaseIndex < STEP5_CASES.length - 1) {
+        box.appendChild(el('button', {
+          type: 'button',
+          className: 'btn btn-primary',
+          onClick: () => { state.s5CaseIndex += 1; render(); }
+        }, ['Next case \u2192']));
+      } else {
+        box.appendChild(el('button', {
+          type: 'button',
+          className: 'btn btn-primary',
+          onClick: () => { state.s5InFinalCheck = true; render(); }
+        }, ['Final check \u2192']));
+      }
+      panel.appendChild(box);
+      panel.appendChild(buildStep5Picture(curCase.picture));
+
+      if (curCase.javaListNote) {
+        panel.appendChild(el('p', { className: 'cand-desc', style: 'font-size:0.9rem;', textContent: curCase.javaListNote }));
+      }
+
+      if (curCase.moreText) {
+        const details = el('details', { className: 'more-box' });
+        details.appendChild(el('summary', { textContent: curCase.moreTitle || 'More' }));
+        details.appendChild(el('div', { className: 'more-body', textContent: curCase.moreText }));
+        panel.appendChild(details);
+      }
+      announce(curCase.reveal);
+    }
+
+    stageGridEl.appendChild(panel);
+  }
+
+  function buildStep5Picture(kind) {
+    if (kind === 'stack') {
+      const wrap = el('div', { className: 'leak-picture' });
+      wrap.innerHTML = `
+        <svg viewBox="0 0 240 116" width="100%" style="max-width:300px;height:auto;display:block" role="img" aria-label="ArrayStack and LinkedStack behave identically on pop">
+          <rect x="20" y="6" width="200" height="34" rx="5" fill="#E3EAF5" stroke="#3B5B8C" stroke-width="1.5"/>
+          <text x="120" y="27" text-anchor="middle" fill="#22385A" font-family="monospace" font-size="12" font-weight="bold">ArrayStack [a, b]</text>
+          <text x="120" y="62" text-anchor="middle" fill="#1E5C3D" font-family="monospace" font-size="12" font-weight="bold">= same pop()</text>
+          <rect x="20" y="76" width="200" height="34" rx="5" fill="#F8E6D8" stroke="#B45F23" stroke-width="1.5"/>
+          <text x="120" y="97" text-anchor="middle" fill="#6B3510" font-family="monospace" font-size="12" font-weight="bold">LinkedStack b → a</text>
+        </svg>`;
+      return wrap;
+    }
+
+    if (kind === 'map') {
+      const wrap = el('div', { className: 'leak-picture' });
+      wrap.innerHTML = `
+        <svg viewBox="0 0 240 116" width="100%" style="max-width:300px;height:auto;display:block" role="img" aria-label="HashMap and TreeMap return the same value for get">
+          <rect x="20" y="6" width="200" height="34" rx="5" fill="#FFFFFF" stroke="#6E6358" stroke-width="1.5"/>
+          <text x="120" y="27" text-anchor="middle" fill="#2A2522" font-family="monospace" font-size="12" font-weight="bold">HashMap ~O(1)</text>
+          <text x="120" y="62" text-anchor="middle" fill="#1E5C3D" font-family="monospace" font-size="12" font-weight="bold">= same get(k)</text>
+          <rect x="20" y="76" width="200" height="34" rx="5" fill="#FFFFFF" stroke="#6E6358" stroke-width="1.5"/>
+          <text x="120" y="97" text-anchor="middle" fill="#2A2522" font-family="monospace" font-size="12" font-weight="bold">TreeMap O(log n)</text>
+        </svg>`;
+      return wrap;
+    }
+
+    const stackWrap = el('div', { className: 'leak-pictures' });
+
+    const arrPic = el('div', { className: 'leak-picture' });
+    arrPic.innerHTML = `
+      <svg viewBox="0 0 248 92" width="100%" style="max-width:340px;height:auto;display:block" role="img" aria-label="Array list before: A at index 0, B at index 1 with pos pointing to index 1. Array list after inserting X before B: A at 0, X at 1, B at 2, so pos at index 1 now points to X.">
+        <text x="2" y="14" fill="#22385A" font-family="monospace" font-size="12" font-weight="bold">Array (pos = index 1)</text>
+
+        <text x="2" y="42" fill="#6E6358" font-family="monospace" font-size="12">Before</text>
+        <rect x="54" y="25" width="38" height="24" rx="4" fill="#E3EAF5" stroke="#3B5B8C"/>
+        <text x="73" y="41" text-anchor="middle" fill="#22385A" font-family="monospace" font-size="12">A[0]</text>
+        <rect x="98" y="25" width="40" height="24" rx="4" fill="#E3EAF5" stroke="#3B5B8C" stroke-width="2"/>
+        <text x="118" y="41" text-anchor="middle" fill="#22385A" font-family="monospace" font-size="12" font-weight="bold">B[1]</text>
+        <text x="146" y="41" fill="#22385A" font-family="monospace" font-size="12">pos → B</text>
+
+        <text x="2" y="76" fill="#6E6358" font-family="monospace" font-size="12">After</text>
+        <rect x="54" y="59" width="38" height="24" rx="4" fill="#E3EAF5" stroke="#3B5B8C"/>
+        <text x="73" y="75" text-anchor="middle" fill="#22385A" font-family="monospace" font-size="12">A[0]</text>
+        <rect x="98" y="59" width="40" height="24" rx="4" fill="#FBE9E9" stroke="#C53030" stroke-width="2"/>
+        <text x="118" y="75" text-anchor="middle" fill="#C53030" font-family="monospace" font-size="12" font-weight="bold">X[1]</text>
+        <rect x="144" y="59" width="38" height="24" rx="4" fill="#E3EAF5" stroke="#3B5B8C"/>
+        <text x="163" y="75" text-anchor="middle" fill="#22385A" font-family="monospace" font-size="12">B[2]</text>
+        <text x="188" y="75" fill="#C53030" font-family="monospace" font-size="12" font-weight="bold">pos → X</text>
+      </svg>`;
+
+    const lnkPic = el('div', { className: 'leak-picture' });
+    lnkPic.innerHTML = `
+      <svg viewBox="0 0 248 92" width="100%" style="max-width:340px;height:auto;display:block" role="img" aria-label="Linked list before: A to B with pos at node B. Linked list after inserting X before B: A to X to B, so pos still holds B.">
+        <text x="2" y="14" fill="#6B3510" font-family="monospace" font-size="12" font-weight="bold">Linked (pos = node(B))</text>
+
+        <text x="2" y="42" fill="#6E6358" font-family="monospace" font-size="12">Before</text>
+        <rect x="54" y="25" width="30" height="24" rx="4" fill="#F8E6D8" stroke="#B45F23"/>
+        <text x="69" y="41" text-anchor="middle" fill="#6B3510" font-family="monospace" font-size="12">A</text>
+        <text x="89" y="41" fill="#6B3510" font-family="monospace" font-size="12">→</text>
+        <rect x="102" y="25" width="30" height="24" rx="4" fill="#F8E6D8" stroke="#B45F23" stroke-width="2"/>
+        <text x="117" y="41" text-anchor="middle" fill="#6B3510" font-family="monospace" font-size="12" font-weight="bold">B</text>
+        <text x="140" y="41" fill="#6B3510" font-family="monospace" font-size="12">pos → B</text>
+
+        <text x="2" y="76" fill="#6E6358" font-family="monospace" font-size="12">After</text>
+        <rect x="54" y="59" width="30" height="24" rx="4" fill="#F8E6D8" stroke="#B45F23"/>
+        <text x="69" y="75" text-anchor="middle" fill="#6B3510" font-family="monospace" font-size="12">A</text>
+        <text x="89" y="75" fill="#6B3510" font-family="monospace" font-size="12">→</text>
+        <rect x="102" y="59" width="30" height="24" rx="4" fill="#F8E6D8" stroke="#B45F23"/>
+        <text x="117" y="75" text-anchor="middle" fill="#6B3510" font-family="monospace" font-size="12">X</text>
+        <text x="137" y="75" fill="#6B3510" font-family="monospace" font-size="12">→</text>
+        <rect x="150" y="59" width="30" height="24" rx="4" fill="#E6F4EC" stroke="#2F855A" stroke-width="2"/>
+        <text x="165" y="75" text-anchor="middle" fill="#1E5C3D" font-family="monospace" font-size="12" font-weight="bold">B</text>
+        <text x="186" y="75" fill="#1E5C3D" font-family="monospace" font-size="12" font-weight="bold">still B</text>
+      </svg>`;
+
+    stackWrap.appendChild(arrPic);
+    stackWrap.appendChild(lnkPic);
+    return stackWrap;
+  }
+
+  function handleStep5CaseChoice(choice) {
+    const curCase = STEP5_CASES[state.s5CaseIndex];
+    const curRes = state.s5Results[state.s5CaseIndex];
+    curRes.picked = choice;
+    if (choice === curCase.expected) {
+      curRes.status = 'revealed';
+      curRes.hint = '';
+      checkStep5Complete();
+    } else {
+      curRes.status = 'retry';
+      curRes.hint = curCase.wrongHint;
+    }
+    render();
+  }
+
+  function handleStep5FinalAnswer(opt) {
+    state.s5FinalPick = opt.id;
+    if (opt.correct) {
+      state.s5FinalStatus = 'resolved';
+      state.s5FinalHint = '';
+      checkStep5Complete();
+      announce('The printed order can change — not a bug, Map promises no order.');
+    } else {
+      state.s5FinalStatus = 'retry';
+      state.s5FinalHint = opt.hint;
+      announce(opt.hint);
+    }
+    render();
+  }
+
+  function checkStep5Complete() {
+    if (
+      state.s5Results.every((r) => r.status === 'revealed') &&
+      state.s5FinalStatus === 'resolved'
+    ) {
+      state.completedSteps.add(5);
+    }
+  }
+
+  // =========================================================================
+  // 6. NAVIGATION & RESET
+  // =========================================================================
+
+  function goToStep(stepNum) {
+    if (stepNum < 1 || stepNum > STEP_META.length) return;
+    clearPendingAnim();
+    state.currentStep = stepNum;
+    render();
+  }
+
+  function resetCurrentStep() {
+    clearPendingAnim();
+    const s = state.currentStep;
+    state.completedSteps.delete(s);
+
+    if (s === 1) {
+      state.s1Impl = 'ArrayStack';
+      state.s1Stack = new ArrayStack(2);
+      state.s1WordCursor = 0;
+      state.s1Pushes = 0;
+      state.s1HasThreeWords = false;
+      state.s1WallOpen = false;
+      state.s1ShowResizeNote = false;
+      state.s1HasResizedOnce = false;
+      state.s1LineSelected = new Set();
+      state.s1LineStatus = 'pending';
+      state.s1LineMsg = '';
+      state.s1HasSwapped = false;
+      state.s1ShowSwapFeedback = false;
+      state.s1ShowTable = false;
+      state.s1UndoOptions = null;
+      state.s1UndoPick = null;
+      state.s1UndoWarn = false;
+      state.s1UndoStatus = 'pending';
+      state.s1UndoMsg = '';
+      state.s1UndoCorrect = false;
+      state.s1ActiveCodeLine = 0;
+    } else if (s === 2) {
+      state.s2SetIndex = 0;
+      state.s2Visited = new Set([0]);
+      state.s2Predictions = {
+        LinkedHashSet: { status: 'pending', picked: null, usedShowMe: false },
+        TreeSet: { status: 'pending', picked: null, usedShowMe: false }
+      };
+      state.s2BugStatus = 'pending';
+      state.s2BugPick = null;
+      state.s2BugHint = '';
+    } else if (s === 3) {
+      state.s3Status = 'pending';
+      state.s3Pick = null;
+      state.s3Hint = '';
+    } else if (s === 4) {
+      state.s4Index = 0;
+      state.s4Results = STEP4_CANDIDATES.map(() => ({
+        status: 'pending',
+        picked: null,
+        usedShowMe: false,
+        hint: '',
+        tinyTried: new Set(),
+        tinyLast: null
+      }));
+    } else if (s === 5) {
+      state.s5CaseIndex = 0;
+      state.s5Results = STEP5_CASES.map(() => ({ status: 'pending', picked: null, hint: '' }));
+      state.s5InFinalCheck = false;
+      state.s5FinalStatus = 'pending';
+      state.s5FinalPick = null;
+      state.s5FinalHint = '';
+    }
+    render();
+  }
+
+  backBtn.addEventListener('click', () => goToStep(state.currentStep - 1));
+  nextBtn.addEventListener('click', () => goToStep(state.currentStep + 1));
+  resetBtn.addEventListener('click', resetCurrentStep);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'ArrowLeft' && state.currentStep > 1) {
+      goToStep(state.currentStep - 1);
+    } else if (e.key === 'ArrowRight' && state.currentStep < STEP_META.length) {
+      goToStep(state.currentStep + 1);
+    }
+  });
+
+  // =========================================================================
+  // 7. SELF TESTS
+  // =========================================================================
+
+  function selfTest() {
+    // 1. Stack parity & swap preservation + ArrayStack(4) doubling 4 -> 8 on 5th push
+    const arr = new ArrayStack(4);
+    const lnk = new LinkedStack();
+
+    let arrThrew = false;
+    try { arr.pop(); } catch (e) { arrThrew = e instanceof NoSuchElementException; }
+    console.assert(arrThrew, 'ArrayStack.pop() on empty should throw NoSuchElementException');
+
+    let lnkThrew = false;
+    try { lnk.peek(); } catch (e) { lnkThrew = e instanceof NoSuchElementException; }
+    console.assert(lnkThrew, 'LinkedStack.peek() on empty should throw NoSuchElementException');
+
+    const ops = [
+      ['push', 'sun'], ['push', 'map'], ['push', 'cat'], ['push', 'tree'],
+      ['push', 'book'], // 5th push: capacity 4 -> 8
+      ['pop'], ['push', 'star'], ['push', 'node'], ['push', 'lamp'], ['push', 'ring'],
+      ['push', 'moon'], // 9th net item: capacity 8 -> 16
+      ['pop'], ['pop']
+    ];
+
+    let netCount = 0;
+    for (const [op, val] of ops) {
+      if (op === 'push') {
+        arr.push(val);
+        lnk.push(val);
+        netCount += 1;
+        if (netCount === 4) {
+          console.assert(arr.capacity() === 4, `Expected capacity 4 on 4th item, got ${arr.capacity()}`);
+        }
+        if (netCount === 5 && arr.lastResize) {
+          console.assert(arr.capacity() === 8 && arr.lastResize.oldCap === 4, `Expected capacity 4->8 on 5th push, got ${arr.capacity()}`);
+        }
+      } else {
+        const aVal = arr.pop();
+        const lVal = lnk.pop();
+        netCount -= 1;
+        console.assert(aVal === lVal, `pop mismatch: ${aVal} vs ${lVal}`);
+      }
+      console.assert(arr.peek() === lnk.peek(), 'peek mismatch between ArrayStack and LinkedStack');
+      console.assert(JSON.stringify(arr.toArray()) === JSON.stringify(lnk.toArray()), 'Stack contents diverged');
+    }
+
+    const swappedToLinked = new LinkedStack();
+    arr.toArray().forEach((x) => swappedToLinked.push(x));
+    console.assert(
+      JSON.stringify(swappedToLinked.toArray()) === JSON.stringify(arr.toArray()),
+      'Swapping ArrayStack -> LinkedStack must preserve contents'
+    );
+
+    const swappedToArray = new ArrayStack(4);
+    swappedToLinked.toArray().forEach((x) => swappedToArray.push(x));
+    console.assert(
+      JSON.stringify(swappedToArray.toArray()) === JSON.stringify(swappedToLinked.toArray()),
+      'Swapping LinkedStack -> ArrayStack must preserve contents'
+    );
+
+    // ArrayStack(2): 3rd push resizes 2 -> 4
+    const smallArr = new ArrayStack(2);
+    smallArr.push('sun');
+    smallArr.push('map');
+    console.assert(smallArr.capacity() === 2, `Expected capacity 2 after 2 pushes, got ${smallArr.capacity()}`);
+    smallArr.push('cat');
+    console.assert(
+      smallArr.capacity() === 4 && smallArr.lastResize && smallArr.lastResize.oldCap === 2,
+      `Expected capacity 2->4 on 3rd push, got ${smallArr.capacity()}`
+    );
+
+    // 2. Step 1 line-prediction answer key is {1}
+    console.assert(
+      JSON.stringify(STEP1_LINE_ANSWER_KEY) === JSON.stringify([1]),
+      `Step 1 line answer key must be [1], got ${JSON.stringify(STEP1_LINE_ANSWER_KEY)}`
+    );
+
+    // 3. Step 2 Set printed orders & prediction targets
+    const hashOrder = computeSetOutput('HashSet');
+    const linkedOrder = computeSetOutput('LinkedHashSet');
+    const treeOrder = computeSetOutput('TreeSet');
+
+    console.assert(
+      JSON.stringify(hashOrder) === JSON.stringify(['Aino', 'Mikko', 'Eero']),
+      `HashSet order mismatch: ${JSON.stringify(hashOrder)}`
+    );
+    console.assert(
+      JSON.stringify(linkedOrder) === JSON.stringify(['Mikko', 'Aino', 'Eero']),
+      `LinkedHashSet order mismatch: ${JSON.stringify(linkedOrder)}`
+    );
+    console.assert(
+      JSON.stringify(treeOrder) === JSON.stringify(['Aino', 'Eero', 'Mikko']),
+      `TreeSet order mismatch: ${JSON.stringify(treeOrder)}`
+    );
+    console.assert(
+      STEP2_SET_TYPES[1].expectedOrderStr === linkedOrder.join(', ') &&
+      STEP2_SET_TYPES[2].expectedOrderStr === treeOrder.join(', '),
+      'Step 2 prediction expectedOrderStr must match computed outputs'
+    );
+
+    // 4. Step 3 correct option is the interface one
+    const s3Correct = STEP3_OPTIONS.filter((o) => o.correct);
+    console.assert(
+      s3Correct.length === 1 && s3Correct[0].id === 'interface',
+      'Step 3 correct option must be the interface option'
+    );
+
+    // 5. Step 4 candidate answers
+    const expectedS4 = ['reject', 'reject', 'reject', 'depends', 'use'];
+    STEP4_CANDIDATES.forEach((c, i) => {
+      console.assert(c.expected === expectedS4[i], `Step 4 candidate ${c.name} expected ${expectedS4[i]}, got ${c.expected}`);
+    });
+    const tinyCand = STEP4_CANDIDATES.find((c) => c.id === 'tinyqueue');
+    console.assert(
+      tinyCand && tinyCand.expected === 'depends' && Boolean(tinyCand.wrongHint),
+      'TinyQueue must expect depends only and define wrongHint'
+    );
+
+    // 6. Step 5 case answers & final check answer
+    const expectedS5 = ['speed', 'speed', 'behaviour'];
+    STEP5_CASES.forEach((c, i) => {
+      console.assert(c.expected === expectedS5[i], `Step 5 case ${c.id} expected ${expectedS5[i]}, got ${c.expected}`);
+    });
+    const s5FinalCorrect = STEP5_FINAL_CHECK_OPTIONS.filter((o) => o.correct);
+    console.assert(
+      s5FinalCorrect.length === 1 && s5FinalCorrect[0].id === 'not_bug',
+      'Step 5 final check correct option must be the "not a bug" option'
+    );
+  }
+
+  selfTest();
+  render();
+})();
+</script>
+</body>
+</html>
