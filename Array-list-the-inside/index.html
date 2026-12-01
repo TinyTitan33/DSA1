@@ -1,0 +1,2458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Array list from the inside</title>
+<style>
+  /* Palette: Workbench */
+  :root {
+    --bg: #FFFDF9;
+    --surface: #F5F1EA;
+    --panel: #FFFFFF;
+    --ink: #22303C;
+    --muted: #6B7280;
+    --dim: #A3ACB9;
+    --border: #DCD5CA;
+
+    --hint: #2563A8;
+    --hint-bg: #E6EFF9;
+
+    --done: #2F7D4F;
+    --done-bg: #E7F3EC;
+
+    --copy: #B7791F;
+    --copy-bg: #FBF0DA;
+
+    --err: #C0392B;
+    --err-bg: #FBE8E6;
+
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.45;
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--hint);
+    outline-offset: 2px;
+  }
+
+  button:disabled { cursor: default; }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .app {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 10px 24px;
+  }
+
+  @media (min-width: 600px) {
+    .app { padding: 16px 18px 28px; }
+  }
+
+  .site-title {
+    margin: 0 0 10px;
+    font-size: clamp(1.15rem, 2.5vw, 1.45rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  /* Progress on phones */
+  .mobile-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .mobile-progress-text {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .progress-dots {
+    display: flex;
+    gap: 8px;
+  }
+
+  .progress-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--border);
+    border: 2px solid transparent;
+  }
+
+  .progress-dot.is-done { background: var(--done); }
+  .progress-dot.is-current { border-color: var(--ink); background: var(--panel); }
+  .progress-dot.is-done.is-current { background: var(--done); }
+
+  /* Tabs on wider screens */
+  .step-nav {
+    display: none;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  @media (min-width: 600px) {
+    .mobile-progress { display: none; }
+    .step-nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 960px) {
+    .step-nav { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  }
+
+  .step-tab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-height: 44px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    text-align: left;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .step-tab:hover:not(.is-active) {
+    border-color: var(--ink);
+  }
+
+  .step-tab.is-active {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .step-tab-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .step-check {
+    flex: 0 0 auto;
+    font-weight: 700;
+    color: var(--done);
+  }
+
+  .step-tab.is-active .step-check { color: #FFFFFF; }
+
+  /* Step panel */
+  .step-panel {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+
+  @media (min-width: 600px) {
+    .step-panel { padding: 16px; }
+  }
+
+  .step-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  .step-heading {
+    margin: 0;
+    font-size: clamp(1.05rem, 2.2vw, 1.22rem);
+    font-weight: 700;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .btn:hover:not(:disabled) { border-color: var(--ink); }
+  .btn:disabled { opacity: 0.5; }
+
+  .btn-primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .btn-primary:hover:not(:disabled) { background: #131C25; }
+
+  /* Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  @media (min-width: 860px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+      gap: 14px;
+    }
+  }
+
+  .visual-col, .code-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  /* Task box */
+  .task-box {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .task-box.is-done {
+    background: var(--done-bg);
+    border-color: var(--done);
+  }
+
+  .task-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .task-box.is-done .task-label { color: var(--done); }
+
+  .task-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .task-text {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .task-text code {
+    font-family: var(--font-mono);
+    font-size: 14px;
+  }
+
+  .choice-row, .task-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .choice {
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    max-width: 100%;
+  }
+
+  .choice.is-mono {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .choice:hover:not(:disabled) {
+    border-color: var(--hint);
+    background: var(--hint-bg);
+  }
+
+  .choice.is-wrong {
+    border-color: var(--err);
+    background: var(--err-bg);
+    color: var(--err);
+    text-decoration: line-through;
+  }
+
+  .choice.is-right {
+    border-color: var(--done);
+    background: var(--done);
+    color: #FFFFFF;
+  }
+
+  .choice.is-picked {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .waiting-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .waiting-card {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 32px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1.5px dashed var(--done);
+    background: var(--done-bg);
+    color: var(--done);
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+
+  .waiting-tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--done);
+  }
+
+  /* Memory stage */
+  .mem-stage {
+    position: relative;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    min-width: 0;
+  }
+
+  @media (min-width: 500px) {
+    .mem-stage { padding: 14px; }
+  }
+
+  .arrow-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 2;
+  }
+
+  .stage-row {
+    position: relative;
+    z-index: 3;
+  }
+
+  .fields-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+
+  .field-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .field-box.is-done { border-color: var(--done); background: var(--done-bg); color: var(--done); }
+  .field-box.is-copy { border-color: var(--copy); background: var(--copy-bg); color: var(--copy); }
+  .field-box.is-error { border-color: var(--err); background: var(--err-bg); color: var(--err); }
+
+  .field-val {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  .array-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: opacity 0.35s ease;
+  }
+
+  .array-group.is-discarded { opacity: 0.45; }
+
+  .array-label {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .array-group.is-discarded .array-label { color: var(--muted); }
+
+  .header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+  }
+
+  /* Cells */
+  .cells-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    align-items: flex-start;
+  }
+
+  .cells-grid-wrap {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(46px, 56px));
+    gap: 8px 5px;
+  }
+
+  @media (min-width: 600px) {
+    .cells-grid-wrap { grid-template-columns: repeat(8, minmax(44px, 56px)); }
+  }
+
+  .cell-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    min-width: 46px;
+    height: 48px;
+    min-height: 46px;
+    padding: 3px;
+    border-radius: 6px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 700;
+    transition: border-color 0.25s ease, background-color 0.25s ease;
+  }
+
+  @media (max-width: 390px) {
+    .cells-row .cell { width: 46px; }
+  }
+
+  button.cell:hover:not(:disabled) {
+    border-color: var(--hint);
+    background: var(--hint-bg);
+  }
+
+  .cell.is-empty {
+    border: 1.5px dashed var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .cell.is-ghost {
+    border: 1.5px dashed var(--muted);
+    background: transparent;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .cell.is-changing { border: 3px solid var(--hint); background: var(--hint-bg); color: var(--hint); }
+  .cell.is-done { border: 2.5px solid var(--done); background: var(--done-bg); color: var(--done); }
+  .cell.is-copying { border: 2.5px solid var(--copy); background: var(--copy-bg); color: var(--copy); }
+  .cell.is-error { border: 4px double var(--err); background: var(--err-bg); color: var(--err); }
+
+  .cell-ref-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    margin-bottom: 2px;
+  }
+
+  .cell-idx {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1.1;
+  }
+
+  .cell-idx.is-eol {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+
+  /* Small motion for feedback */
+  @keyframes pop {
+    0% { transform: scale(0.82); }
+    60% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(3px); }
+  }
+
+  .anim-pop { animation: pop 0.35s ease; }
+  .anim-shake { animation: shake 0.4s ease; }
+
+  /* Elements */
+  .objects-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .objects-label {
+    width: 100%;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .elem-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .elem-card {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    min-height: 44px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 2px solid var(--ink);
+    background: var(--panel);
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .elem-card.is-done { border-color: var(--done); background: var(--done-bg); color: var(--done); }
+  .elem-card.is-unreferenced { border: 1.5px dashed var(--border); background: var(--surface); color: var(--muted); }
+
+  .elem-sub-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--done);
+  }
+
+  /* Variables */
+  .vars-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .var-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 4px 12px;
+    border-radius: 6px;
+    border: 2px solid var(--ink);
+    background: var(--panel);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .var-tag.is-changing { border-color: var(--hint); background: var(--hint-bg); color: var(--hint); }
+  .var-tag.is-done { border-color: var(--done); background: var(--done-bg); color: var(--done); }
+  .var-tag.is-pending { border-style: dashed; border-color: var(--border); background: var(--surface); color: var(--muted); }
+
+  /* Step 5 lanes */
+  .lanes {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .lane {
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    background: var(--panel);
+  }
+
+  .lane.is-winner {
+    border-color: var(--done);
+    background: var(--done-bg);
+  }
+
+  .lane-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 6px;
+  }
+
+  .lane-title {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .lane-pick {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .lane-stats {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .lane-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Feedback */
+  .feedback-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .feedback-banner {
+    min-height: 44px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .feedback-banner.is-done { border-color: var(--done); background: var(--done-bg); color: var(--done); }
+  .feedback-banner.is-hint { border-color: var(--hint); background: var(--hint-bg); color: var(--hint); }
+  .feedback-banner.is-copy { border-color: var(--copy); background: var(--copy-bg); color: #7A4F0F; }
+  .feedback-banner.is-error { border-color: var(--err); background: var(--err-bg); color: var(--err); }
+
+  .feedback-code-line {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .key-idea-line {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .small-note {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* Code panel */
+  .code-panel {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .code-header {
+    padding: 7px 11px;
+    background: var(--surface);
+    border-bottom: 1.5px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .code-pre {
+    margin: 0;
+    padding: 8px 0;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .code-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 1px 10px;
+    white-space: pre;
+    border-left: 3px solid transparent;
+  }
+
+  .code-line.is-dimmed { color: var(--dim); }
+  .code-line.is-hint { background: var(--hint-bg); border-left-color: var(--hint); color: var(--hint); font-weight: 700; }
+  .code-line.is-done { background: var(--done-bg); border-left-color: var(--done); color: var(--done); font-weight: 700; }
+  .code-line.is-copy { background: var(--copy-bg); border-left-color: var(--copy); color: #7A4F0F; font-weight: 700; }
+  .code-line.is-error { background: var(--err-bg); border-left-color: var(--err); color: var(--err); font-weight: 700; }
+
+  .code-gutter {
+    flex: 0 0 24px;
+    text-align: right;
+    color: var(--muted);
+    user-select: none;
+    font-size: 11.5px;
+  }
+
+  /* Footer */
+  .step-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1.5px solid var(--border);
+  }
+
+  .footer-progress {
+    display: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  @media (min-width: 600px) {
+    .footer-progress { display: inline; }
+  }
+
+  @media (max-height: 450px) {
+    .app { padding: 6px 10px 12px; }
+    .site-title { margin-bottom: 6px; }
+    .step-nav, .mobile-progress { margin-bottom: 6px; }
+    .step-tab { padding: 4px 6px; font-size: 12px; }
+    .step-panel { padding: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.001ms !important;
+      animation-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1 class="site-title">Array list from the inside</h1>
+
+  <div class="mobile-progress">
+    <span class="mobile-progress-text" id="mobileProgressText"></span>
+    <div class="progress-dots" id="mobileDots" aria-hidden="true"></div>
+  </div>
+
+  <nav class="step-nav" aria-label="Lesson steps" id="stepNav"></nav>
+
+  <main class="step-panel">
+    <div class="step-top">
+      <h2 class="step-heading" id="stepTitle"></h2>
+      <button type="button" class="btn" id="resetStepBtn">Reset</button>
+    </div>
+
+    <div class="workspace">
+      <div class="visual-col" id="visualCol"></div>
+      <div class="code-col">
+        <section class="code-panel" aria-label="Java code">
+          <div class="code-header" id="codeTitle"></div>
+          <pre class="code-pre" id="codePre"></pre>
+        </section>
+      </div>
+    </div>
+
+    <div class="step-footer">
+      <button type="button" class="btn" id="prevBtn">Back</button>
+      <span class="footer-progress" id="footerProgress"></span>
+      <button type="button" class="btn btn-primary" id="nextBtn">Next</button>
+    </div>
+  </main>
+  <div class="sr-only" aria-live="polite" id="liveRegion"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* Helpers */
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+        else node.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    if (children) {
+      for (const child of Array.isArray(children) ? children : [children]) {
+        if (child === null || child === undefined || child === false) continue;
+        node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+      }
+    }
+    return node;
+  }
+
+  let runCounter = 0;
+  function nextRunId() {
+    runCounter += 1;
+    return runCounter;
+  }
+
+  function wait(ms, runId) {
+    const actual = reducedMotion.matches ? 0 : ms;
+    return new Promise((resolve) => {
+      window.setTimeout(() => resolve(runId === runCounter), actual);
+    });
+  }
+
+  let anim = {};
+  function flash(key, type) {
+    anim[key] = type;
+  }
+
+  /* Arrows */
+  const COLORS = {
+    default: "#22303C",
+    hint: "#2563A8",
+    done: "#2F7D4F",
+    copy: "#B7791F",
+    err: "#C0392B"
+  };
+
+  function createArrowSvg() {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "arrow-layer");
+    svg.setAttribute("aria-hidden", "true");
+    const defs = document.createElementNS(ns, "defs");
+    for (const [name, hex] of Object.entries(COLORS)) {
+      const marker = document.createElementNS(ns, "marker");
+      marker.setAttribute("id", "ah-" + name);
+      marker.setAttribute("viewBox", "0 0 10 10");
+      marker.setAttribute("refX", "8");
+      marker.setAttribute("refY", "5");
+      marker.setAttribute("markerWidth", "6");
+      marker.setAttribute("markerHeight", "6");
+      marker.setAttribute("orient", "auto-start-reverse");
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M 0 1.5 L 8.5 5 L 0 8.5 z");
+      path.setAttribute("fill", hex);
+      marker.appendChild(path);
+      defs.appendChild(marker);
+    }
+    svg.appendChild(defs);
+    return svg;
+  }
+
+  function drawArrows(stageEl, links) {
+    if (!stageEl || !stageEl.isConnected) return;
+    const svg = stageEl.querySelector("svg.arrow-layer");
+    if (!svg) return;
+    const ns = "http://www.w3.org/2000/svg";
+    while (svg.children.length > 1) svg.removeChild(svg.lastChild);
+    const sr = stageEl.getBoundingClientRect();
+    if (sr.width === 0) return;
+
+    for (const link of links) {
+      const fromEl = stageEl.querySelector('[data-ref-from="' + link.from + '"]');
+      const toEl = stageEl.querySelector('[data-ref-to="' + link.to + '"]');
+      if (!fromEl || !toEl) continue;
+      const fr = fromEl.getBoundingClientRect();
+      const tr = toEl.getBoundingClientRect();
+
+      let x1 = fr.left - sr.left + fr.width / 2;
+      let y1 = fr.bottom - sr.top - 4;
+      let x2 = tr.left - sr.left + tr.width / 2;
+      let y2 = tr.top - sr.top - 3;
+
+      if (fromEl.classList.contains("cell") && link.side !== "top") {
+        x1 = fr.left - sr.left + fr.width * 0.78;
+      }
+
+      if (link.side === "top") {
+        y1 = fr.top - sr.top + 3;
+        y2 = tr.bottom - sr.top + 4;
+      } else if (link.side === "right") {
+        x1 = fr.right - sr.left + 2;
+        y1 = fr.top - sr.top + fr.height / 2;
+        x2 = tr.left - sr.left - 4;
+        y2 = tr.top - sr.top + tr.height / 2;
+      } else if (link.side === "left") {
+        x1 = fr.left - sr.left + 12;
+        y1 = fr.bottom - sr.top - 2;
+        x2 = tr.left - sr.left + 18;
+        y2 = tr.top - sr.top - 2;
+      }
+
+      let d;
+      if (link.side === "right") {
+        const mx = (x1 + x2) / 2;
+        d = "M " + x1 + " " + y1 + " C " + mx + " " + y1 + ", " + mx + " " + y2 + ", " + x2 + " " + y2;
+      } else {
+        const dy = y2 - y1;
+        const off = Math.max(14, Math.abs(dy) * 0.45);
+        const c1y = y1 + (dy >= 0 ? off : -off);
+        const c2y = y2 - (dy >= 0 ? off : -off);
+        const sway = (link.bend || 0) * 14 + (x2 - x1) * 0.05;
+        d = "M " + x1 + " " + y1 + " C " + (x1 + sway) + " " + c1y + ", " + (x2 + sway) + " " + c2y + ", " + x2 + " " + y2;
+      }
+
+      const variant = link.variant || "default";
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", COLORS[variant]);
+      path.setAttribute("stroke-width", link.thick ? "2.6" : "1.8");
+      path.setAttribute("marker-end", "url(#ah-" + variant + ")");
+      svg.appendChild(path);
+    }
+  }
+
+  let arrowStage = null;
+  let arrowLinks = [];
+  let arrowObserver = null;
+
+  function bindArrows(stageEl, links) {
+    arrowStage = stageEl;
+    arrowLinks = links;
+    if (arrowObserver) arrowObserver.disconnect();
+    arrowObserver = null;
+    if (!stageEl) return;
+    window.requestAnimationFrame(() => drawArrows(arrowStage, arrowLinks));
+    if ("ResizeObserver" in window) {
+      arrowObserver = new ResizeObserver(() => drawArrows(arrowStage, arrowLinks));
+      arrowObserver.observe(stageEl);
+    }
+  }
+
+  window.addEventListener("resize", () => {
+    window.requestAnimationFrame(() => drawArrows(arrowStage, arrowLinks));
+  });
+  window.addEventListener("orientationchange", () => {
+    window.setTimeout(() => drawArrows(arrowStage, arrowLinks), 120);
+  });
+
+  /* Java snippets */
+  const CODE_FIELDS = [
+    "private E[] data;   // references to elements",
+    "private int n;      // number of elements",
+    "public int EOL()   { return n; }",
+    "public int first() { return 0; }",
+    "",
+    "public E getElement(int p) {",
+    "    if (p >= n || p < 0)",
+    '        throw new ListException("getElement: invalid position " + p);',
+    "    return data[p];",
+    "}"
+  ];
+
+  const CODE_INSERT = [
+    "public void insert(int p, E x) {",
+    "    if (p > n || p < 0)",
+    '        throw new ListException("insert: invalid position " + p);',
+    "    if (n == data.length)",
+    "        doubleCapacity();",
+    "    for (int i = n; i > p; i--)",
+    "        data[i] = data[i - 1];",
+    "    data[p] = x;",
+    "    n++;",
+    "}"
+  ];
+
+  const CODE_DOUBLE = [
+    "// inside insert(int p, E x):",
+    "if (n == data.length)",
+    "    doubleCapacity();",
+    "data[p] = x;",
+    "n++;",
+    "",
+    "private void doubleCapacity() {",
+    "    E[] bigger = (E[]) new Object[data.length * 2];",
+    "    for (int i = 0; i < n; i++)",
+    "        bigger[i] = data[i];",
+    "    data = bigger;",
+    "}"
+  ];
+
+  const CODE_GROW = [
+    "private void growByOne() {",
+    "    E[] bigger = (E[]) new Object[data.length + 1];",
+    "    for (int i = 0; i < n; i++) bigger[i] = data[i];",
+    "    data = bigger;",
+    "}",
+    "",
+    "private void doubleCapacity() {",
+    "    E[] bigger = (E[]) new Object[data.length * 2];",
+    "    for (int i = 0; i < n; i++) bigger[i] = data[i];",
+    "    data = bigger;",
+    "}"
+  ];
+
+  const CODE_REMOVE = [
+    "public E remove(int p) {",
+    "    if (p >= n || p < 0)",
+    '        throw new ListException("remove: invalid position " + p);',
+    "    E x = data[p];",
+    "    for (int i = p; i < n - 1; i++)",
+    "        data[i] = data[i + 1];",
+    "    data[n - 1] = null;",
+    "    n--;",
+    "    return x;",
+    "}"
+  ];
+
+  const CODE_TRAP = [
+    "// L1 holds A, B, C",
+    "ArrayList2<String> L2 = L1;",
+    "L2.remove(0);",
+    "// L1 lost A as well. Why?"
+  ];
+
+  const CODE_FIX = {
+    none: [
+      "// L1 holds A, B, C",
+      "ArrayList2<String> L2 = ???;",
+      "L2.remove(0);",
+      "// L1 should still hold A, B, C"
+    ],
+    alias: [
+      "// L1 holds A, B, C",
+      "ArrayList2<String> L2 = L1;",
+      "L2.remove(0);",
+      "// L1 should still hold A, B, C"
+    ],
+    empty: [
+      "// L1 holds A, B, C",
+      "ArrayList2<String> L2 = new ArrayList2<>();",
+      "L2.remove(0);",
+      "// L1 should still hold A, B, C"
+    ],
+    copy: [
+      "// L1 holds A, B, C",
+      "ArrayList2<String> L2 = new ArrayList2<>();",
+      "for (int i = 0; i < L1.EOL(); i++)",
+      "    L2.insert(L2.EOL(), L1.getElement(i));",
+      "L2.remove(0);",
+      "// L1 should still hold A, B, C"
+    ]
+  };
+
+  function codePreview(lines, active) {
+    if (!active || active.length === 0) return "";
+    const num = active[active.length - 1];
+    const text = lines[num - 1];
+    if (!text) return "";
+    return "line " + num + "   " + text.trim();
+  }
+
+  function renderCode(lines, active, variant, title, dimmed) {
+    document.getElementById("codeTitle").textContent = title;
+    const pre = document.getElementById("codePre");
+    pre.textContent = "";
+    const activeSet = new Set(active || []);
+    const dimSet = new Set(dimmed || []);
+    lines.forEach((text, idx) => {
+      const num = idx + 1;
+      const isActive = activeSet.has(num);
+      let cls = "code-line";
+      if (isActive) cls += " is-" + (variant || "hint");
+      else if (dimSet.has(num)) cls += " is-dimmed";
+      pre.appendChild(el("div", { class: cls }, [
+        el("span", { class: "code-gutter", text: isActive ? ">" + num : String(num) }),
+        el("span", { text: text === "" ? " " : text })
+      ]));
+    });
+  }
+
+  /* UI builders */
+  function buildCell(o) {
+    const empty = o.val === null || o.val === undefined;
+    const cls = ["cell"];
+    if (empty) cls.push("is-empty");
+    if (o.cls) cls.push(o.cls);
+    if (o.key && anim[o.key]) cls.push("anim-" + anim[o.key]);
+    const inner = [];
+    if (!empty) {
+      if (o.dot) inner.push(el("span", { class: "cell-ref-dot", "aria-hidden": "true" }));
+      inner.push(el("span", { text: o.val }));
+    } else {
+      inner.push(el("span", { text: "null" }));
+    }
+    const attrs = {
+      class: cls.join(" "),
+      "data-ref-from": o.refFrom || null,
+      "data-ref-to": o.refTo || null
+    };
+    let cell;
+    if (o.onTap) {
+      attrs.type = "button";
+      attrs.disabled = !!o.disabled;
+      attrs["aria-label"] = "Index " + o.idx + ": " + (empty ? "null" : o.val);
+      attrs.onClick = o.onTap;
+      cell = el("button", attrs, inner);
+    } else {
+      cell = el("div", attrs, inner);
+    }
+    return el("div", { class: "cell-slot" }, [
+      cell,
+      el("span", {
+        class: "cell-idx" + (o.eol ? " is-eol" : ""),
+        text: o.eol ? o.idx + " (EOL)" : String(o.idx)
+      })
+    ]);
+  }
+
+  function cellsRow(arr, o) {
+    const row = el("div", { class: o.grid ? "cells-grid-wrap" : "cells-row" });
+    arr.forEach((v, i) => {
+      row.appendChild(buildCell({
+        val: v,
+        idx: i,
+        key: o.prefix + "-" + i,
+        onTap: o.onTap ? () => o.onTap(i) : null,
+        disabled: o.disabled ? o.disabled(i) : false,
+        cls: o.cls ? o.cls(i, v) : "",
+        eol: o.eolIdx === i,
+        dot: !!o.dots,
+        refFrom: o.refFrom ? o.refFrom(i, v) : null,
+        refTo: o.refTo ? o.refTo(i, v) : null
+      }));
+    });
+    return row;
+  }
+
+  function fieldsBar(items) {
+    return el("div", { class: "fields-bar stage-row" }, items.filter(Boolean).map((f) =>
+      el("div", { class: "field-box" + (f.tone ? " is-" + f.tone : "") }, [
+        el("span", { text: f.label }),
+        el("span", { class: "field-val", text: String(f.value) })
+      ])
+    ));
+  }
+
+  function taskBox(o) {
+    const box = el("div", { class: "task-box" + (o.done ? " is-done" : "") });
+    box.appendChild(el("div", { class: "task-label", text: o.done ? "Done" : "Your task" }));
+    box.appendChild(el("div", { class: "task-row" }, [
+      el("p", { class: "task-text", text: o.text }),
+      o.chip || null
+    ]));
+    if (o.choices && o.choices.length) {
+      const row = el("div", { class: "choice-row" });
+      o.choices.forEach((c) => {
+        row.appendChild(el("button", {
+          type: "button",
+          class: "choice" + (c.mono ? " is-mono" : "") + (c.state ? " is-" + c.state : ""),
+          disabled: !!c.disabled,
+          onClick: c.onPick
+        }, [c.label]));
+      });
+      box.appendChild(row);
+    }
+    if (o.buttons && o.buttons.length) {
+      box.appendChild(el("div", { class: "task-actions" }, o.buttons));
+    }
+    return box;
+  }
+
+  function waitingChip(letter) {
+    return el("span", { class: "waiting-chip" }, [
+      el("span", { class: "waiting-card", text: letter }),
+      el("span", { class: "waiting-tag", text: "new" })
+    ]);
+  }
+
+  function feedback(stepIdx, lines, s) {
+    if (!s.fb && !completed[stepIdx]) return null;
+    const wrap = el("div", { class: "feedback-wrap" });
+    if (s.fb) {
+      const prev = codePreview(lines, s.active);
+      wrap.appendChild(el("div", { class: "feedback-banner" + (s.tone ? " is-" + s.tone : "") }, [
+        prev ? el("div", { class: "feedback-code-line", text: prev }) : null,
+        el("div", { text: s.fb })
+      ]));
+    }
+    if (completed[stepIdx]) {
+      wrap.appendChild(el("p", { class: "key-idea-line" }, [
+        el("strong", { text: "Key idea: " }),
+        el("span", { text: STEPS[stepIdx].keyIdea })
+      ]));
+    }
+    return wrap;
+  }
+
+  function elementStrip(prefix, letters, clsFn, subFn, noLabel) {
+    const strip = el("div", { class: "objects-strip stage-row" });
+    letters.forEach((L) => {
+      const sub = subFn ? subFn(L) : null;
+      strip.appendChild(el("div", { class: "elem-wrap", "data-ref-to": prefix + "-o" + L + "-wrap" }, [
+        el("div", {
+          class: "elem-card" + (clsFn && clsFn(L) ? " " + clsFn(L) : ""),
+          "data-ref-to": prefix + "-o" + L
+        }, [el("span", { text: L })]),
+        sub ? el("span", { class: "elem-sub-label", text: sub }) : null
+      ]));
+    });
+    if (!noLabel) strip.appendChild(el("div", { class: "objects-label", text: "Elements in memory" }));
+    return strip;
+  }
+
+  function countOf(arr, v) {
+    return arr.filter((x) => x === v).length;
+  }
+
+  function sameArr(a, b) {
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  }
+
+  /* Steps */
+  const STEPS = [
+    {
+      short: "Two fields",
+      title: "Step 1: Two fields",
+      keyIdea: "A position is an index into data. EOL() is n, the first free cell, and it is not part of the list."
+    },
+    {
+      short: "Insert at end",
+      title: "Step 2: Insert at the end",
+      keyIdea: "Inserting at EOL() needs no shifting: 0 shifts, O(1)."
+    },
+    {
+      short: "Insert middle",
+      title: "Step 3: Insert in the middle",
+      keyIdea: "To make room, shift from the right end so nothing is overwritten. Inserting in the middle is O(n)."
+    },
+    {
+      short: "Array full",
+      title: "Step 4: The array is full",
+      keyIdea: "When data is full, insert builds an array twice as long and copies every reference into it. That one insert is slow."
+    },
+    {
+      short: "Stays fast",
+      title: "Step 5: Why it stays fast",
+      keyIdea: "Doubling copies a lot now and then, but rarely. The average stays below 3 units of work per insert: O(1) on average."
+    },
+    {
+      short: "Remove",
+      title: "Step 6: Remove",
+      keyIdea: "To close the gap, shift left starting next to the gap, then set the old last cell to null. Removing anywhere except the end is O(n)."
+    },
+    {
+      short: "Copy trap",
+      title: "Step 7: The copy trap (Example 7.2)",
+      keyIdea: "L2 = L1 copies the arrow, not the list. Both names point to one list."
+    },
+    {
+      short: "Fix the copy",
+      title: "Step 8: Fix the copy",
+      keyIdea: "A real copy needs a new list and a loop that copies every reference. The elements themselves are still shared."
+    }
+  ];
+
+  let currentStep = 0;
+  const completed = new Array(STEPS.length).fill(false);
+  const S = {};
+
+  /* Step 1: Two fields */
+  const TASKS_1 = [
+    "getElement(2) reads one cell of data. Tap that cell.",
+    "EOL() returns n, which is 3. Tap the cell that EOL() points to.",
+    "Now call getElement(3). Tap the cell it would read.",
+    "Tap any cell to call getElement(p) on it."
+  ];
+
+  function init1() {
+    S[0] = { data: ["A", "B", "C", null], n: 3, task: 0, sel: null, err: null, mark: null, eolShown: false, active: [], variant: "done", fb: "", tone: "" };
+  }
+
+  function tap1(i) {
+    const s = S[0];
+    const v = s.data[i];
+    s.mark = null;
+    if (s.task === 0) {
+      if (i === 2) {
+        s.sel = 2; s.err = null; s.active = [9]; s.variant = "done";
+        s.fb = "Correct. getElement(2) returns data[2], which is C.";
+        s.tone = "done"; s.task = 1; flash("s1-2", "pop");
+      } else {
+        s.sel = null; flash("s1-" + i, "shake");
+        s.fb = "That is index " + i + ". Indices start at 0, so count 0, 1, 2.";
+        s.tone = "hint";
+      }
+    } else if (s.task === 1) {
+      if (i === 3) {
+        s.sel = null; s.mark = 3; s.eolShown = true; s.active = [3]; s.variant = "done";
+        s.fb = "Correct. EOL() is n, the first free cell right after the last element.";
+        s.tone = "done"; s.task = 2; flash("s1-3", "pop");
+      } else {
+        s.sel = null; flash("s1-" + i, "shake");
+        s.fb = "That cell holds " + v + ". EOL() is the first cell after the last element.";
+        s.tone = "hint";
+      }
+    } else if (s.task === 2) {
+      if (i === 3) {
+        s.sel = null; s.err = 3; s.active = [7, 8]; s.variant = "error";
+        s.fb = "getElement(3) throws ListException. The cell exists, but 3 is not less than n, so it is not part of the list.";
+        s.tone = "error"; s.task = 3; completed[0] = true; flash("s1-3", "shake");
+      } else {
+        flash("s1-" + i, "shake");
+        s.fb = "getElement(3) reads index 3. Tap index 3.";
+        s.tone = "hint";
+      }
+    } else if (i < s.n) {
+      s.sel = i; s.err = null; s.active = [9]; s.variant = "done";
+      s.fb = "getElement(" + i + ") returns " + v + ".";
+      s.tone = "done"; flash("s1-" + i, "pop");
+    } else {
+      s.sel = null; s.err = i; s.active = [7, 8]; s.variant = "error";
+      s.fb = "getElement(" + i + ") throws ListException, because " + i + " is not less than n.";
+      s.tone = "error"; flash("s1-" + i, "shake");
+    }
+    render();
+  }
+
+  function render1(col) {
+    const s = S[0];
+    col.appendChild(taskBox({ text: TASKS_1[s.task], done: s.task === 3 }));
+
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(createArrowSvg());
+    stage.appendChild(fieldsBar([{ label: "n =", value: s.n }]));
+    const group = el("div", { class: "array-group stage-row" }, [
+      el("div", { class: "array-label", text: "data (length 4)" })
+    ]);
+    group.appendChild(cellsRow(s.data, {
+      prefix: "s1",
+      onTap: tap1,
+      dots: true,
+      eolIdx: s.eolShown ? 3 : -1,
+      cls: (i) => (s.sel === i || s.mark === i ? "is-done" : s.err === i ? "is-error" : ""),
+      refFrom: (i, v) => (v ? "s1-c" + i : null)
+    }));
+    stage.appendChild(group);
+    stage.appendChild(elementStrip("s1", ["A", "B", "C"], (L) => (s.sel !== null && s.data[s.sel] === L ? "is-done" : "")));
+    col.appendChild(stage);
+
+    const fb = feedback(0, CODE_FIELDS, s);
+    if (fb) col.appendChild(fb);
+
+    const links = [];
+    s.data.forEach((v, i) => {
+      if (v) links.push({ from: "s1-c" + i, to: "s1-o" + v, variant: s.sel === i ? "done" : "default", thick: s.sel === i });
+    });
+    bindArrows(stage, links);
+    renderCode(CODE_FIELDS, s.active, s.variant, "fields and getElement(int p)", []);
+  }
+
+  /* Step 2: Insert at the end */
+  function init2() {
+    S[1] = { data: ["A", "B", "C", null], n: 3, done: false, active: [], variant: "done", fb: "", tone: "" };
+  }
+
+  function tap2(i) {
+    const s = S[1];
+    if (s.done) return;
+    if (i === 3) {
+      s.data[3] = "D"; s.n = 4; s.done = true; completed[1] = true;
+      s.active = [8, 9]; s.variant = "done";
+      s.fb = "Correct. D goes straight into the free cell at EOL(), and n becomes 4. Nothing had to move.";
+      s.tone = "done"; flash("s2-3", "pop");
+    } else {
+      const v = s.data[i];
+      flash("s2-" + i, "shake");
+      s.fb = "That cell holds " + v + ". Writing D there would overwrite " + v + ". D goes at EOL(), the first free cell.";
+      s.tone = "hint";
+    }
+    render();
+  }
+
+  function render2(col) {
+    const s = S[1];
+    col.appendChild(taskBox({
+      text: s.done ? "D is in the list, with 0 shifts." : "insert(EOL(), D): n is 3. Tap the cell where D goes.",
+      done: s.done,
+      chip: s.done ? null : waitingChip("D")
+    }));
+
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(fieldsBar([
+      { label: "n =", value: s.n },
+      { label: "Shifts:", value: 0 }
+    ]));
+    const group = el("div", { class: "array-group stage-row" }, [
+      el("div", { class: "array-label", text: "data (length 4)" })
+    ]);
+    group.appendChild(cellsRow(s.data, {
+      prefix: "s2",
+      onTap: s.done ? null : tap2,
+      cls: (i) => (s.done && i === 3 ? "is-done" : "")
+    }));
+    stage.appendChild(group);
+    col.appendChild(stage);
+
+    const fb = feedback(1, CODE_INSERT, s);
+    if (fb) col.appendChild(fb);
+    bindArrows(null, []);
+    renderCode(CODE_INSERT, s.active, s.variant, "insert(int p, E x)", [2, 3, 4, 5]);
+  }
+
+  /* Step 3: Insert in the middle (by hand) */
+  const SHIFTED_3 = ["A", "B", "B", "C"];
+
+  function init3() {
+    S[2] = {
+      data: ["A", "B", "C", null], n: 3, phase: "shift", shifts: 0,
+      lost: null, lostIdx: null, last: null, hist: [],
+      active: [], variant: "hint", fb: "", tone: ""
+    };
+  }
+
+  function tap3(i) {
+    const s = S[2];
+    if (s.phase === "done" || s.lost) return;
+    const v = s.data[i];
+
+    if (s.phase === "place") {
+      if (i === 1) {
+        s.data[1] = "X"; s.n = 4; s.phase = "done"; s.last = 1; completed[2] = true;
+        s.active = [8, 9]; s.variant = "done";
+        s.fb = "Correct. X is at index 1 and n becomes 4. The list is now A, X, B, C, after 2 shifts.";
+        s.tone = "done"; flash("s3-1", "pop");
+      } else {
+        flash("s3-" + i, "shake");
+        s.fb = "X goes at index 1, the position given to insert.";
+        s.tone = "hint";
+      }
+      render();
+      return;
+    }
+
+    if (v === null) {
+      flash("s3-" + i, "shake");
+      s.fb = "That cell is empty, so there is nothing to copy.";
+      s.tone = "hint";
+    } else if (i < 1) {
+      flash("s3-" + i, "shake");
+      s.fb = "A is before index 1, so it stays where it is.";
+      s.tone = "hint";
+    } else if (i + 1 >= s.data.length) {
+      flash("s3-" + i, "shake");
+      s.fb = "There is no cell to the right of index " + i + ".";
+      s.tone = "hint";
+    } else {
+      const target = s.data[i + 1];
+      if (target === v) {
+        s.fb = "Index " + (i + 1) + " already holds " + v + ". Nothing changes.";
+        s.tone = "hint";
+      } else {
+        s.hist.push(s.data.slice());
+        s.data[i + 1] = v;
+        s.last = i + 1;
+        if (target !== null && !s.data.includes(target)) {
+          s.lost = target; s.lostIdx = i + 1;
+          s.active = [7]; s.variant = "error";
+          s.fb = "data[" + (i + 1) + "] = data[" + i + "] overwrote " + target + ". No other cell held " + target + ", so it is gone.";
+          s.tone = "error"; flash("s3-" + (i + 1), "shake");
+        } else {
+          s.shifts += 1;
+          s.active = [6, 7]; s.variant = "hint";
+          flash("s3-" + (i + 1), "pop");
+          s.fb = target === null
+            ? "data[" + (i + 1) + "] = data[" + i + "]: " + v + " is copied into the free cell. " + v + " is in two cells for a moment, which is fine."
+            : "data[" + (i + 1) + "] = data[" + i + "]: " + v + " is copied right. The old " + target + " here was safe, because another cell already holds it.";
+          s.tone = "hint";
+          if (sameArr(s.data, SHIFTED_3)) {
+            s.phase = "place";
+            s.fb += " Everything from index 1 on now has a copy one place to the right.";
+          }
+        }
+      }
+    }
+    render();
+  }
+
+  function undo3() {
+    const s = S[2];
+    if (!s.hist.length) return;
+    s.data = s.hist.pop();
+    s.lost = null; s.lostIdx = null; s.last = null;
+    s.active = []; s.fb = "Undone. Try copying in a different order."; s.tone = "hint";
+    render();
+  }
+
+  function render3(col) {
+    const s = S[2];
+    let text;
+    if (s.phase === "done") text = "X is in the list.";
+    else if (s.lost) text = s.lost + " was lost. Undo the last copy and try a different order.";
+    else if (s.phase === "place") text = "Index 1 can be overwritten now. Tap it to place X.";
+    else text = "insert(1, X): index 1 must be made free first. Tap a cell to copy it one place to the right.";
+
+    col.appendChild(taskBox({
+      text,
+      done: s.phase === "done",
+      chip: s.phase === "done" ? null : waitingChip("X"),
+      buttons: s.lost ? [el("button", { type: "button", class: "btn btn-primary", text: "Undo last copy", onClick: undo3 })] : null
+    }));
+
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(fieldsBar([
+      { label: "n =", value: s.n },
+      { label: "Shifts:", value: s.shifts },
+      s.lost ? { label: "Lost:", value: s.lost, tone: "error" } : null
+    ]));
+    const group = el("div", { class: "array-group stage-row" }, [
+      el("div", { class: "array-label", text: "data (length 4)" })
+    ]);
+    group.appendChild(cellsRow(s.data, {
+      prefix: "s3",
+      onTap: tap3,
+      disabled: () => s.phase === "done" || !!s.lost,
+      cls: (i) => {
+        if (s.lostIdx === i) return "is-error";
+        if (s.phase === "done" && i === 1) return "is-done";
+        if (s.last === i) return "is-changing";
+        return "";
+      }
+    }));
+    stage.appendChild(group);
+    col.appendChild(stage);
+
+    const fb = feedback(2, CODE_INSERT, s);
+    if (fb) col.appendChild(fb);
+    bindArrows(null, []);
+    renderCode(CODE_INSERT, s.active, s.variant, "insert(int p, E x)", [2, 3, 4, 5]);
+  }
+
+  /* Step 4: The array is full */
+  function init4() {
+    S[3] = {
+      data: ["A", "B", "C", "D"], n: 4, capacity: 4, phase: "try", tried: false,
+      bigger: null, copies: 0, userCopies: 0, copyIdx: null, placed: false,
+      oldLabel: "data (length 4)", newLabel: "", oldDiscarded: false, running: false,
+      active: [], variant: "copy", fb: "", tone: ""
+    };
+  }
+
+  function tapOld4(i) {
+    const s = S[3];
+    if (s.running) return;
+    const v = s.data[i];
+    if (s.phase === "try") {
+      s.tried = true; flash("s4o-" + i, "shake");
+      s.fb = "That cell holds " + v + ". Writing E there would overwrite it. There is no free cell.";
+      s.tone = "hint";
+    } else if (s.phase === "copy") {
+      if (s.bigger[i] !== null) {
+        s.fb = v + " is already copied. Tap another cell in data.";
+        s.tone = "hint";
+      } else {
+        s.bigger[i] = v; s.copies += 1; s.userCopies += 1; s.copyIdx = i;
+        s.active = [9, 10]; s.variant = "copy";
+        s.fb = "bigger[" + i + "] = data[" + i + "]: the reference to " + v + " is copied.";
+        s.tone = "copy"; flash("s4n-" + i, "pop");
+        if (s.userCopies >= 2) {
+          render();
+          finishCopy4();
+          return;
+        }
+      }
+    }
+    render();
+  }
+
+  function tapGhost4() {
+    const s = S[3];
+    s.tried = true; flash("s4-ghost", "shake");
+    s.fb = "There is no index 4. data has length 4, so the array is full.";
+    s.tone = "hint";
+    render();
+  }
+
+  function makeBigger4() {
+    const s = S[3];
+    if (s.phase !== "try") return;
+    s.bigger = new Array(8).fill(null);
+    s.phase = "copy";
+    s.newLabel = "bigger (length 8)";
+    s.active = [2, 3, 8]; s.variant = "copy";
+    s.fb = "doubleCapacity() makes bigger, an array of length 8. It starts empty.";
+    s.tone = "copy";
+    render();
+  }
+
+  async function finishCopy4() {
+    const s = S[3];
+    const runId = nextRunId();
+    s.running = true;
+    if (!(await wait(900, runId))) return;
+    for (let i = 0; i < 4; i++) {
+      if (s.bigger[i] !== null) continue;
+      s.bigger[i] = s.data[i]; s.copies += 1; s.copyIdx = i;
+      s.active = [9, 10]; s.variant = "copy";
+      s.fb = "The loop copies the rest the same way: bigger[" + i + "] = data[" + i + "].";
+      s.tone = "copy"; flash("s4n-" + i, "pop");
+      render();
+      if (!(await wait(750, runId))) return;
+    }
+    s.copyIdx = null;
+    s.oldDiscarded = true;
+    s.oldLabel = "old array (no longer used)";
+    s.newLabel = "data (length 8)";
+    s.capacity = 8;
+    s.phase = "place";
+    s.running = false;
+    s.active = [11]; s.variant = "copy";
+    s.fb = "data = bigger: data now points to the 8-cell array. The old array is no longer used.";
+    s.tone = "copy";
+    render();
+  }
+
+  function tapNew4(i) {
+    const s = S[3];
+    if (s.running) return;
+    if (s.phase === "copy") {
+      s.fb = "Tap a cell in data, the top array. Its reference is copied into bigger.";
+      s.tone = "hint";
+    } else if (s.phase === "place") {
+      if (i === 4) {
+        s.bigger[4] = "E"; s.n = 5; s.placed = true; s.phase = "done"; completed[3] = true;
+        s.active = [4, 5]; s.variant = "done";
+        s.fb = "Correct. E is at index 4 and n is 5. This one insert had to copy 4 references first.";
+        s.tone = "done"; flash("s4n-4", "pop");
+      } else if (s.bigger[i] !== null) {
+        flash("s4n-" + i, "shake");
+        s.fb = "That cell holds " + s.bigger[i] + ". E goes at EOL(), which is n = 4.";
+        s.tone = "hint";
+      } else {
+        flash("s4n-" + i, "shake");
+        s.fb = "Not there. E goes at EOL(), which is n = 4.";
+        s.tone = "hint";
+      }
+    }
+    render();
+  }
+
+  function render4(col) {
+    const s = S[3];
+    let text;
+    if (s.phase === "try") text = s.tried ? "There is no free cell for E. Make a bigger array first." : "insert(EOL(), E): EOL() is 4. Tap the cell where E goes.";
+    else if (s.phase === "copy") text = s.running ? "The loop copies the rest." : "Copy the references: tap a cell in data to copy it into bigger.";
+    else if (s.phase === "place") text = "Now tap the cell where E goes.";
+    else text = "E is in the list.";
+
+    col.appendChild(taskBox({
+      text,
+      done: s.phase === "done",
+      chip: s.phase === "done" ? null : waitingChip("E"),
+      buttons: s.phase === "try" && s.tried
+        ? [el("button", { type: "button", class: "btn btn-primary", text: "Make a bigger array", onClick: makeBigger4 })]
+        : null
+    }));
+
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(createArrowSvg());
+    stage.appendChild(fieldsBar([
+      { label: "n =", value: s.n },
+      { label: "data.length =", value: s.capacity },
+      { label: "Copies:", value: s.copies, tone: s.copies > 0 ? "copy" : "" }
+    ]));
+
+    const oldGroup = el("div", { class: "array-group stage-row" + (s.oldDiscarded ? " is-discarded" : "") }, [
+      el("div", { class: "array-label", text: s.oldLabel })
+    ]);
+    const oldTappable = (s.phase === "try" || s.phase === "copy");
+    const oldRow = cellsRow(s.data, {
+      prefix: "s4o",
+      onTap: oldTappable ? tapOld4 : null,
+      disabled: () => s.running,
+      cls: (i) => (s.copyIdx === i ? "is-copying" : ""),
+      refFrom: (i) => "s4-old-" + i
+    });
+    if (s.phase === "try") {
+      oldRow.appendChild(el("div", { class: "cell-slot" }, [
+        el("button", {
+          type: "button",
+          class: "cell is-ghost" + (anim["s4-ghost"] ? " anim-" + anim["s4-ghost"] : ""),
+          "aria-label": "Index 4, outside the array",
+          onClick: tapGhost4
+        }, [el("span", { text: "?" })]),
+        el("span", { class: "cell-idx", text: "4" })
+      ]));
+    }
+    oldGroup.appendChild(oldRow);
+    stage.appendChild(oldGroup);
+
+    if (s.bigger) {
+      const newGroup = el("div", { class: "array-group stage-row" }, [
+        el("div", { class: "array-label", text: s.newLabel })
+      ]);
+      newGroup.appendChild(cellsRow(s.bigger, {
+        prefix: "s4n",
+        grid: true,
+        onTap: s.phase === "copy" || s.phase === "place" ? tapNew4 : null,
+        disabled: () => s.running,
+        cls: (i) => (s.placed && i === 4 ? "is-done" : s.copyIdx === i ? "is-copying" : ""),
+        refTo: (i) => "s4-new-" + i
+      }));
+      stage.appendChild(newGroup);
+    }
+    col.appendChild(stage);
+
+    const fb = feedback(3, CODE_DOUBLE, s);
+    if (fb) col.appendChild(fb);
+
+    const links = [];
+    if (s.copyIdx !== null) {
+      links.push({ from: "s4-old-" + s.copyIdx, to: "s4-new-" + s.copyIdx, variant: "copy", thick: true });
+    }
+    bindArrows(stage, links);
+    renderCode(CODE_DOUBLE, s.active, s.variant, "doubleCapacity()", [1]);
+  }
+
+  /* Step 5: Why it stays fast */
+  function newLane() {
+    return { cap: 4, n: 0, total: 0, bars: [] };
+  }
+
+  function init5() {
+    S[4] = { pick: null, running: false, done: false, k: 0, plus: newLane(), dbl: newLane(), active: [], variant: "copy", fb: "", tone: "" };
+  }
+
+  function laneInsert(L, grow) {
+    let copied = 0;
+    if (L.n === L.cap) {
+      copied = L.n;
+      L.cap = grow === "plus" ? L.cap + 1 : L.cap * 2;
+    }
+    L.n += 1;
+    L.total += copied + 1;
+    L.bars.push({ work: copied + 1, copied: copied > 0 });
+    return copied;
+  }
+
+  function pick5(choice) {
+    const s = S[4];
+    if (s.pick || s.running) return;
+    s.pick = choice;
+    render();
+  }
+
+  async function run5() {
+    const s = S[4];
+    if (!s.pick || s.running || s.done) return;
+    const runId = nextRunId();
+    s.running = true;
+    for (let k = 1; k <= 16; k++) {
+      const a = laneInsert(s.plus, "plus");
+      const b = laneInsert(s.dbl, "double");
+      s.k = k;
+      s.active = [];
+      if (a) s.active.push(3);
+      if (b) s.active.push(9);
+      s.variant = "copy";
+      s.fb = "Insert " + k + ": adding 1 cell " + (a ? "copies " + a + " references" : "has space") +
+        ", doubling " + (b ? "copies " + b + " references" : "has space") + ".";
+      s.tone = a || b ? "copy" : "hint";
+      render();
+      if (k < 16 && !(await wait(450, runId))) return;
+    }
+    s.running = false;
+    s.done = true;
+    completed[4] = true;
+    s.active = [8]; s.variant = "done";
+    s.fb = s.pick === "double"
+      ? "Correct. Doubling did " + s.dbl.total + " units of work in total, adding 1 cell did " + s.plus.total + "."
+      : "Adding 1 cell did " + s.plus.total + " units of work, doubling only " + s.dbl.total + ". With +1, every insert after the fourth copies the whole array.";
+    s.tone = s.pick === "double" ? "done" : "hint";
+    render();
+  }
+
+  function laneView(L, title, isPick, isWinner) {
+    const avg = L.n ? (L.total / L.n).toFixed(2) : "0.00";
+    const box = el("div", { class: "lane" + (isWinner ? " is-winner" : "") }, [
+      el("div", { class: "lane-head" }, [
+        el("span", { class: "lane-title" }, [title, isPick ? el("span", { class: "lane-pick", text: "  (your pick)" }) : null]),
+        el("span", { class: "lane-stats", text: "work " + L.total + "  |  per insert " + avg })
+      ])
+    ]);
+
+    const ns = "http://www.w3.org/2000/svg";
+    const W = 520, H = 86, left = 6, right = 6, top = 6, bottom = 16;
+    const plotH = H - top - bottom;
+    const slotW = (W - left - right) / 16;
+    const barW = Math.max(12, slotW - 8);
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "lane-svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", title + ": total work " + L.total + " after " + L.n + " inserts");
+
+    for (let k = 0; k < 16; k++) {
+      const cx = left + k * slotW + slotW / 2;
+      const item = L.bars[k];
+      const rect = document.createElementNS(ns, "rect");
+      if (item) {
+        const bh = Math.max(4, (item.work / 16) * plotH);
+        rect.setAttribute("y", String(H - bottom - bh));
+        rect.setAttribute("height", String(bh));
+        rect.setAttribute("fill", item.copied ? "#B7791F" : "#B8C0CC");
+      } else {
+        rect.setAttribute("y", String(H - bottom - 3));
+        rect.setAttribute("height", "3");
+        rect.setAttribute("fill", "#ECE7DE");
+      }
+      rect.setAttribute("x", String(cx - barW / 2));
+      rect.setAttribute("width", String(barW));
+      rect.setAttribute("rx", "2");
+      svg.appendChild(rect);
+
+      const lbl = document.createElementNS(ns, "text");
+      lbl.setAttribute("x", String(cx));
+      lbl.setAttribute("y", String(H - 3));
+      lbl.setAttribute("text-anchor", "middle");
+      lbl.setAttribute("font-size", "9.5");
+      lbl.setAttribute("font-family", "ui-monospace, monospace");
+      lbl.setAttribute("fill", "#6B7280");
+      lbl.textContent = String(k + 1);
+      svg.appendChild(lbl);
+    }
+    box.appendChild(svg);
+    return box;
+  }
+
+  function render5(col) {
+    const s = S[4];
+    const choices = [
+      { id: "plus", label: "Add 1 cell each time" },
+      { id: "double", label: "Double the length" }
+    ].map((c) => ({
+      label: c.label,
+      onPick: () => pick5(c.id),
+      disabled: !!s.pick,
+      state: s.done ? (c.id === "double" ? "right" : s.pick === c.id ? "wrong" : null) : s.pick === c.id ? "picked" : null
+    }));
+
+    col.appendChild(taskBox({
+      text: s.done
+        ? "Both ways ran 16 inserts."
+        : "A full array can grow in two ways. Which one does less work over 16 inserts? Pick one, then run them.",
+      done: s.done,
+      choices,
+      buttons: s.done ? null : [el("button", {
+        type: "button",
+        class: "btn btn-primary",
+        disabled: !s.pick || s.running,
+        text: "Run 16 inserts",
+        onClick: run5
+      })]
+    }));
+
+    col.appendChild(el("div", { class: "lanes" }, [
+      laneView(s.plus, "Add 1 cell each time", s.pick === "plus", false),
+      laneView(s.dbl, "Double the length", s.pick === "double", s.done)
+    ]));
+    col.appendChild(el("p", {
+      class: "small-note",
+      text: "Each bar is one insert: 1 unit to place the element, plus 1 unit for every reference copied."
+    }));
+
+    const fb = feedback(4, CODE_GROW, s);
+    if (fb) col.appendChild(fb);
+    bindArrows(null, []);
+    renderCode(CODE_GROW, s.active, s.variant, "two ways to grow", []);
+  }
+
+  /* Step 6: Remove (by hand) */
+  const SHIFTED_6 = ["A", "C", "D", "E", "E"];
+
+  function init6() {
+    S[5] = {
+      data: ["A", "B", "C", "D", "E"], n: 5, x: "B", phase: "shift", shifts: 0,
+      lost: null, lostIdx: null, last: null, hist: [],
+      active: [4], variant: "done", fb: "", tone: ""
+    };
+  }
+
+  function tap6(i) {
+    const s = S[5];
+    if (s.phase === "done" || s.lost) return;
+    const v = s.data[i];
+
+    if (s.phase === "clear") {
+      if (i === 4) {
+        s.data[4] = null; s.n = 4; s.phase = "done"; s.last = null; completed[5] = true;
+        s.active = [7, 8, 9]; s.variant = "done";
+        s.fb = "Correct. data[4] = null, n becomes 4 and remove returns B. That took 3 shifts.";
+        s.tone = "done"; flash("s6-4", "pop");
+      } else {
+        flash("s6-" + i, "shake");
+        s.fb = "Tap index 4, the old last cell.";
+        s.tone = "hint";
+      }
+      render();
+      return;
+    }
+
+    if (i === 0) {
+      flash("s6-0", "shake");
+      s.fb = "There is no cell to the left of index 0.";
+      s.tone = "hint";
+    } else {
+      const target = s.data[i - 1];
+      if (target === v) {
+        s.fb = "Index " + (i - 1) + " already holds " + v + ". Nothing changes.";
+        s.tone = "hint";
+      } else {
+        s.hist.push(s.data.slice());
+        s.data[i - 1] = v;
+        s.last = i - 1;
+        if (target !== null && target !== s.x && !s.data.includes(target)) {
+          s.lost = target; s.lostIdx = i - 1;
+          s.active = [6]; s.variant = "error";
+          s.fb = "data[" + (i - 1) + "] = data[" + i + "] overwrote " + target + ". No other cell held " + target + ", so it is gone.";
+          s.tone = "error"; flash("s6-" + (i - 1), "shake");
+        } else {
+          s.shifts += 1;
+          s.active = [5, 6]; s.variant = "hint";
+          flash("s6-" + (i - 1), "pop");
+          s.fb = target === s.x
+            ? "data[" + (i - 1) + "] = data[" + i + "]: " + v + " moves left over B. That is fine, because B is saved in x."
+            : "data[" + (i - 1) + "] = data[" + i + "]: " + v + " is copied left. The old " + target + " here was safe, because another cell already holds it.";
+          s.tone = "hint";
+          if (sameArr(s.data, SHIFTED_6)) {
+            s.phase = "clear";
+            s.fb += " The gap is closed.";
+          }
+        }
+      }
+    }
+    render();
+  }
+
+  function undo6() {
+    const s = S[5];
+    if (!s.hist.length) return;
+    s.data = s.hist.pop();
+    s.lost = null; s.lostIdx = null; s.last = null;
+    s.active = []; s.fb = "Undone. Try copying in a different order."; s.tone = "hint";
+    render();
+  }
+
+  function render6(col) {
+    const s = S[5];
+    let text;
+    if (s.phase === "done") text = "B is removed and returned.";
+    else if (s.lost) text = s.lost + " was lost. Undo the last copy and try a different order.";
+    else if (s.phase === "clear") text = "The list is A, C, D, E, but index 4 still points to E, so E is in two cells. Tap index 4 to set it to null.";
+    else text = "remove(1): B is already saved in x, so index 1 can be overwritten. Tap a cell to copy it one place to the left.";
+
+    col.appendChild(taskBox({
+      text,
+      done: s.phase === "done",
+      buttons: s.lost ? [el("button", { type: "button", class: "btn btn-primary", text: "Undo last copy", onClick: undo6 })] : null
+    }));
+
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(fieldsBar([
+      { label: "n =", value: s.n },
+      { label: "Shifts:", value: s.shifts },
+      s.phase === "done" ? { label: "Returned:", value: "B", tone: "done" } : { label: "x =", value: "B" },
+      s.lost ? { label: "Lost:", value: s.lost, tone: "error" } : null
+    ]));
+    const group = el("div", { class: "array-group stage-row" }, [
+      el("div", { class: "array-label", text: "data (length 5)" })
+    ]);
+    group.appendChild(cellsRow(s.data, {
+      prefix: "s6",
+      onTap: tap6,
+      disabled: () => s.phase === "done" || !!s.lost,
+      eolIdx: s.phase === "done" ? 4 : -1,
+      cls: (i) => {
+        if (s.lostIdx === i) return "is-error";
+        if (s.phase === "clear" && i === 4) return "is-copying";
+        if (s.last === i) return "is-changing";
+        return "";
+      }
+    }));
+    stage.appendChild(group);
+    col.appendChild(stage);
+
+    const fb = feedback(5, CODE_REMOVE, s);
+    if (fb) col.appendChild(fb);
+    bindArrows(null, []);
+    renderCode(CODE_REMOVE, s.active, s.variant, "remove(int p)", [2, 3]);
+  }
+
+  /* Shared stage for one list named by L1 (and maybe L2) */
+  function aliasStage(prefix, l1Data, l1N, l2State, changingIdx) {
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(createArrowSvg());
+    const linked = l2State === "linked";
+    stage.appendChild(el("div", { class: "vars-row stage-row" }, [
+      el("div", { class: "var-tag", "data-ref-from": prefix + "-v1", text: "L1" }),
+      el("div", {
+        class: "var-tag " + (linked ? "is-changing" : "is-pending"),
+        "data-ref-from": prefix + "-v2",
+        text: linked ? "L2" : "L2 = ?"
+      })
+    ]));
+    const group = el("div", { class: "array-group stage-row" }, [
+      el("div", {
+        class: "array-label",
+        "data-ref-to": prefix + "-box",
+        text: (linked ? "the one list L1 and L2 share" : "L1's list") + " (n = " + l1N + ")"
+      })
+    ]);
+    group.appendChild(cellsRow(l1Data, {
+      prefix: prefix + "a",
+      dots: true,
+      eolIdx: l1N < 4 ? l1N : -1,
+      cls: (i) => (changingIdx === i ? "is-changing" : ""),
+      refFrom: (i, v) => (v ? prefix + "-c" + i : null)
+    }));
+    stage.appendChild(group);
+    stage.appendChild(elementStrip(prefix, ["A", "B", "C"], (L) => (l1Data.includes(L) ? "" : "is-unreferenced")));
+
+    const links = [{ from: prefix + "-v1", to: prefix + "-box", thick: true, bend: -1, side: "left" }];
+    if (linked) links.push({ from: prefix + "-v2", to: prefix + "-box", variant: "hint", thick: true, bend: 1 });
+    l1Data.forEach((v, i) => {
+      if (v) links.push({ from: prefix + "-c" + i, to: prefix + "-o" + v });
+    });
+    return { stage, links };
+  }
+
+  async function shiftOutFirst(s, arrKey, nKey, runId, lines) {
+    s[arrKey][0] = s[arrKey][1];
+    s.changing = 0;
+    s.fb = "remove(0) shifts B left into index 0.";
+    s.tone = "hint";
+    render();
+    if (!(await wait(750, runId))) return false;
+    s[arrKey][1] = s[arrKey][2];
+    s.changing = 1;
+    s.fb = "C shifts left into index 1.";
+    render();
+    if (!(await wait(750, runId))) return false;
+    s[arrKey][2] = null;
+    s[nKey] = 2;
+    s.changing = null;
+    return true;
+  }
+
+  /* Step 7: The copy trap (bug hunt) */
+  function init7() {
+    S[6] = {
+      wrong: [], found: false, running: false, done: false,
+      l1Data: ["A", "B", "C", null], l1N: 3, linked: false, changing: null,
+      active: [], variant: "hint", fb: "", tone: ""
+    };
+  }
+
+  async function pick7(id) {
+    const s = S[6];
+    if (s.found || s.running) return;
+    if (id !== "alias") {
+      if (!s.wrong.includes(id)) s.wrong.push(id);
+      if (id === "remove") {
+        s.active = [3]; s.variant = "hint";
+        s.fb = "L2.remove(0) only changes the list that L2 points to. Which list is that? Look at how L2 got its list.";
+      } else {
+        s.active = []; s.variant = "hint";
+        s.fb = "remove() works fine on its own. Look at how L2 got its list.";
+      }
+      s.tone = "hint";
+      render();
+      return;
+    }
+    s.found = true;
+    const runId = nextRunId();
+    s.running = true;
+    s.linked = true;
+    s.active = [2]; s.variant = "hint";
+    s.fb = "Correct. L2 = L1 copies the arrow, not the list. L1 and L2 now point to the same list.";
+    s.tone = "done";
+    render();
+    if (!(await wait(1500, runId))) return;
+    s.active = [3];
+    const ok = await shiftOutFirst(s, "l1Data", "l1N", runId);
+    if (!ok) return;
+    s.running = false;
+    s.done = true;
+    completed[6] = true;
+    s.active = [2]; s.variant = "error";
+    s.fb = "There is only one list, so L2.remove(0) removed A for L1 too. Nothing in the code made a second list.";
+    s.tone = "done";
+    render();
+  }
+
+  function render7(col) {
+    const s = S[6];
+    const options = [
+      { id: "alias", label: "ArrayList2<String> L2 = L1;", mono: true },
+      { id: "remove", label: "L2.remove(0);", mono: true },
+      { id: "bug", label: "Neither. remove() itself is broken." }
+    ];
+    col.appendChild(taskBox({
+      text: s.found
+        ? "The cause is L2 = L1."
+        : "Bug report: this code only removes from L2, yet A is gone from L1 too. Which line causes it?",
+      done: s.done,
+      choices: options.map((o) => ({
+        label: o.label,
+        mono: o.mono,
+        onPick: () => pick7(o.id),
+        disabled: s.found || s.wrong.includes(o.id),
+        state: s.wrong.includes(o.id) ? "wrong" : s.found && o.id === "alias" ? "right" : null
+      }))
+    }));
+
+    const view = aliasStage("s7", s.l1Data, s.l1N, s.linked ? "linked" : "pending", s.changing);
+    col.appendChild(view.stage);
+
+    const fb = feedback(6, CODE_TRAP, s);
+    if (fb) col.appendChild(fb);
+    bindArrows(view.stage, view.links);
+    renderCode(CODE_TRAP, s.active, s.variant, "the bug", []);
+  }
+
+  /* Step 8: Fix the copy */
+  function scene8(s) {
+    s.l1Data = ["A", "B", "C", null];
+    s.l1N = 3;
+    s.l2Data = [null, null, null, null];
+    s.l2N = 0;
+    s.copies = 0;
+    s.changing = null;
+    s.copying = null;
+    s.err = false;
+  }
+
+  function init8() {
+    S[7] = { option: null, tried: [], running: false, done: false, active: [], variant: "hint", fb: "", tone: "" };
+    scene8(S[7]);
+  }
+
+  async function pick8(id) {
+    const s = S[7];
+    if (s.running || s.done) return;
+    const runId = nextRunId();
+    scene8(s);
+    s.option = id;
+    s.running = true;
+
+    if (id === "alias") {
+      s.active = [2]; s.variant = "hint";
+      s.fb = "L2 = L1: both names point to the one list.";
+      s.tone = "hint";
+      render();
+      if (!(await wait(1100, runId))) return;
+      s.active = [3];
+      if (!(await shiftOutFirst(s, "l1Data", "l1N", runId))) return;
+      s.tried.push(id);
+      s.running = false;
+      s.active = [2]; s.variant = "error";
+      s.fb = "L1 lost A again. This is still the original bug. Try another fix.";
+      s.tone = "error";
+      render();
+      return;
+    }
+
+    if (id === "empty") {
+      s.active = [2]; s.variant = "hint";
+      s.fb = "L2 gets its own list, but it is empty.";
+      s.tone = "hint";
+      render();
+      if (!(await wait(1100, runId))) return;
+      s.err = true;
+      s.tried.push(id);
+      s.running = false;
+      s.active = [3]; s.variant = "error";
+      s.fb = "L2.remove(0) throws ListException: L2 is empty, so 0 is not a valid position. L1 is safe, but L2 never got the elements. Try another fix.";
+      s.tone = "error";
+      render();
+      return;
+    }
+
+    s.active = [2]; s.variant = "hint";
+    s.fb = "L2 gets its own list. It starts empty.";
+    s.tone = "hint";
+    render();
+    if (!(await wait(1000, runId))) return;
+    for (let i = 0; i < 3; i++) {
+      s.l2Data[i] = s.l1Data[i];
+      s.l2N = i + 1;
+      s.copies = i + 1;
+      s.copying = i;
+      s.active = [3, 4]; s.variant = "copy";
+      s.fb = "L2.insert copies the reference to " + s.l1Data[i] + ". It points to the same element as L1's cell.";
+      s.tone = "copy";
+      flash("s8b-" + i, "pop");
+      render();
+      if (!(await wait(850, runId))) return;
+    }
+    s.copying = null;
+    s.active = [5]; s.variant = "hint";
+    if (!(await shiftOutFirst(s, "l2Data", "l2N", runId))) return;
+    s.running = false;
+    s.done = true;
+    completed[7] = true;
+    s.active = [5]; s.variant = "done";
+    s.fb = "Fixed. L1 still holds A, B, C and L2 holds B, C. Both lists point to the same element objects.";
+    s.tone = "done";
+    render();
+  }
+
+  function ownStage(s) {
+    const stage = el("div", { class: "mem-stage" });
+    stage.appendChild(createArrowSvg());
+    stage.appendChild(fieldsBar([
+      { label: "Copies:", value: s.copies, tone: s.copies ? "copy" : "" },
+      s.err ? { label: "L2.remove(0):", value: "ListException", tone: "error" } : null
+    ]));
+
+    const l1Group = el("div", { class: "array-group stage-row" }, [
+      el("div", { class: "header-row" }, [
+        el("div", { class: "var-tag", "data-ref-from": "s8-v1", text: "L1" }),
+        el("div", { class: "array-label", "data-ref-to": "s8-b1", text: "L1's list (n = " + s.l1N + ")" })
+      ])
+    ]);
+    l1Group.appendChild(cellsRow(s.l1Data, {
+      prefix: "s8a",
+      dots: true,
+      eolIdx: s.l1N < 4 ? s.l1N : -1,
+      cls: (i) => (s.copying === i ? "is-copying" : ""),
+      refFrom: (i, v) => (v ? "s8-a" + i : null)
+    }));
+    stage.appendChild(l1Group);
+
+    stage.appendChild(elementStrip("s8", ["A", "B", "C"], (L) => {
+      const both = s.l1Data.includes(L) && s.l2Data.includes(L);
+      return both ? "is-done" : "";
+    }, (L) => (s.l1Data.includes(L) && s.l2Data.includes(L) ? "shared" : null), true));
+
+    const l2Group = el("div", { class: "array-group stage-row" });
+    l2Group.appendChild(cellsRow(s.l2Data, {
+      prefix: "s8b",
+      dots: true,
+      eolIdx: s.l2N < 4 ? s.l2N : -1,
+      cls: (i) => (s.err && i === 0 ? "is-error" : s.copying === i ? "is-copying" : s.changing === i ? "is-changing" : ""),
+      refFrom: (i, v) => (v ? "s8-b" + i : null)
+    }));
+    l2Group.appendChild(el("div", { class: "header-row" }, [
+      el("div", { class: "var-tag is-done", "data-ref-from": "s8-v2", text: "L2" }),
+      el("div", { class: "array-label", "data-ref-to": "s8-b2", text: "L2's list (n = " + s.l2N + ")" })
+    ]));
+    stage.appendChild(l2Group);
+
+    const links = [
+      { from: "s8-v1", to: "s8-b1", side: "right", thick: true },
+      { from: "s8-v2", to: "s8-b2", side: "right", variant: "done", thick: true }
+    ];
+    s.l1Data.forEach((v, i) => {
+      if (v) links.push({ from: "s8-a" + i, to: "s8-o" + v, variant: s.copying === i ? "copy" : "default", thick: s.copying === i });
+    });
+    s.l2Data.forEach((v, i) => {
+      if (v) links.push({ from: "s8-b" + i, to: "s8-o" + v + "-wrap", side: "top", variant: s.copying === i ? "copy" : "done", thick: s.copying === i });
+    });
+    return { stage, links };
+  }
+
+  function render8(col) {
+    const s = S[7];
+    const options = [
+      { id: "alias", label: "ArrayList2<String> L2 = L1;", mono: true },
+      { id: "empty", label: "ArrayList2<String> L2 = new ArrayList2<>();", mono: true },
+      { id: "copy", label: "A new ArrayList2, then a loop that inserts each element of L1 into it" }
+    ];
+    col.appendChild(taskBox({
+      text: s.done
+        ? "L2 is a real copy. Removing from it leaves L1 alone."
+        : "Fix the bug from step 7. Which line 2 lets L2 drop A while L1 keeps A, B, C? Try one and see what happens.",
+      done: s.done,
+      choices: options.map((o) => ({
+        label: o.label,
+        mono: o.mono,
+        onPick: () => pick8(o.id),
+        disabled: s.running || s.done || s.tried.includes(o.id),
+        state: s.tried.includes(o.id) ? "wrong" : s.done && o.id === "copy" ? "right" : s.running && s.option === o.id ? "picked" : null
+      }))
+    }));
+
+    let view;
+    if (s.option === null || s.option === "alias") {
+      view = aliasStage("s8x", s.l1Data, s.l1N, s.option === "alias" ? "linked" : "pending", s.changing);
+    } else {
+      view = ownStage(s);
+    }
+    col.appendChild(view.stage);
+
+    const lines = CODE_FIX[s.option || "none"];
+    const fb = feedback(7, lines, s);
+    if (fb) col.appendChild(fb);
+    bindArrows(view.stage, view.links);
+    renderCode(lines, s.active, s.variant, "the fix", []);
+  }
+
+  /* Navigation and rendering */
+  const INITS = [init1, init2, init3, init4, init5, init6, init7, init8];
+  const RENDERS = [render1, render2, render3, render4, render5, render6, render7, render8];
+  INITS.forEach((f) => f());
+
+  function renderNav() {
+    const nav = document.getElementById("stepNav");
+    nav.textContent = "";
+    STEPS.forEach((step, idx) => {
+      nav.appendChild(el("button", {
+        type: "button",
+        class: "step-tab" + (idx === currentStep ? " is-active" : ""),
+        "aria-current": idx === currentStep ? "step" : null,
+        onClick: () => goToStep(idx)
+      }, [
+        el("span", { class: "step-tab-text", text: (idx + 1) + " " + step.short }),
+        completed[idx] ? el("span", { class: "step-check", text: "✓", "aria-label": "completed" }) : null
+      ]));
+    });
+
+    document.getElementById("mobileProgressText").textContent =
+      "Step " + (currentStep + 1) + " of " + STEPS.length + ": " + STEPS[currentStep].short;
+    const dots = document.getElementById("mobileDots");
+    dots.textContent = "";
+    STEPS.forEach((step, idx) => {
+      dots.appendChild(el("span", {
+        class: "progress-dot" + (completed[idx] ? " is-done" : "") + (idx === currentStep ? " is-current" : "")
+      }));
+    });
+  }
+
+  function goToStep(idx) {
+    if (idx < 0 || idx >= STEPS.length || idx === currentStep) return;
+    const s = S[currentStep];
+    nextRunId();
+    if (s && s.running) INITS[currentStep]();
+    currentStep = idx;
+    render();
+    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
+  }
+
+  function render() {
+    renderNav();
+    document.getElementById("stepTitle").textContent = STEPS[currentStep].title;
+    document.getElementById("footerProgress").textContent = "Step " + (currentStep + 1) + " of " + STEPS.length;
+    document.getElementById("prevBtn").disabled = currentStep === 0;
+    document.getElementById("nextBtn").disabled = currentStep === STEPS.length - 1;
+
+    const col = document.getElementById("visualCol");
+    col.textContent = "";
+    RENDERS[currentStep](col);
+    document.getElementById("liveRegion").textContent = S[currentStep].fb || "";
+    anim = {};
+  }
+
+  document.getElementById("prevBtn").addEventListener("click", () => goToStep(currentStep - 1));
+  document.getElementById("nextBtn").addEventListener("click", () => goToStep(currentStep + 1));
+  document.getElementById("resetStepBtn").addEventListener("click", () => {
+    nextRunId();
+    completed[currentStep] = false;
+    INITS[currentStep]();
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
