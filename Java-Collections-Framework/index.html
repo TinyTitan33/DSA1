@@ -1,0 +1,3226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Java Collections Framework — Who Writes the Code?</title>
+<style>
+  :root {
+    --bg: #F2EEE9;
+    --panel: #FFFFFF;
+    --surface: #FAF8F5;
+    --ink: #2A2A2A;
+    --muted: #625C55;
+    --border: #DDD6CD;
+    --border-strong: #C3B9AC;
+
+    --iface: #2B8C8C;
+    --iface-bg: #E7F4F4;
+    --iface-ink: #175757;
+
+    --abstr: #D4A62A;
+    --abstr-bg: #FBF3D9;
+    --abstr-ink: #634904;
+
+    --concr: #C8643B;
+    --concr-bg: #FCEEE8;
+    --concr-ink: #84391A;
+
+    --active: #5B3FA0;
+    --active-bg: #EFEBF8;
+    --active-ink: #3E2873;
+
+    --ok-bg: #E7F4EC;
+    --ok-ink: #1D5E36;
+    --warn-bg: #FDF1E6;
+    --warn-ink: #7F3D0B;
+    --err-bg: #FCEAEA;
+    --err-border: #B3261E;
+    --err-ink: #8C1D18;
+
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --radius: 12px;
+    --shadow: 0 2px 10px rgba(42, 42, 42, 0.06);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.45;
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--active);
+    outline-offset: 2px;
+  }
+
+  code, pre {
+    font-family: var(--font-mono);
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  .app {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 10px 24px;
+  }
+
+  @media (min-width: 600px) {
+    .app {
+      padding: 18px 18px 28px;
+    }
+  }
+
+  /* Header */
+  .site-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    margin-bottom: 12px;
+  }
+
+  .site-title {
+    margin: 0;
+    font-size: clamp(1.125rem, 2.6vw, 1.45rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .site-meta {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* Step bar */
+  .step-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  @media (min-width: 600px) {
+    .step-nav {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .step-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel);
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--ink);
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .step-tab:hover {
+    border-color: var(--active);
+  }
+
+  .step-tab[aria-current="step"] {
+    background: var(--active);
+    border-color: var(--active);
+    color: #FFFFFF;
+  }
+
+  .step-num {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  .step-tab[aria-current="step"] .step-num {
+    background: #FFFFFF;
+    color: var(--active);
+  }
+
+  .step-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .tab-check {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ok-ink);
+  }
+
+  .step-tab[aria-current="step"] .tab-check {
+    color: #FFFFFF;
+  }
+
+  /* Main card */
+  .step-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 14px 12px;
+    min-width: 0;
+  }
+
+  @media (min-width: 600px) {
+    .step-panel {
+      padding: 18px 20px;
+    }
+  }
+
+  .panel-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 4px;
+  }
+
+  .step-question {
+    margin: 0;
+    flex: 1 1 240px;
+    font-size: clamp(1.125rem, 2.5vw, 1.25rem);
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .panel-meta-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-left: auto;
+  }
+
+  @media (max-width: 539px) {
+    .panel-meta-right {
+      order: -1;
+      width: 100%;
+      justify-content: flex-end;
+    }
+  }
+
+  .progress-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .progress-pill.is-done {
+    background: var(--ok-bg);
+    border-color: #2E7D4F;
+    color: var(--ok-ink);
+    font-weight: 700;
+  }
+
+  .progress-dots {
+    letter-spacing: 1px;
+    color: var(--active);
+  }
+
+  .btn-start-over {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 8px;
+    border: none;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  .btn-start-over:hover {
+    color: var(--ink);
+    background: var(--surface);
+  }
+
+  .next-hint {
+    margin: 0 0 14px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  /* Reveal & "Do this next" highlight */
+  @keyframes revealIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .is-revealing {
+    animation: revealIn 0.25s ease forwards;
+  }
+
+  @keyframes nextPulse {
+    0%, 100% {
+      box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.28);
+    }
+    50% {
+      box-shadow: 0 0 0 6px rgba(91, 63, 160, 0.45);
+    }
+  }
+
+  .do-next {
+    border-color: var(--active) !important;
+    box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.3);
+    animation: nextPulse 1.8s ease-in-out infinite;
+  }
+
+  .predict-group.do-next {
+    border-radius: 10px;
+    padding: 6px;
+    margin: -6px;
+    border: 2px solid var(--active);
+    background: rgba(239, 235, 248, 0.45);
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  .badge-iface {
+    background: var(--iface-bg);
+    color: var(--iface-ink);
+    border: 1px solid var(--iface);
+  }
+
+  .badge-abstr {
+    background: var(--abstr-bg);
+    color: var(--abstr-ink);
+    border: 1px solid var(--abstr);
+  }
+
+  .badge-concr {
+    background: var(--concr-bg);
+    color: var(--concr-ink);
+    border: 1px solid var(--concr);
+  }
+
+  /* Feedback strip */
+  .feedback-strip {
+    margin-top: 14px;
+    min-height: 52px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .feedback-strip.is-active {
+    border-color: var(--active);
+    background: var(--active-bg);
+  }
+
+  .feedback-strip.is-ok {
+    border-color: #2E7D4F;
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+  }
+
+  .feedback-strip.is-warn {
+    border-color: #B85D19;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+  }
+
+  .feedback-placeholder {
+    color: var(--muted);
+  }
+
+  .feedback-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 4px;
+  }
+
+  .feedback-name {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .feedback-role {
+    margin: 0;
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  .feedback-summary {
+    margin: 6px 0 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .btn-next-method {
+    margin-top: 10px;
+    min-height: 44px;
+    padding: 9px 16px;
+    border-radius: 9px;
+    border: 2px solid var(--active);
+    background: var(--active);
+    color: #FFFFFF;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  .btn-next-method:hover {
+    background: #4B328A;
+    border-color: #4B328A;
+  }
+
+  /* Footer Back / Next */
+  .pager {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .btn-nav {
+    min-height: 44px;
+    min-width: 104px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .btn-nav:hover:not(:disabled) {
+    border-color: var(--active);
+  }
+
+  .btn-nav-primary {
+    background: var(--active);
+    border-color: var(--active);
+    color: #FFFFFF;
+  }
+
+  .btn-nav-primary:hover:not(:disabled) {
+    background: #4B328A;
+    border-color: #4B328A;
+  }
+
+  .btn-nav:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  /* Shared Question Card (Step 1 & Step 3) */
+  .q-stack {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .call-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 12px;
+    min-width: 0;
+  }
+
+  .call-snippet {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .call-sub {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .predict-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .choice-btn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    color: var(--ink);
+    max-width: 100%;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .choice-btn .badge {
+    white-space: normal;
+    text-align: left;
+  }
+
+  .choice-btn:hover:not(:disabled) {
+    border-color: var(--active);
+  }
+
+  .choice-btn:disabled {
+    cursor: default;
+  }
+
+  .choice-btn.is-selected {
+    border-color: var(--active);
+    background: var(--active-bg);
+    color: var(--active-ink);
+  }
+
+  .choice-btn.is-correct {
+    border-color: #2E7D4F;
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+  }
+
+  .choice-btn.is-wrong {
+    border-color: #B85D19;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+  }
+
+  .call-feedback {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.4;
+    border: 1px solid transparent;
+  }
+
+  .call-feedback.is-ok {
+    background: var(--ok-bg);
+    border-color: #2E7D4F;
+    color: var(--ok-ink);
+  }
+
+  .call-feedback.is-warn {
+    background: var(--warn-bg);
+    border-color: #B85D19;
+    color: var(--warn-ink);
+  }
+
+  /* ==================== STEP 1: THE MAP ==================== */
+  .map-stage {
+    position: relative;
+    padding: 4px 0;
+    min-width: 0;
+  }
+
+  .map-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 1;
+  }
+
+  .map-bands {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .layer-band {
+    position: relative;
+    border-radius: 10px;
+    padding: 10px 8px 12px;
+    border: 1px solid var(--border);
+    background: rgba(250, 248, 245, 0.55);
+  }
+
+  .layer-band.band-iface {
+    border-left: 5px solid var(--iface);
+    background: rgba(231, 244, 244, 0.35);
+  }
+
+  .layer-band.band-abstr {
+    border-left: 5px solid var(--abstr);
+    background: rgba(251, 243, 217, 0.35);
+  }
+
+  .layer-band.band-concr {
+    border-left: 5px solid var(--concr);
+    background: rgba(252, 238, 232, 0.35);
+  }
+
+  .band-tag {
+    position: relative;
+    z-index: 3;
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    margin: 0 0 8px 0;
+  }
+
+  .band-iface .band-tag { color: var(--iface-ink); }
+  .band-abstr .band-tag { color: var(--abstr-ink); }
+  .band-concr .band-tag { color: var(--concr-ink); }
+
+  .band-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px 6px;
+    align-items: center;
+  }
+
+  .slot-center {
+    grid-column: 1 / 5;
+    display: flex;
+    justify-content: center;
+  }
+
+  .slot-left2 {
+    grid-column: 1 / 3;
+    display: flex;
+    justify-content: center;
+  }
+
+  .slot-right2 {
+    grid-column: 3 / 5;
+    display: flex;
+    justify-content: center;
+  }
+
+  .slot-seq {
+    grid-column: 1 / 5;
+    display: flex;
+    justify-content: flex-start;
+    padding-left: 38px;
+    padding-right: 30px;
+  }
+
+  .slot-c1 {
+    grid-column: 1 / 3;
+    display: flex;
+    justify-content: flex-start;
+    padding-right: 4px;
+  }
+
+  .slot-c2 {
+    grid-column: 3 / 5;
+    display: flex;
+    justify-content: flex-start;
+    padding-right: 28px;
+  }
+
+  .slot-c3 {
+    grid-column: 1 / 3;
+    display: flex;
+    justify-content: center;
+    padding-left: 8px;
+  }
+
+  .slot-c4 {
+    grid-column: 3 / 5;
+    display: flex;
+    justify-content: center;
+    padding-right: 10px;
+  }
+
+  @media (min-width: 600px) {
+    .layer-band {
+      padding: 10px 14px 14px;
+    }
+
+    .band-grid {
+      gap: 20px 12px;
+    }
+
+    .slot-center { grid-column: 2 / 4; }
+    .slot-left2 { grid-column: 1 / 3; }
+    .slot-right2 { grid-column: 3 / 5; }
+    .slot-seq {
+      grid-column: 2 / 3;
+      justify-content: center;
+      padding: 0;
+    }
+    .slot-c1 { grid-column: 1 / 2; justify-content: center; padding: 0; }
+    .slot-c2 { grid-column: 2 / 3; justify-content: center; padding: 0; }
+    .slot-c3 { grid-column: 3 / 4; justify-content: center; padding: 0; }
+    .slot-c4 { grid-column: 4 / 5; justify-content: center; padding: 0; }
+  }
+
+  .node-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    max-width: 100%;
+  }
+
+  .node-face {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: var(--panel);
+    border: 2px solid var(--border-strong);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(42, 42, 42, 0.08);
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    white-space: nowrap;
+  }
+
+  @media (min-width: 600px) {
+    .node-face {
+      font-size: 13.5px;
+      padding: 8px 14px;
+    }
+  }
+
+  .node-iface .node-face {
+    border-color: var(--iface);
+    background: var(--iface-bg);
+    color: var(--iface-ink);
+  }
+
+  .node-abstr .node-face {
+    border-color: var(--abstr);
+    background: var(--abstr-bg);
+    color: var(--abstr-ink);
+  }
+
+  .node-concr .node-face {
+    border-color: var(--concr);
+    background: var(--concr-bg);
+    color: var(--concr-ink);
+  }
+
+  .node-thin .node-face {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-style: solid;
+    border-width: 1.5px;
+  }
+
+  .node-btn:hover .node-face {
+    box-shadow: 0 0 0 2px rgba(91, 63, 160, 0.25);
+  }
+
+  .node-btn[aria-pressed="true"] .node-face {
+    border-color: var(--active);
+    border-width: 2.5px;
+    box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.22);
+    background: var(--active-bg);
+    color: var(--active-ink);
+  }
+
+  .node-btn.is-related .node-face {
+    box-shadow: 0 0 0 2px rgba(91, 63, 160, 0.2);
+  }
+
+  .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 7px 10px;
+    margin-top: 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+
+  .legend-svg {
+    width: 40px;
+    height: 12px;
+    flex: 0 0 auto;
+    display: block;
+  }
+
+  .map-branch-box {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px dashed var(--border-strong);
+    background: var(--surface);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .map-branch-note {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .map-branch-note strong {
+    color: var(--ink);
+  }
+
+  /* ==================== STEP 2: WHERE IS THE BODY ==================== */
+  .step2-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  @media (min-width: 700px) {
+    .step2-grid {
+      grid-template-columns: minmax(250px, 0.92fr) minmax(300px, 1.08fr);
+      gap: 16px;
+      align-items: start;
+    }
+  }
+
+  .hashset-card, .tower-card, .code-card, .predict-box {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 12px;
+    min-width: 0;
+  }
+
+  .subcard-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .subcard-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .method-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (min-width: 700px) {
+    .method-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .method-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 8px 11px;
+    border-radius: 9px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    text-align: left;
+    white-space: nowrap;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .method-btn:hover {
+    border-color: var(--active);
+  }
+
+  .method-btn[aria-pressed="true"] {
+    border-color: var(--active);
+    background: var(--active-bg);
+    color: var(--active-ink);
+  }
+
+  .method-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .method-check {
+    color: var(--ok-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .method-sig {
+    font-weight: 400;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .predict-box {
+    margin-top: 12px;
+    background: var(--panel);
+  }
+
+  .predict-q {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .step2-empty {
+    display: none;
+  }
+
+  @media (min-width: 700px) {
+    .step2-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 240px;
+      padding: 20px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+    }
+  }
+
+  .tower-stage {
+    position: relative;
+    padding: 4px 0;
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+
+  .tower-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 1;
+  }
+
+  .tower-stack {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    padding: 4px 28px 4px 4px;
+  }
+
+  .tower-iface-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 14px;
+    width: 100%;
+  }
+
+  .tower-node {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 10px;
+    min-height: 40px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 2px solid var(--border-strong);
+    background: var(--panel);
+    font-size: 13px;
+    transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .tower-node.t-main {
+    width: 100%;
+    max-width: 290px;
+  }
+
+  .tower-node.t-iface {
+    border-color: var(--iface);
+    background: var(--iface-bg);
+    color: var(--iface-ink);
+    min-width: 82px;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+  }
+
+  .tower-node.t-iface[data-tnode="Collection"] {
+    flex: 1.7 1 0;
+  }
+
+  .tower-stage.is-compact .tower-node.t-iface {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .tower-node.t-iface .tower-state {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .tower-node.t-abstr {
+    border-color: var(--abstr);
+    background: var(--abstr-bg);
+    color: var(--abstr-ink);
+  }
+
+  .tower-node.t-concr {
+    border-color: var(--concr);
+    background: var(--concr-bg);
+    color: var(--concr-ink);
+  }
+
+  .tower-node.is-visiting {
+    border-color: var(--active);
+    box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.28);
+  }
+
+  .tower-node.is-found {
+    border-color: var(--active);
+    background: var(--active-bg);
+    color: var(--active-ink);
+    box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.3);
+  }
+
+  .tower-node.is-callback {
+    border-color: var(--active);
+    background: var(--active-bg);
+    color: var(--active-ink);
+    box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.35);
+  }
+
+  .tower-name {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+
+  .tower-state {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .tower-node.is-found .tower-state,
+  .tower-node.is-visiting .tower-state,
+  .tower-node.is-callback .tower-state {
+    color: var(--active-ink);
+  }
+
+  /* Code panel */
+  .code-card {
+    background: var(--panel);
+    padding: 10px 12px;
+  }
+
+  .code-block {
+    margin: 0;
+    padding: 4px 0;
+    overflow-x: auto;
+    max-width: 100%;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+
+  @media (min-width: 600px) {
+    .code-block {
+      font-size: 13px;
+    }
+  }
+
+  .code-line {
+    display: flex;
+    gap: 8px;
+    padding: 2px 5px;
+    border-left: 3px solid transparent;
+    border-radius: 4px;
+    white-space: pre;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+  }
+
+  .code-line.is-hl {
+    background: var(--active-bg);
+    border-left-color: var(--active);
+    font-weight: 600;
+  }
+
+  .code-line.is-changed {
+    background: var(--concr-bg);
+    border-left-color: var(--concr);
+  }
+
+  .code-line.is-disallowed {
+    background: rgba(221, 214, 205, 0.26);
+    border-left-color: var(--border-strong);
+    color: var(--muted);
+  }
+
+  .code-line.is-disallowed .code-txt {
+    text-decoration: line-through;
+  }
+
+  .code-line.is-error {
+    background: var(--err-bg);
+    border-left-color: var(--err-border);
+    color: var(--err-ink);
+    font-weight: 700;
+  }
+
+  .code-subnote {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding-top: 3px;
+    padding-bottom: 4px;
+  }
+
+  .code-subnote.is-note-muted {
+    color: var(--muted);
+    background: rgba(221, 214, 205, 0.22);
+    border-left-color: var(--border-strong);
+  }
+
+  .code-subnote.is-note-err {
+    color: var(--err-ink);
+    background: var(--err-bg);
+    border-left-color: var(--err-border);
+  }
+
+  .ln {
+    flex: 0 0 18px;
+    text-align: right;
+    color: var(--muted);
+    user-select: none;
+    font-weight: 400;
+  }
+
+  .callback-callout {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1.5px solid var(--active);
+    background: var(--active-bg);
+    font-size: 12.5px;
+    font-family: var(--font-mono);
+    color: var(--active-ink);
+    overflow-x: auto;
+  }
+
+  /* ==================== STEP 3: DEFAULT METHODS ==================== */
+  .step3-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .step3-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  @media (min-width: 680px) {
+    .step3-pair {
+      grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+      gap: 14px;
+    }
+  }
+
+  .facts-box {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--active);
+    background: var(--active-bg);
+  }
+
+  .facts-title {
+    margin: 0 0 8px;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--active-ink);
+  }
+
+  .facts-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .recap-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .recap-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 8px;
+  }
+
+  /* ==================== STEP 4: PROGRAM TO INTERFACE ==================== */
+  .round-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .round-label {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* Step 4 code wraps cleanly with hanging indent */
+  #step-4 .code-block {
+    overflow-x: visible;
+  }
+
+  #step-4 .code-line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  #step-4 .code-line > span:last-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .s4-r2-note {
+    margin: 10px 0 0;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .step4-predict-card {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .step4-pred-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .ctrl-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .pred-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pred-pill {
+    min-height: 44px;
+    min-width: 68px;
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--panel);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .pred-pill:hover:not(:disabled) {
+    border-color: var(--active);
+  }
+
+  .pred-pill.is-selected {
+    border-color: var(--active);
+    background: var(--active-bg);
+    color: var(--active-ink);
+    box-shadow: 0 0 0 2px rgba(91, 63, 160, 0.2);
+  }
+
+  .pred-pill.is-correct {
+    border-color: #2E7D4F;
+    background: var(--ok-bg);
+    color: var(--ok-ink);
+  }
+
+  .pred-pill.is-wrong {
+    border-color: #B85D19;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+  }
+
+  .step4-action-row {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .btn-action {
+    min-height: 44px;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 2px solid var(--active);
+    background: var(--active);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .btn-action code {
+    font-weight: 700;
+  }
+
+  .btn-action:hover {
+    background: #4B328A;
+    border-color: #4B328A;
+  }
+
+  .tok-iface {
+    padding: 1px 2px;
+    border-radius: 4px;
+    background: var(--iface-bg);
+    color: var(--iface-ink);
+    font-weight: 700;
+  }
+
+  .tok-concr {
+    padding: 1px 2px;
+    border-radius: 4px;
+    background: var(--concr-bg);
+    color: var(--concr-ink);
+    font-weight: 700;
+    transition: background-color 0.4s ease, box-shadow 0.4s ease;
+  }
+
+  .tok-concr.is-swapping {
+    background: var(--active);
+    color: #FFFFFF;
+    box-shadow: 0 0 0 3px rgba(91, 63, 160, 0.25);
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.001ms !important;
+      animation-duration: 0.001ms !important;
+    }
+    .do-next,
+    .is-revealing {
+      animation: none !important;
+      transform: none !important;
+      opacity: 1 !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="site-header">
+    <h1 class="site-title">Java Collections Framework — Who Writes the Code?</h1>
+    <p class="site-meta">Java 21</p>
+  </header>
+
+  <nav class="step-nav" aria-label="Lesson steps">
+    <button type="button" class="step-tab" data-step="1" aria-current="step">
+      <span class="step-num">1</span>
+      <span class="step-label">The map</span>
+      <span class="tab-check" data-tabcheck="1" aria-label="done" hidden>✓</span>
+    </button>
+    <button type="button" class="step-tab" data-step="2">
+      <span class="step-num">2</span>
+      <span class="step-label">Where is the body?</span>
+      <span class="tab-check" data-tabcheck="2" aria-label="done" hidden>✓</span>
+    </button>
+    <button type="button" class="step-tab" data-step="3">
+      <span class="step-num">3</span>
+      <span class="step-label">Default methods</span>
+      <span class="tab-check" data-tabcheck="3" aria-label="done" hidden>✓</span>
+    </button>
+    <button type="button" class="step-tab" data-step="4">
+      <span class="step-num">4</span>
+      <span class="step-label">Program to interface</span>
+      <span class="tab-check" data-tabcheck="4" aria-label="done" hidden>✓</span>
+    </button>
+  </nav>
+
+  <!-- ==================== STEP 1: THE MAP ==================== -->
+  <section id="step-1" class="step-panel" aria-labelledby="q-1">
+    <div class="panel-top">
+      <h2 id="q-1" class="step-question">Who writes the code for a collection?</h2>
+      <div class="panel-meta-right">
+        <span class="progress-pill" id="prog-1"><span class="progress-dots">○ ○ ○</span><span>0 of 3</span></span>
+        <button type="button" class="btn-start-over" data-reset="1">Start over</button>
+      </div>
+    </div>
+    <p class="next-hint" id="hint-1">Answer the question.</p>
+
+    <div class="map-stage" id="map-stage">
+      <svg class="map-lines" id="map-lines" aria-hidden="true"></svg>
+
+      <div class="map-bands">
+        <div class="layer-band band-iface" id="s1-band-iface">
+          <span class="band-tag">Interfaces</span>
+          <div class="band-grid">
+            <div class="slot-center">
+              <button type="button" class="node-btn node-iface" data-node="Collection" aria-pressed="false">
+                <span class="node-face">Collection</span>
+              </button>
+            </div>
+            <div class="slot-left2">
+              <button type="button" class="node-btn node-iface" data-node="List" aria-pressed="false">
+                <span class="node-face">List</span>
+              </button>
+            </div>
+            <div class="slot-right2">
+              <button type="button" class="node-btn node-iface" data-node="Set" aria-pressed="false">
+                <span class="node-face">Set</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer-band band-abstr" id="s1-band-abstr" hidden>
+          <span class="band-tag">Abstract classes</span>
+          <div class="band-grid">
+            <div class="slot-center">
+              <button type="button" class="node-btn node-abstr" data-node="AbstractCollection" aria-pressed="false">
+                <span class="node-face">AbstractCollection</span>
+              </button>
+            </div>
+            <div class="slot-left2">
+              <button type="button" class="node-btn node-abstr" data-node="AbstractList" aria-pressed="false">
+                <span class="node-face">AbstractList</span>
+              </button>
+            </div>
+            <div class="slot-right2">
+              <button type="button" class="node-btn node-abstr" data-node="AbstractSet" aria-pressed="false">
+                <span class="node-face">AbstractSet</span>
+              </button>
+            </div>
+            <div class="slot-seq">
+              <button type="button" class="node-btn node-abstr node-thin" data-node="AbstractSequentialList" aria-pressed="false">
+                <span class="node-face">AbstractSequentialList</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer-band band-concr" id="s1-band-concr" hidden>
+          <span class="band-tag">Concrete classes</span>
+          <div class="band-grid">
+            <div class="slot-c1">
+              <button type="button" class="node-btn node-concr" data-node="ArrayList" aria-pressed="false">
+                <span class="node-face">ArrayList</span>
+              </button>
+            </div>
+            <div class="slot-c2">
+              <button type="button" class="node-btn node-concr" data-node="LinkedList" aria-pressed="false">
+                <span class="node-face">LinkedList</span>
+              </button>
+            </div>
+            <div class="slot-c3">
+              <button type="button" class="node-btn node-concr" data-node="HashSet" aria-pressed="false">
+                <span class="node-face">HashSet</span>
+              </button>
+            </div>
+            <div class="slot-c4">
+              <button type="button" class="node-btn node-concr" data-node="TreeSet" aria-pressed="false">
+                <span class="node-face">TreeSet</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="map-legend" id="s1-legend" aria-label="Diagram line legend" hidden>
+      <span class="legend-item">
+        <svg class="legend-svg" viewBox="0 0 40 12" aria-hidden="true">
+          <line x1="2" y1="6" x2="29" y2="6" stroke="#2A2A2A" stroke-width="1.8"></line>
+          <polygon points="29,2 38,6 29,10" fill="#FFFFFF" stroke="#2A2A2A" stroke-width="1.6"></polygon>
+        </svg>
+        <span>extends (inherits from parent)</span>
+      </span>
+      <span class="legend-item">
+        <svg class="legend-svg" viewBox="0 0 40 12" aria-hidden="true">
+          <line x1="2" y1="6" x2="29" y2="6" stroke="#2A2A2A" stroke-width="1.8" stroke-dasharray="4 3"></line>
+          <polygon points="29,2 38,6 29,10" fill="#FFFFFF" stroke="#2A2A2A" stroke-width="1.6"></polygon>
+        </svg>
+        <span>implements (fulfills interface)</span>
+      </span>
+    </div>
+
+    <div class="map-branch-box" id="s1-branch" hidden>
+      <p class="map-branch-note"><strong>Separate branch:</strong> <code>Map</code> (<code>HashMap</code>, <code>TreeMap</code>) is <strong>not</strong> a <code>Collection</code>.</p>
+      <button type="button" class="node-btn node-iface" data-node="Map" aria-pressed="false">
+        <span class="node-face">Map</span>
+      </button>
+    </div>
+
+    <div class="q-stack" id="s1-qstack">
+      <div class="call-card" id="s1-q1">
+        <p class="call-sub"><code>Collection</code> lists methods like <code>add()</code>, <code>size()</code> and <code>toString()</code>. Does <code>Collection</code> write the code for them?</p>
+        <div class="predict-choices predict-group do-next" data-s1q="1">
+          <button type="button" class="choice-btn" data-ans="yes">Yes, all of it</button>
+          <button type="button" class="choice-btn" data-ans="no">Mostly no — it only says what a collection can do</button>
+          <button type="button" class="choice-btn" data-ans="depends">It depends on the list</button>
+        </div>
+        <div class="call-feedback" id="s1-fb-1" role="status" aria-live="polite" hidden></div>
+      </div>
+
+      <div class="call-card" id="s1-q2" hidden>
+        <p class="call-sub"><code>toString()</code> works the same way for every collection: walk through the elements and print them. Where should it be written — just once?</p>
+        <div class="predict-choices predict-group" data-s1q="2">
+          <button type="button" class="choice-btn" data-ans="concr">In every concrete class</button>
+          <button type="button" class="choice-btn" data-ans="abs">In AbstractCollection</button>
+          <button type="button" class="choice-btn" data-ans="iface">In the Collection interface</button>
+        </div>
+        <div class="call-feedback" id="s1-fb-2" role="status" aria-live="polite" hidden></div>
+      </div>
+
+      <div class="call-card" id="s1-q3" hidden>
+        <p class="call-sub"><code>add()</code> depends on how elements are stored (an array, linked nodes, a hash table…). Who has to write it?</p>
+        <div class="predict-choices predict-group" data-s1q="3">
+          <button type="button" class="choice-btn" data-ans="iface">Collection</button>
+          <button type="button" class="choice-btn" data-ans="abs">AbstractCollection</button>
+          <button type="button" class="choice-btn" data-ans="concr">Each concrete class (ArrayList, HashSet, …)</button>
+        </div>
+        <div class="call-feedback" id="s1-fb-3" role="status" aria-live="polite" hidden></div>
+      </div>
+    </div>
+
+    <div id="step1-info" class="feedback-strip" role="status" aria-live="polite" hidden></div>
+  </section>
+
+  <!-- ==================== STEP 2: WHERE IS THE BODY ==================== -->
+  <section id="step-2" class="step-panel" aria-labelledby="q-2" hidden>
+    <div class="panel-top">
+      <h2 id="q-2" class="step-question">Where does Java find the code?</h2>
+      <div class="panel-meta-right">
+        <span class="progress-pill" id="prog-2"><span class="progress-dots">○ ○ ○ ○</span><span>0 of 4 tried</span></span>
+        <button type="button" class="btn-start-over" data-reset="2">Start over</button>
+      </div>
+    </div>
+    <p class="next-hint" id="hint-2">Pick a method.</p>
+
+    <div class="step2-grid">
+      <div>
+        <div class="hashset-card">
+          <div class="subcard-head">
+            <h3 class="subcard-title"><code>HashSet&lt;E&gt;</code> methods</h3>
+            <span class="badge badge-concr">Concrete class</span>
+          </div>
+          <div class="method-list" role="group" aria-label="HashSet methods">
+            <button type="button" class="method-btn do-next" data-method="add" aria-pressed="false">
+              <span class="method-left"><span class="method-check" hidden>✓</span><span>add</span></span>
+              <span class="method-sig">(E e)</span>
+            </button>
+            <button type="button" class="method-btn" data-method="toString" aria-pressed="false">
+              <span class="method-left"><span class="method-check" hidden>✓</span><span>toString</span></span>
+              <span class="method-sig">()</span>
+            </button>
+            <button type="button" class="method-btn" data-method="addAll" aria-pressed="false">
+              <span class="method-left"><span class="method-check" hidden>✓</span><span>addAll</span></span>
+              <span class="method-sig">(Collection c)</span>
+            </button>
+            <button type="button" class="method-btn" data-method="removeIf" aria-pressed="false">
+              <span class="method-left"><span class="method-check" hidden>✓</span><span>removeIf</span></span>
+              <span class="method-sig">(Predicate filter)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="predict-box" id="step2-predict" hidden>
+          <p class="predict-q" id="step2-predict-q">Where is the code?</p>
+          <div class="predict-choices predict-group" id="step2-choices">
+            <button type="button" class="choice-btn" data-guess="interface">
+              <span>Interface</span>
+              <span class="badge badge-iface">Collection / Set</span>
+            </button>
+            <button type="button" class="choice-btn" data-guess="abstract">
+              <span>Abstract class</span>
+              <span class="badge badge-abstr">AbstractSet / AbstractCollection</span>
+            </button>
+            <button type="button" class="choice-btn" data-guess="concrete">
+              <span>Concrete class</span>
+              <span class="badge badge-concr">HashSet</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="step2-right-col">
+        <div class="step2-empty" id="step2-empty">The lookup will show here.</div>
+
+        <div class="tower-card" id="step2-tower-card" hidden>
+          <div class="subcard-head">
+            <h3 class="subcard-title">Lookup path in the hierarchy</h3>
+          </div>
+
+          <div class="tower-stage" id="tower-stage">
+            <svg class="tower-svg" id="tower-svg" aria-hidden="true"></svg>
+
+            <div class="tower-stack">
+              <div class="tower-iface-row">
+                <div class="tower-node t-iface" data-tnode="Collection">
+                  <span class="tower-name">Collection</span>
+                  <span class="tower-state" data-tstate="Collection">headers + defaults</span>
+                </div>
+                <div class="tower-node t-iface" data-tnode="Set">
+                  <span class="tower-name">Set</span>
+                  <span class="tower-state" data-tstate="Set">headers</span>
+                </div>
+              </div>
+
+              <div class="tower-node t-main t-abstr" data-tnode="AbstractCollection">
+                <span class="tower-name">AbstractCollection</span>
+                <span class="tower-state" data-tstate="AbstractCollection">Abstract</span>
+              </div>
+
+              <div class="tower-node t-main t-abstr" data-tnode="AbstractSet">
+                <span class="tower-name">AbstractSet</span>
+                <span class="tower-state" data-tstate="AbstractSet">Abstract</span>
+              </div>
+
+              <div class="tower-node t-main t-concr" data-tnode="HashSet">
+                <span class="tower-name">HashSet</span>
+                <span class="tower-state" data-tstate="HashSet">Concrete</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="code-card" id="step2-code-card" hidden>
+            <div class="subcard-head">
+              <h4 class="subcard-title" id="step2-code-title">Method body</h4>
+              <span class="badge" id="step2-code-layer" hidden></span>
+            </div>
+            <div class="code-block" id="step2-code-lines"></div>
+            <div class="callback-callout" id="step2-callback" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="step2-feedback" class="feedback-strip" role="status" aria-live="polite" hidden></div>
+  </section>
+
+  <!-- ==================== STEP 3: DEFAULT METHODS ==================== -->
+  <section id="step-3" class="step-panel" aria-labelledby="q-3" hidden>
+    <div class="panel-top">
+      <h2 id="q-3" class="step-question">Which isEmpty() runs?</h2>
+      <div class="panel-meta-right">
+        <span class="progress-pill" id="prog-3"><span class="progress-dots">○ ○</span><span>0 of 2</span></span>
+        <button type="button" class="btn-start-over" data-reset="3">Start over</button>
+      </div>
+    </div>
+    <p class="next-hint" id="hint-3">Answer the first question.</p>
+
+    <div class="step3-stack">
+      <div class="code-card">
+        <div class="subcard-head">
+          <h3 class="subcard-title"><code>SimpleList&lt;E&gt;</code></h3>
+          <span class="badge badge-iface">Interface</span>
+        </div>
+        <div class="code-block" id="s3-code-iface">
+          <div class="code-line" data-s3="iface-1"><span class="ln">1</span><span>interface SimpleList&lt;E&gt; {</span></div>
+          <div class="code-line" data-s3="iface-2"><span class="ln">2</span><span>    int size();</span></div>
+          <div class="code-line" data-s3="iface-3"><span class="ln">3</span><span>    default boolean isEmpty() { return size() == 0; }</span></div>
+          <div class="code-line" data-s3="iface-4"><span class="ln">4</span><span>}</span></div>
+        </div>
+      </div>
+
+      <div class="step3-pair" id="s3-pair-1">
+        <div class="code-card">
+          <div class="subcard-head">
+            <h3 class="subcard-title"><code>ArrayList2&lt;E&gt;</code></h3>
+            <span class="badge badge-concr">Concrete</span>
+          </div>
+          <div class="code-block" id="s3-code-arr">
+            <div class="code-line" data-s3="arr-1"><span class="ln">1</span><span>class ArrayList2&lt;E&gt; implements SimpleList&lt;E&gt; {</span></div>
+            <div class="code-line" data-s3="arr-2"><span class="ln">2</span><span>    private int n;</span></div>
+            <div class="code-line" data-s3="arr-3"><span class="ln">3</span><span>    public int size() { return n; }</span></div>
+            <div class="code-line" data-s3="arr-4"><span class="ln">4</span><span>}</span></div>
+          </div>
+        </div>
+
+        <div class="call-card">
+          <span class="call-snippet">a.isEmpty()</span>
+          <p class="call-sub"><code>a</code> is an <code>ArrayList2</code>. Which body runs?</p>
+          <div class="predict-choices predict-group do-next" data-call="a">
+            <button type="button" class="choice-btn" data-ans="default">SimpleList (default body)</button>
+            <button type="button" class="choice-btn" data-ans="own">ArrayList2 (its own body)</button>
+            <button type="button" class="choice-btn" data-ans="error">Compile error</button>
+          </div>
+          <div class="call-feedback" id="s3-fb-a" role="status" aria-live="polite" hidden></div>
+        </div>
+      </div>
+
+      <div class="step3-pair" id="s3-pair-2" hidden>
+        <div class="code-card">
+          <div class="subcard-head">
+            <h3 class="subcard-title"><code>CountingList&lt;E&gt;</code></h3>
+            <span class="badge badge-concr">Concrete</span>
+          </div>
+          <div class="code-block" id="s3-code-cnt">
+            <div class="code-line" data-s3="cnt-1"><span class="ln">1</span><span>class CountingList&lt;E&gt; implements SimpleList&lt;E&gt; {</span></div>
+            <div class="code-line" data-s3="cnt-2"><span class="ln">2</span><span>    private int count;</span></div>
+            <div class="code-line" data-s3="cnt-3"><span class="ln">3</span><span>    public int size() { return count; }</span></div>
+            <div class="code-line" data-s3="cnt-4"><span class="ln">4</span><span>    public boolean isEmpty() { return count == 0; }</span></div>
+            <div class="code-line" data-s3="cnt-5"><span class="ln">5</span><span>}</span></div>
+          </div>
+        </div>
+
+        <div class="call-card">
+          <span class="call-snippet">c.isEmpty()</span>
+          <p class="call-sub"><code>c</code> is a <code>CountingList</code>. Which body runs?</p>
+          <div class="predict-choices predict-group" data-call="c">
+            <button type="button" class="choice-btn" data-ans="default">SimpleList (default body)</button>
+            <button type="button" class="choice-btn" data-ans="own">CountingList (override)</button>
+            <button type="button" class="choice-btn" data-ans="error">Compile error</button>
+          </div>
+          <div class="call-feedback" id="s3-fb-c" role="status" aria-live="polite" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="facts-box" id="s3-facts" hidden>
+      <h3 class="facts-title">How default methods work</h3>
+      <ol class="facts-list" aria-live="polite">
+        <li>An interface has no instance fields, so a default method can't use stored data directly. It works through the interface's other methods — here <code>isEmpty()</code> calls <code>size()</code>.</li>
+        <li>Real Java added methods this way without breaking old classes — e.g. <code>Collection.removeIf</code> (the one you found in Step 2) and <code>Iterable.forEach</code>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ==================== STEP 4: PROGRAM TO THE INTERFACE ==================== -->
+  <section id="step-4" class="step-panel" aria-labelledby="q-4" hidden>
+    <div class="panel-top">
+      <h2 id="q-4" class="step-question">What breaks when you swap the class?</h2>
+      <div class="panel-meta-right">
+        <span class="progress-pill" id="prog-4"><span class="progress-dots">○ ○</span><span>0 of 2</span></span>
+        <button type="button" class="btn-start-over" data-reset="4">Start over</button>
+      </div>
+    </div>
+    <p class="next-hint" id="hint-4">Make a prediction.</p>
+
+    <div class="round-head">
+      <span class="round-label" id="s4-round-label">Round 1 of 2: declared as List</span>
+      <span class="badge badge-iface" id="s4-round-badge">Interface</span>
+    </div>
+
+    <div class="code-card">
+      <div class="code-block" id="step4-code">
+        <div class="code-line" id="step4-line1"><span class="ln">1</span><span><span class="tok-iface" id="step4-decl-tok">List</span>&lt;String&gt; names = <span class="tok-concr" id="step4-impl-tok">new ArrayList&lt;&gt;()</span>;</span></div>
+        <div class="code-line"><span class="ln">2</span><span>names.add("Ada");</span></div>
+        <div class="code-line"><span class="ln">3</span><span>names.add("Linus");</span></div>
+        <div class="code-line"><span class="ln">4</span><span>for (String s : names) System.out.println(s);</span></div>
+        <div class="code-line is-disallowed" id="step4-line5"><span class="ln">5</span><span class="code-txt" id="step4-line5-text">names.trimToSize();</span></div>
+        <div class="code-line code-subnote is-note-muted" id="step4-line5-note"><span class="ln" aria-hidden="true"></span><span id="step4-line5-note-text">✗ Not allowed: List has no trimToSize() — the compiler stops you from using ArrayList-only methods.</span></div>
+      </div>
+    </div>
+
+    <p class="s4-r2-note" id="s4-r2-note" hidden>Now <code>names</code> is an <code>ArrayList</code>, so <code>trimToSize()</code> is allowed.</p>
+
+    <div class="step4-predict-card" id="step4-predict">
+      <div class="step4-pred-row">
+        <span class="ctrl-label">If you switch to <code>new LinkedList&lt;&gt;()</code>, how many lines must change?</span>
+        <div class="pred-pills predict-group do-next" id="step4-pred-group" role="group" aria-label="Predict lines changed">
+          <button type="button" class="pred-pill" data-pred="1">1</button>
+          <button type="button" class="pred-pill" data-pred="2">2</button>
+          <button type="button" class="pred-pill" data-pred="all">All of them</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="step4-action-row" id="step4-actions" hidden>
+      <button type="button" class="btn-action" id="btn-s4-swap" hidden>Swap to <code>new LinkedList&lt;&gt;()</code></button>
+      <button type="button" class="btn-action" id="btn-s4-round2" hidden>Round 2 →</button>
+    </div>
+
+    <div id="step4-feedback" class="feedback-strip" role="status" aria-live="polite" hidden></div>
+
+    <div class="facts-box" id="step4-recap" hidden>
+      <h3 class="facts-title">Who writes the code?</h3>
+      <ul class="recap-list">
+        <li><span class="badge badge-iface">Interface</span> says what a collection can do.</li>
+        <li><span class="badge badge-abstr">Abstract class</span> writes the shared code once.</li>
+        <li><span class="badge badge-concr">Concrete class</span> stores the data and writes the basic operations.</li>
+        <li><strong>Your code:</strong> talks only to the interface.</li>
+      </ul>
+    </div>
+  </section>
+
+  <nav class="pager" aria-label="Step navigation">
+    <button type="button" class="btn-nav" id="btn-back" disabled>Back</button>
+    <button type="button" class="btn-nav btn-nav-primary" id="btn-next">Next</button>
+  </nav>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function prefersReduced() {
+    return reducedMotionQuery.matches;
+  }
+
+  function revealElement(el) {
+    if (!el) return;
+    el.hidden = false;
+    if (!prefersReduced()) {
+      el.classList.remove("is-revealing");
+      el.getBoundingClientRect();
+      el.classList.add("is-revealing");
+    }
+  }
+
+  function scrollIntoViewIfNeeded(el) {
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    if (r.top >= 8 && r.bottom <= vh - 8) return;
+    el.scrollIntoView({
+      behavior: prefersReduced() ? "auto" : "smooth",
+      block: r.height < vh - 24 ? "center" : "start"
+    });
+  }
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs).forEach((k) => el.setAttribute(k, String(attrs[k])));
+    return el;
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ==================== NAVIGATION & PROGRESS ====================
+  let currentStep = 1;
+  const stepDone = { 1: false, 2: false, 3: false, 4: false };
+  const stepTabs = Array.from(document.querySelectorAll(".step-tab"));
+  const stepPanels = [1, 2, 3, 4].map((n) => document.getElementById("step-" + n));
+  const btnBack = document.getElementById("btn-back");
+  const btnNext = document.getElementById("btn-next");
+
+  function setProgress(stepNum, doneCount, total, suffix) {
+    const pill = document.getElementById("prog-" + stepNum);
+    const tabCheck = document.querySelector(`[data-tabcheck="${stepNum}"]`);
+    const isDone = doneCount >= total;
+    stepDone[stepNum] = isDone;
+
+    if (isDone) {
+      pill.className = "progress-pill is-done";
+      pill.textContent = "Step done ✓";
+      tabCheck.hidden = false;
+    } else {
+      pill.className = "progress-pill";
+      const dots = Array.from({ length: total }, (_, i) => (i < doneCount ? "●" : "○")).join(" ");
+      const tail = suffix ? `${doneCount} of ${total} ${suffix}` : `${doneCount} of ${total}`;
+      pill.innerHTML = `<span class="progress-dots" aria-hidden="true">${dots}</span><span>${tail}</span>`;
+      tabCheck.hidden = true;
+    }
+
+    if (currentStep === stepNum) {
+      btnNext.classList.toggle("do-next", isDone && stepNum < 4);
+    }
+  }
+
+  function goToStep(stepNum) {
+    currentStep = stepNum;
+    stepPanels.forEach((panel, idx) => {
+      panel.hidden = idx + 1 !== stepNum;
+    });
+    stepTabs.forEach((tab) => {
+      const n = Number(tab.dataset.step);
+      if (n === stepNum) {
+        tab.setAttribute("aria-current", "step");
+      } else {
+        tab.removeAttribute("aria-current");
+      }
+    });
+    btnBack.disabled = stepNum === 1;
+    btnNext.disabled = stepNum === 4;
+    btnNext.classList.toggle("do-next", stepDone[stepNum] && stepNum < 4);
+
+    if (stepNum === 1) {
+      requestAnimationFrame(drawStep1Connectors);
+    } else if (stepNum === 2) {
+      requestAnimationFrame(drawStep2Connectors);
+    }
+  }
+
+  stepTabs.forEach((tab) => {
+    tab.addEventListener("click", () => goToStep(Number(tab.dataset.step)));
+  });
+
+  btnBack.addEventListener("click", () => {
+    if (currentStep > 1) goToStep(currentStep - 1);
+  });
+
+  btnNext.addEventListener("click", () => {
+    if (currentStep < 4) goToStep(currentStep + 1);
+  });
+
+  // ==================== STEP 1: BUILD THE MAP TOP-DOWN ====================
+  const NODES_META = {
+    Collection: {
+      layer: "interface",
+      layerLabel: "Interface",
+      role: "The contract every collection signs: add, remove, contains, size, iterator…"
+    },
+    List: {
+      layer: "interface",
+      layerLabel: "Interface",
+      role: "Adds positions: get(i), set(i, x), add(i, x)."
+    },
+    Set: {
+      layer: "interface",
+      layerLabel: "Interface",
+      role: "Same methods as Collection, but promises no duplicates."
+    },
+    AbstractCollection: {
+      layer: "abstract",
+      layerLabel: "Abstract class",
+      role: "You write iterator() and size(); it gives you contains, toString, addAll… for free."
+    },
+    AbstractList: {
+      layer: "abstract",
+      layerLabel: "Abstract class",
+      role: "You write get(i) and size(); it gives you iterator, indexOf, equals…"
+    },
+    AbstractSet: {
+      layer: "abstract",
+      layerLabel: "Abstract class",
+      role: "Adds set-style equals and hashCode on top of AbstractCollection."
+    },
+    AbstractSequentialList: {
+      layer: "abstract",
+      layerLabel: "Abstract class",
+      role: "You write listIterator(); it gives you get(i), but get(i) has to walk from the start, so it is slow."
+    },
+    ArrayList: {
+      layer: "concrete",
+      layerLabel: "Concrete class",
+      role: "Stores elements in an array. Fast get(i)."
+    },
+    LinkedList: {
+      layer: "concrete",
+      layerLabel: "Concrete class",
+      role: "Stores elements in linked nodes. Fast at the ends, slow get(i)."
+    },
+    HashSet: {
+      layer: "concrete",
+      layerLabel: "Concrete class",
+      role: "Stores elements in a hash table (a HashMap inside)."
+    },
+    TreeSet: {
+      layer: "concrete",
+      layerLabel: "Concrete class",
+      role: "Stores elements in a sorted tree."
+    },
+    Map: {
+      layer: "interface",
+      layerLabel: "Separate interface",
+      role: "What it can do for key-value pairs. Not part of Collection."
+    }
+  };
+
+  const MAP_EDGES = [
+    ["List", "Collection", "extends"],
+    ["Set", "Collection", "extends"],
+    ["AbstractCollection", "Collection", "implements"],
+    ["AbstractList", "AbstractCollection", "extends"],
+    ["AbstractSet", "AbstractCollection", "extends"],
+    ["AbstractList", "List", "implements"],
+    ["AbstractSet", "Set", "implements"],
+    ["AbstractSequentialList", "AbstractList", "extends"],
+    ["ArrayList", "AbstractList", "extends"],
+    ["LinkedList", "AbstractSequentialList", "extends"],
+    ["HashSet", "AbstractSet", "extends"],
+    ["TreeSet", "AbstractSet", "extends"]
+  ];
+
+  const S1_QUESTIONS = {
+    1: {
+      expected: "no",
+      ok: "Right — an interface is mostly method headers: what you can do, not how.",
+      warn: "Mostly no — an interface is mostly method headers: what you can do, not how."
+    },
+    2: {
+      expected: "abs",
+      ok: "Right — an abstract class writes shared code once, using a few basic operations like iterator().",
+      warn: "In AbstractCollection — an abstract class writes shared code once, using a few basic operations like iterator()."
+    },
+    3: {
+      expected: "concr",
+      ok: "Right — the concrete class owns the storage, so it writes the basic operations.",
+      warn: "Each concrete class — it owns the storage, so it writes the basic operations."
+    }
+  };
+
+  const mapStage = document.getElementById("map-stage");
+  const mapLinesSvg = document.getElementById("map-lines");
+  const bandAbstr = document.getElementById("s1-band-abstr");
+  const bandConcr = document.getElementById("s1-band-concr");
+  const s1Legend = document.getElementById("s1-legend");
+  const s1Branch = document.getElementById("s1-branch");
+  const s1QCards = {
+    1: document.getElementById("s1-q1"),
+    2: document.getElementById("s1-q2"),
+    3: document.getElementById("s1-q3")
+  };
+  const s1Groups = {
+    1: document.querySelector('[data-s1q="1"]'),
+    2: document.querySelector('[data-s1q="2"]'),
+    3: document.querySelector('[data-s1q="3"]')
+  };
+  const s1Feedbacks = {
+    1: document.getElementById("s1-fb-1"),
+    2: document.getElementById("s1-fb-2"),
+    3: document.getElementById("s1-fb-3")
+  };
+  const step1Info = document.getElementById("step1-info");
+  const hint1 = document.getElementById("hint-1");
+  const mapNodeButtons = Array.from(document.querySelectorAll("#step-1 .node-btn"));
+  let selectedMapNode = null;
+  let s1Answered = { 1: false, 2: false, 3: false };
+
+  function boxMetrics(el, containerRect) {
+    const face = el.querySelector(".node-face") || el;
+    const r = face.getBoundingClientRect();
+    return {
+      left: r.left - containerRect.left,
+      right: r.right - containerRect.left,
+      top: r.top - containerRect.top,
+      bottom: r.bottom - containerRect.top,
+      cx: r.left - containerRect.left + r.width / 2,
+      cy: r.top - containerRect.top + r.height / 2,
+      w: r.width,
+      h: r.height
+    };
+  }
+
+  function drawStep1Connectors() {
+    if (stepPanels[0].hidden) return;
+    const rect = mapStage.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    mapLinesSvg.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
+    mapLinesSvg.innerHTML = "";
+
+    const defs = svgEl("defs", {});
+    const mkNormal = svgEl("marker", {
+      id: "arrow-up",
+      viewBox: "0 0 10 10",
+      refX: "8",
+      refY: "5",
+      markerWidth: "8",
+      markerHeight: "8",
+      orient: "auto-start-reverse"
+    });
+    mkNormal.appendChild(svgEl("path", {
+      d: "M 1 1.5 L 8.5 5 L 1 8.5 Z",
+      fill: "#FFFFFF",
+      stroke: "#5E5851",
+      "stroke-width": "1.6"
+    }));
+
+    const mkActive = svgEl("marker", {
+      id: "arrow-up-active",
+      viewBox: "0 0 10 10",
+      refX: "8",
+      refY: "5",
+      markerWidth: "8",
+      markerHeight: "8",
+      orient: "auto-start-reverse"
+    });
+    mkActive.appendChild(svgEl("path", {
+      d: "M 1 1.5 L 8.5 5 L 1 8.5 Z",
+      fill: "#EFEBF8",
+      stroke: "#5B3FA0",
+      "stroke-width": "1.8"
+    }));
+
+    defs.appendChild(mkNormal);
+    defs.appendChild(mkActive);
+    mapLinesSvg.appendChild(defs);
+
+    const pos = {};
+    mapNodeButtons.forEach((btn) => {
+      const name = btn.dataset.node;
+      if (name === "Map" || btn.closest("[hidden]")) return;
+      pos[name] = boxMetrics(btn, rect);
+    });
+
+    const narrow = window.innerWidth < 600;
+
+    MAP_EDGES.forEach(([child, parent, kind]) => {
+      const c = pos[child];
+      const p = pos[parent];
+      if (!c || !p) return;
+
+      let d = "";
+      if (child === "AbstractCollection" && parent === "Collection") {
+        d = `M ${c.cx} ${c.top} L ${p.cx} ${p.bottom + 3}`;
+      } else if (child === "AbstractList" && parent === "List") {
+        const x = narrow
+          ? Math.min(c.right - 14, Math.max(c.left + 14, p.cx))
+          : c.left + c.w * 0.35;
+        d = `M ${x} ${c.top} L ${x} ${p.bottom + 3}`;
+      } else if (child === "AbstractSet" && parent === "Set") {
+        const x = narrow
+          ? Math.min(c.right - 14, Math.max(c.left + 14, p.cx))
+          : c.left + c.w * 0.65;
+        d = `M ${x} ${c.top} L ${x} ${p.bottom + 3}`;
+      } else if (child === "LinkedList" && parent === "AbstractSequentialList") {
+        const x = c.cx;
+        d = `M ${x} ${c.top} L ${x} ${p.bottom + 3}`;
+      } else if (child === "ArrayList" && parent === "AbstractList") {
+        if (narrow) {
+          const x = Math.min(c.left + 22, pos.AbstractSequentialList.left - 12);
+          const xTop = Math.max(p.left + 14, x);
+          const midY = p.bottom + 10;
+          d = `M ${x} ${c.top} V ${midY} H ${xTop} V ${p.bottom + 3}`;
+        } else {
+          const x = c.cx;
+          const midY = (c.top + p.bottom) / 2;
+          const xTop = p.left + p.w * 0.28;
+          d = `M ${x} ${c.top} V ${midY} H ${xTop} V ${p.bottom + 3}`;
+        }
+      } else if ((child === "HashSet" || child === "TreeSet") && parent === "AbstractSet" && narrow) {
+        const laneX = Math.min(rect.width - 8, Math.max(pos.LinkedList.right + 12, p.right - 14));
+        const busY = Math.min(pos.HashSet.top, pos.TreeSet.top) - 10;
+        const targetX = Math.min(p.right - 22, laneX);
+        d = `M ${c.cx} ${c.top} V ${busY} H ${laneX} V ${p.bottom + 10} H ${targetX} V ${p.bottom + 3}`;
+      } else if ((child === "HashSet" || child === "TreeSet") && parent === "AbstractSet") {
+        const x = c.cx;
+        const midY = (c.top + p.bottom) / 2;
+        const xTop = child === "HashSet" ? p.left + p.w * 0.35 : p.left + p.w * 0.72;
+        d = `M ${x} ${c.top} V ${midY} H ${xTop} V ${p.bottom + 3}`;
+      } else if (child === "AbstractSequentialList" && parent === "AbstractList") {
+        const xStart = narrow ? p.left + p.w * 0.65 : c.cx;
+        const xEnd = p.left + p.w * 0.65;
+        const midY = (c.top + p.bottom) / 2;
+        d = `M ${xStart} ${c.top} V ${midY} H ${xEnd} V ${p.bottom + 3}`;
+      } else {
+        const midY = (c.top + p.bottom) / 2;
+        const xEnd = child === "List" || child === "AbstractList" ? p.left + p.w * 0.25 : p.left + p.w * 0.75;
+        d = `M ${c.cx} ${c.top} V ${midY} H ${xEnd} V ${p.bottom + 3}`;
+      }
+
+      const isRel = selectedMapNode && (selectedMapNode === child || selectedMapNode === parent);
+      const attrs = {
+        d,
+        fill: "none",
+        stroke: isRel ? "#5B3FA0" : "#5E5851",
+        "stroke-width": isRel ? "2.6" : "1.8",
+        "stroke-linejoin": "round",
+        "stroke-linecap": "round",
+        "marker-end": isRel ? "url(#arrow-up-active)" : "url(#arrow-up)"
+      };
+      if (kind === "implements") {
+        attrs["stroke-dasharray"] = "5 4";
+      }
+      mapLinesSvg.appendChild(svgEl("path", attrs));
+    });
+  }
+
+  function handleStep1Question(qNum, ans) {
+    if (s1Answered[qNum]) return;
+    s1Answered[qNum] = true;
+
+    const spec = S1_QUESTIONS[qNum];
+    const isCorrect = ans === spec.expected;
+    const group = s1Groups[qNum];
+    const fb = s1Feedbacks[qNum];
+
+    group.classList.remove("do-next");
+    group.querySelectorAll(".choice-btn").forEach((btn) => {
+      btn.disabled = true;
+      if (btn.dataset.ans === spec.expected) {
+        btn.classList.add("is-correct");
+      } else if (btn.dataset.ans === ans && !isCorrect) {
+        btn.classList.add("is-wrong");
+      }
+    });
+
+    fb.className = `call-feedback ${isCorrect ? "is-ok" : "is-warn"}`;
+    fb.textContent = isCorrect ? spec.ok : spec.warn;
+    revealElement(fb);
+
+    setProgress(1, qNum, 3);
+
+    if (qNum === 1) {
+      revealElement(bandAbstr);
+      revealElement(s1QCards[2]);
+      s1Groups[2].classList.add("do-next");
+      hint1.textContent = "Answer the next question.";
+      drawStep1Connectors();
+      scrollIntoViewIfNeeded(s1QCards[2]);
+    } else if (qNum === 2) {
+      revealElement(bandConcr);
+      revealElement(s1QCards[3]);
+      s1Groups[3].classList.add("do-next");
+      hint1.textContent = "Answer the last question.";
+      drawStep1Connectors();
+      scrollIntoViewIfNeeded(s1QCards[3]);
+    } else {
+      revealElement(s1Legend);
+      revealElement(s1Branch);
+      step1Info.className = "feedback-strip is-ok";
+      step1Info.innerHTML = `<p class="feedback-role"><strong>You built the map top-down.</strong> In Step 2 you'll see Java search for code bottom-up.</p>`;
+      revealElement(step1Info);
+      hint1.textContent = "Tap any box to explore, or go to Step 2.";
+      drawStep1Connectors();
+      scrollIntoViewIfNeeded(step1Info);
+    }
+  }
+
+  function selectMapNode(name) {
+    selectedMapNode = name;
+    const related = new Set();
+    MAP_EDGES.forEach(([c, p]) => {
+      if (c === name) related.add(p);
+      if (p === name) related.add(c);
+    });
+
+    mapNodeButtons.forEach((btn) => {
+      const n = btn.dataset.node;
+      btn.setAttribute("aria-pressed", n === name ? "true" : "false");
+      btn.classList.toggle("is-related", related.has(n));
+    });
+
+    const meta = NODES_META[name];
+    const badgeClass =
+      meta.layer === "interface" ? "badge-iface" :
+      meta.layer === "abstract" ? "badge-abstr" : "badge-concr";
+
+    step1Info.className = "feedback-strip is-active";
+    step1Info.innerHTML =
+      `<div class="feedback-head">` +
+      `<span class="badge ${badgeClass}">${meta.layerLabel}</span>` +
+      `<span class="feedback-name">${name}</span>` +
+      `</div>` +
+      `<p class="feedback-role">${meta.role}</p>` +
+      (s1Answered[3]
+        ? `<p class="feedback-summary">You built the map top-down. In Step 2 you'll see Java search for code bottom-up.</p>`
+        : "");
+    if (step1Info.hidden) revealElement(step1Info);
+
+    drawStep1Connectors();
+  }
+
+  function resetStep1() {
+    selectedMapNode = null;
+    s1Answered = { 1: false, 2: false, 3: false };
+    setProgress(1, 0, 3);
+    hint1.textContent = "Answer the question.";
+
+    bandAbstr.hidden = true;
+    bandConcr.hidden = true;
+    s1Legend.hidden = true;
+    s1Branch.hidden = true;
+    step1Info.hidden = true;
+    step1Info.innerHTML = "";
+
+    [1, 2, 3].forEach((n) => {
+      s1Groups[n].classList.remove("do-next");
+      s1Groups[n].querySelectorAll(".choice-btn").forEach((btn) => {
+        btn.disabled = false;
+        btn.classList.remove("is-correct", "is-wrong");
+      });
+      s1Feedbacks[n].hidden = true;
+      s1Feedbacks[n].textContent = "";
+      s1QCards[n].hidden = n !== 1;
+    });
+    s1Groups[1].classList.add("do-next");
+
+    mapNodeButtons.forEach((btn) => {
+      btn.setAttribute("aria-pressed", "false");
+      btn.classList.remove("is-related");
+    });
+
+    drawStep1Connectors();
+  }
+
+  [1, 2, 3].forEach((n) => {
+    s1Groups[n].querySelectorAll(".choice-btn").forEach((btn) => {
+      btn.addEventListener("click", () => handleStep1Question(n, btn.dataset.ans));
+    });
+  });
+  mapNodeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => selectMapNode(btn.dataset.node));
+  });
+  document.querySelector('[data-reset="1"]').addEventListener("click", resetStep1);
+
+  // ==================== STEP 2: WHERE IS THE BODY ====================
+  const STEP2_ORDER = ["add", "toString", "addAll", "removeIf"];
+  const STEP2_RULE = "The rule: Java starts at the object's own class (HashSet) and goes up until it finds a body.";
+  const STEP2_METHODS = {
+    add: {
+      declaringClass: "HashSet",
+      declaringLayer: "concrete",
+      path: ["HashSet"],
+      callback: false,
+      reason: "HashSet stores elements in its own map, so it writes add() itself. Same for contains() and size().",
+      lines: [
+        "public boolean add(E e) {",
+        "    return map.put(e, PRESENT) == null;",
+        "}"
+      ],
+      hlLine: 1
+    },
+    toString: {
+      declaringClass: "AbstractCollection",
+      declaringLayer: "abstract",
+      path: ["HashSet", "AbstractSet", "AbstractCollection"],
+      callback: false,
+      reason: "AbstractCollection writes toString() once for all collections using each class's iterator().",
+      lines: [
+        "public String toString() {",
+        "    Iterator<E> it = iterator();",
+        "    if (!it.hasNext()) return \"[]\";",
+        "    StringBuilder sb = new StringBuilder(\"[\");",
+        "    while (it.hasNext()) {",
+        "        E e = it.next();",
+        "        sb.append(e == this ? \"(this Collection)\" : e);",
+        "        if (it.hasNext()) sb.append(\", \");",
+        "    }",
+        "    return sb.append(']').toString();",
+        "}"
+      ],
+      hlLine: 1
+    },
+    addAll: {
+      declaringClass: "AbstractCollection",
+      declaringLayer: "abstract",
+      path: ["HashSet", "AbstractSet", "AbstractCollection"],
+      callback: true,
+      reason: "General code in the abstract class calls the basic operations of the real class.",
+      lines: [
+        "public boolean addAll(Collection<? extends E> c) {",
+        "    boolean modified = false;",
+        "    for (E e : c)",
+        "        if (add(e)) modified = true;",
+        "    return modified;",
+        "}"
+      ],
+      hlLine: 0,
+      callLine: 3
+    },
+    removeIf: {
+      declaringClass: "Collection",
+      declaringLayer: "interface",
+      path: ["HashSet", "AbstractSet", "AbstractCollection", "Set", "Collection"],
+      callback: false,
+      reason: "Its body is a default method in the Collection interface — you'll see how that works in Step 3.",
+      lines: [
+        "default boolean removeIf(Predicate<? super E> filter) {",
+        "    boolean removed = false;",
+        "    Iterator<E> it = iterator();",
+        "    while (it.hasNext())",
+        "        if (filter.test(it.next())) { it.remove(); removed = true; }",
+        "    return removed;",
+        "}"
+      ],
+      hlLine: 0
+    }
+  };
+
+  const hint2 = document.getElementById("hint-2");
+  const step2MethodBtns = Array.from(document.querySelectorAll("#step-2 .method-btn"));
+  const step2PredictBox = document.getElementById("step2-predict");
+  const step2PredictQ = document.getElementById("step2-predict-q");
+  const step2ChoicesGroup = document.getElementById("step2-choices");
+  const step2ChoiceBtns = Array.from(document.querySelectorAll("#step2-choices .choice-btn"));
+  const step2Empty = document.getElementById("step2-empty");
+  const step2TowerCard = document.getElementById("step2-tower-card");
+  const step2CodeCard = document.getElementById("step2-code-card");
+  const step2CodeTitle = document.getElementById("step2-code-title");
+  const step2CodeLayer = document.getElementById("step2-code-layer");
+  const step2CodeLines = document.getElementById("step2-code-lines");
+  const step2Callback = document.getElementById("step2-callback");
+  const step2Feedback = document.getElementById("step2-feedback");
+  const towerStage = document.getElementById("tower-stage");
+  const towerSvg = document.getElementById("tower-svg");
+  const towerNodes = {};
+  document.querySelectorAll("[data-tnode]").forEach((el) => {
+    towerNodes[el.dataset.tnode] = el;
+  });
+
+  let activeMethod = null;
+  let step2Tried = new Set();
+  let step2Timers = [];
+  let callbackArcActive = false;
+
+  function clearStep2Timers() {
+    step2Timers.forEach((id) => clearTimeout(id));
+    step2Timers = [];
+  }
+
+  function updateStep2MethodChecks(highlightFirstAdd) {
+    step2MethodBtns.forEach((btn) => {
+      const m = btn.dataset.method;
+      btn.querySelector(".method-check").hidden = !step2Tried.has(m);
+      btn.classList.toggle("do-next", Boolean(highlightFirstAdd) && m === "add");
+    });
+  }
+
+  function updateTowerLayoutMode() {
+    const rect = towerStage.getBoundingClientRect();
+    if (rect.width > 0) {
+      towerStage.classList.toggle("is-compact", rect.width < 400);
+    }
+  }
+
+  function drawStep2Connectors() {
+    if (stepPanels[1].hidden || step2TowerCard.hidden) return;
+    updateTowerLayoutMode();
+    const rect = towerStage.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    towerSvg.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
+    towerSvg.innerHTML = "";
+
+    const defs = svgEl("defs", {});
+    const mk = svgEl("marker", {
+      id: "t-arrow",
+      viewBox: "0 0 10 10",
+      refX: "8",
+      refY: "5",
+      markerWidth: "7",
+      markerHeight: "7",
+      orient: "auto-start-reverse"
+    });
+    mk.appendChild(svgEl("path", {
+      d: "M 1 1.5 L 8.5 5 L 1 8.5 Z",
+      fill: "#FFFFFF",
+      stroke: "#5E5851",
+      "stroke-width": "1.6"
+    }));
+    const mkCb = svgEl("marker", {
+      id: "t-arrow-cb",
+      viewBox: "0 0 10 10",
+      refX: "8",
+      refY: "5",
+      markerWidth: "8",
+      markerHeight: "8",
+      orient: "auto-start-reverse"
+    });
+    mkCb.appendChild(svgEl("path", {
+      d: "M 1 1.5 L 8.5 5 L 1 8.5 Z",
+      fill: "#5B3FA0",
+      stroke: "#5B3FA0",
+      "stroke-width": "1.2"
+    }));
+    defs.appendChild(mk);
+    defs.appendChild(mkCb);
+    towerSvg.appendChild(defs);
+
+    function tBox(name) {
+      const r = towerNodes[name].getBoundingClientRect();
+      return {
+        left: r.left - rect.left,
+        right: r.right - rect.left,
+        top: r.top - rect.top,
+        bottom: r.bottom - rect.top,
+        cx: r.left - rect.left + r.width / 2,
+        cy: r.top - rect.top + r.height / 2
+      };
+    }
+
+    const col = tBox("Collection");
+    const set = tBox("Set");
+    const absCol = tBox("AbstractCollection");
+    const absSet = tBox("AbstractSet");
+    const hs = tBox("HashSet");
+
+    towerSvg.appendChild(svgEl("path", {
+      d: `M ${set.left} ${set.cy} L ${col.right + 4} ${col.cy}`,
+      fill: "none",
+      stroke: "#5E5851",
+      "stroke-width": "1.8",
+      "marker-end": "url(#t-arrow)"
+    }));
+
+    const acTopX = Math.max(col.left + 12, Math.min(absCol.cx - 28, col.right - 12));
+    towerSvg.appendChild(svgEl("path", {
+      d: `M ${acTopX} ${absCol.top} V ${(absCol.top + col.bottom) / 2} H ${col.cx} V ${col.bottom + 3}`,
+      fill: "none",
+      stroke: "#5E5851",
+      "stroke-width": "1.8",
+      "stroke-dasharray": "5 4",
+      "marker-end": "url(#t-arrow)"
+    }));
+
+    towerSvg.appendChild(svgEl("path", {
+      d: `M ${absSet.cx} ${absSet.top} L ${absCol.cx} ${absCol.bottom + 3}`,
+      fill: "none",
+      stroke: "#5E5851",
+      "stroke-width": "2",
+      "marker-end": "url(#t-arrow)"
+    }));
+
+    towerSvg.appendChild(svgEl("path", {
+      d: `M ${hs.cx} ${hs.top} L ${absSet.cx} ${absSet.bottom + 3}`,
+      fill: "none",
+      stroke: "#5E5851",
+      "stroke-width": "2",
+      "marker-end": "url(#t-arrow)"
+    }));
+
+    if (callbackArcActive) {
+      const rightEdge = Math.max(absCol.right, hs.right);
+      const arcX = Math.min(rect.width - 4, rightEdge + 22);
+      towerSvg.appendChild(svgEl("path", {
+        d: `M ${absCol.right + 2} ${absCol.cy} C ${arcX} ${absCol.cy}, ${arcX} ${hs.cy}, ${hs.right + 5} ${hs.cy}`,
+        fill: "none",
+        stroke: "#5B3FA0",
+        "stroke-width": "2.6",
+        "stroke-dasharray": "6 4",
+        "marker-end": "url(#t-arrow-cb)"
+      }));
+    }
+  }
+
+  function resetTowerVisuals() {
+    callbackArcActive = false;
+    Object.keys(towerNodes).forEach((name) => {
+      towerNodes[name].classList.remove("is-visiting", "is-found", "is-callback");
+    });
+    document.querySelector('[data-tstate="Collection"]').textContent = "headers + defaults";
+    document.querySelector('[data-tstate="Set"]').textContent = "headers";
+    document.querySelector('[data-tstate="AbstractCollection"]').textContent = "Abstract";
+    document.querySelector('[data-tstate="AbstractSet"]').textContent = "Abstract";
+    document.querySelector('[data-tstate="HashSet"]').textContent = "Concrete";
+    drawStep2Connectors();
+  }
+
+  function renderStep2Code(methodName, activeLineIndex) {
+    const data = STEP2_METHODS[methodName];
+    step2CodeTitle.textContent = `${data.declaringClass}.${methodName}()`;
+    step2CodeLayer.hidden = false;
+
+    if (data.declaringLayer === "interface") {
+      step2CodeLayer.className = "badge badge-iface";
+      step2CodeLayer.textContent = "Interface";
+    } else if (data.declaringLayer === "abstract") {
+      step2CodeLayer.className = "badge badge-abstr";
+      step2CodeLayer.textContent = "Abstract class";
+    } else {
+      step2CodeLayer.className = "badge badge-concr";
+      step2CodeLayer.textContent = "Concrete class";
+    }
+
+    step2CodeLines.innerHTML = data.lines
+      .map((line, i) => {
+        const cls = i === activeLineIndex ? "code-line is-hl" : "code-line";
+        return `<div class="${cls}"><span class="ln">${i + 1}</span><span>${escapeHtml(line)}</span></div>`;
+      })
+      .join("");
+  }
+
+  function finishStep2Run(methodName, guess, isCorrect) {
+    const data = STEP2_METHODS[methodName];
+    const correctLayer = data.declaringLayer;
+    const wasFirstRun = step2Tried.size === 0;
+
+    step2ChoiceBtns.forEach((btn) => {
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+      if (btn.dataset.guess === correctLayer) {
+        btn.classList.add("is-correct");
+      } else if (btn.dataset.guess === guess && !isCorrect) {
+        btn.classList.add("is-wrong");
+      }
+    });
+
+    step2Tried.add(methodName);
+    setProgress(2, step2Tried.size, STEP2_ORDER.length, "tried");
+    updateStep2MethodChecks(false);
+
+    const isAllDone = step2Tried.size >= STEP2_ORDER.length;
+    const nextMethod = STEP2_ORDER.find((m) => !step2Tried.has(m)) || null;
+
+    const layerWord =
+      correctLayer === "interface" ? "Interface" :
+      correctLayer === "abstract" ? "Abstract class" : "Concrete class";
+    const prefix = isCorrect
+      ? `Right (${data.declaringClass}, ${layerWord}) —`
+      : `It lives in ${data.declaringClass} (${layerWord}) —`;
+
+    const ruleHtml = (wasFirstRun || isAllDone)
+      ? `<p class="feedback-summary">${STEP2_RULE}</p>`
+      : "";
+
+    const nextBtnHtml = nextMethod
+      ? `<button type="button" class="btn-next-method do-next" id="btn-s2-next-method">Next: ${nextMethod}() →</button>`
+      : "";
+
+    step2Feedback.hidden = false;
+    step2Feedback.className = `feedback-strip ${isCorrect ? "is-ok" : "is-warn"}`;
+    step2Feedback.innerHTML =
+      `<p class="feedback-role"><strong>${prefix}</strong> ${data.reason}</p>` +
+      ruleHtml +
+      nextBtnHtml;
+    revealElement(step2Feedback);
+
+    if (nextMethod) {
+      const nextBtn = document.getElementById("btn-s2-next-method");
+      nextBtn.addEventListener("click", () => {
+        chooseStep2Method(nextMethod);
+        scrollIntoViewIfNeeded(step2PredictBox);
+      });
+      hint2.textContent = "Try another method.";
+    } else {
+      hint2.textContent = "All four done — move to Step 3.";
+    }
+
+    scrollIntoViewIfNeeded(step2Feedback);
+  }
+
+  function chooseStep2Method(methodName) {
+    clearStep2Timers();
+    activeMethod = methodName;
+
+    step2MethodBtns.forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.dataset.method === methodName ? "true" : "false");
+    });
+    updateStep2MethodChecks(false);
+
+    step2PredictQ.textContent = `Where is the code for ${methodName}()?`;
+    step2ChoiceBtns.forEach((btn) => {
+      btn.disabled = false;
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+    });
+    revealElement(step2PredictBox);
+    step2ChoicesGroup.classList.add("do-next");
+
+    step2TowerCard.hidden = true;
+    step2Empty.hidden = false;
+    step2CodeCard.hidden = true;
+    step2Callback.hidden = true;
+    step2Feedback.hidden = true;
+    resetTowerVisuals();
+
+    hint2.textContent = "Where is its code? Guess first.";
+    scrollIntoViewIfNeeded(step2PredictBox);
+  }
+
+  function runStep2Climb(methodName, guess) {
+    clearStep2Timers();
+    const data = STEP2_METHODS[methodName];
+    const correctLayer = data.declaringLayer;
+    const isCorrect = guess === correctLayer;
+
+    step2ChoicesGroup.classList.remove("do-next");
+    step2ChoiceBtns.forEach((btn) => {
+      btn.disabled = true;
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+      if (btn.dataset.guess === guess) {
+        btn.classList.add("is-selected");
+      }
+    });
+
+    step2Empty.hidden = true;
+    revealElement(step2TowerCard);
+    resetTowerVisuals();
+    step2CodeCard.hidden = true;
+    step2Callback.hidden = true;
+
+    const reduced = prefersReduced();
+    if (!reduced) {
+      hint2.textContent = "Watch the lookup.";
+      step2Feedback.hidden = false;
+      step2Feedback.className = "feedback-strip";
+      step2Feedback.innerHTML = `<span class="feedback-placeholder">Java is looking for the body…</span>`;
+    }
+
+    drawStep2Connectors();
+    scrollIntoViewIfNeeded(towerStage);
+
+    const delay = reduced ? 0 : 540;
+    const startDelay = reduced ? 0 : 400;
+    const path = data.path;
+
+    function visitIndex(idx) {
+      const node = path[idx];
+      Object.values(towerNodes).forEach((el) => el.classList.remove("is-visiting"));
+
+      const isLast = idx === path.length - 1;
+      if (!isLast) {
+        towerNodes[node].classList.add("is-visiting");
+        document.querySelector(`[data-tstate="${node}"]`).textContent = "not here";
+        step2Timers.push(setTimeout(() => visitIndex(idx + 1), delay));
+      } else {
+        towerNodes[node].classList.add("is-found");
+        document.querySelector(`[data-tstate="${node}"]`).textContent = "body here";
+        renderStep2Code(methodName, data.hlLine);
+        revealElement(step2CodeCard);
+
+        if (data.callback) {
+          step2Timers.push(setTimeout(() => {
+            renderStep2Code(methodName, data.callLine);
+          }, delay));
+
+          step2Timers.push(setTimeout(() => {
+            callbackArcActive = true;
+            drawStep2Connectors();
+            towerNodes.HashSet.classList.add("is-callback");
+            document.querySelector('[data-tstate="HashSet"]').textContent = "runs add(e)";
+            step2Callback.hidden = false;
+            step2Callback.textContent = "add(e) runs HashSet.add(e): return map.put(e, PRESENT) == null;";
+            finishStep2Run(methodName, guess, isCorrect);
+          }, delay * 2));
+        } else {
+          finishStep2Run(methodName, guess, isCorrect);
+        }
+      }
+    }
+
+    if (startDelay === 0) {
+      visitIndex(0);
+    } else {
+      step2Timers.push(setTimeout(() => visitIndex(0), startDelay));
+    }
+  }
+
+  function resetStep2() {
+    clearStep2Timers();
+    activeMethod = null;
+    step2Tried.clear();
+    setProgress(2, 0, STEP2_ORDER.length, "tried");
+    hint2.textContent = "Pick a method.";
+
+    step2MethodBtns.forEach((btn) => btn.setAttribute("aria-pressed", "false"));
+    updateStep2MethodChecks(true);
+
+    step2PredictBox.hidden = true;
+    step2ChoicesGroup.classList.remove("do-next");
+    step2ChoiceBtns.forEach((btn) => {
+      btn.disabled = false;
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+    });
+
+    step2TowerCard.hidden = true;
+    step2Empty.hidden = false;
+    step2CodeCard.hidden = true;
+    step2Callback.hidden = true;
+    step2Feedback.hidden = true;
+    resetTowerVisuals();
+  }
+
+  step2MethodBtns.forEach((btn) => {
+    btn.addEventListener("click", () => chooseStep2Method(btn.dataset.method));
+  });
+  step2ChoiceBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (activeMethod) runStep2Climb(activeMethod, btn.dataset.guess);
+    });
+  });
+  document.querySelector('[data-reset="2"]').addEventListener("click", resetStep2);
+
+  // ==================== STEP 3: DEFAULT METHODS ====================
+  const hint3 = document.getElementById("hint-3");
+  const s3Pair2 = document.getElementById("s3-pair-2");
+  const s3FbA = document.getElementById("s3-fb-a");
+  const s3FbC = document.getElementById("s3-fb-c");
+  const s3FactsBox = document.getElementById("s3-facts");
+  const s3AllCodeLines = Array.from(document.querySelectorAll("[data-s3]"));
+  const s3GroupA = document.querySelector('#step-3 .predict-choices[data-call="a"]');
+  const s3GroupC = document.querySelector('#step-3 .predict-choices[data-call="c"]');
+
+  let s3Answered = { a: false, c: false };
+  let s3Timers = [];
+
+  function clearS3Timers() {
+    s3Timers.forEach((id) => clearTimeout(id));
+    s3Timers = [];
+  }
+
+  function clearS3CodeHighlights() {
+    s3AllCodeLines.forEach((el) => el.classList.remove("is-hl"));
+  }
+
+  function highlightS3Line(key) {
+    const el = document.querySelector(`[data-s3="${key}"]`);
+    if (el) el.classList.add("is-hl");
+  }
+
+  function handleStep3Guess(callId, ans) {
+    if (s3Answered[callId]) return;
+    clearS3Timers();
+
+    const group = callId === "a" ? s3GroupA : s3GroupC;
+    const buttons = Array.from(group.querySelectorAll(".choice-btn"));
+    const expected = callId === "a" ? "default" : "own";
+    const isCorrect = ans === expected;
+
+    group.classList.remove("do-next");
+    buttons.forEach((btn) => {
+      btn.disabled = true;
+      if (btn.dataset.ans === expected) {
+        btn.classList.add("is-correct");
+      } else if (btn.dataset.ans === ans && !isCorrect) {
+        btn.classList.add("is-wrong");
+      }
+    });
+
+    s3Answered[callId] = true;
+    const countDone = (s3Answered.a ? 1 : 0) + (s3Answered.c ? 1 : 0);
+    setProgress(3, countDone, 2);
+
+    const delay = prefersReduced() ? 0 : 450;
+
+    if (callId === "a") {
+      clearS3CodeHighlights();
+      highlightS3Line("iface-3");
+      s3Timers.push(setTimeout(() => highlightS3Line("arr-3"), delay));
+
+      s3FbA.className = `call-feedback ${isCorrect ? "is-ok" : "is-warn"}`;
+      s3FbA.textContent = isCorrect
+        ? "Right — ArrayList2 inherits SimpleList's default isEmpty(), which calls ArrayList2.size()."
+        : "SimpleList's default runs — ArrayList2 skips isEmpty(), so it uses the default and calls its own size().";
+      revealElement(s3FbA);
+
+      revealElement(s3Pair2);
+      s3GroupC.classList.add("do-next");
+      hint3.textContent = "Now the second question.";
+      scrollIntoViewIfNeeded(s3Pair2);
+    } else {
+      clearS3CodeHighlights();
+      highlightS3Line("cnt-4");
+
+      s3FbC.className = `call-feedback ${isCorrect ? "is-ok" : "is-warn"}`;
+      s3FbC.textContent = isCorrect
+        ? "Right — CountingList wrote its own isEmpty(), so that override runs instead of the default."
+        : "CountingList's override runs — its own isEmpty() replaces the interface's default.";
+      revealElement(s3FbC);
+
+      revealElement(s3FactsBox);
+      hint3.textContent = "Step complete — read the two facts or move to Step 4.";
+      scrollIntoViewIfNeeded(s3FactsBox);
+    }
+  }
+
+  function resetStep3() {
+    clearS3Timers();
+    s3Answered = { a: false, c: false };
+    setProgress(3, 0, 2);
+    hint3.textContent = "Answer the first question.";
+    clearS3CodeHighlights();
+
+    [s3GroupA, s3GroupC].forEach((group) => {
+      group.classList.remove("do-next");
+      group.querySelectorAll(".choice-btn").forEach((btn) => {
+        btn.disabled = false;
+        btn.classList.remove("is-correct", "is-wrong");
+      });
+    });
+    s3GroupA.classList.add("do-next");
+
+    s3FbA.hidden = true;
+    s3FbA.className = "call-feedback";
+    s3FbA.textContent = "";
+    s3FbC.hidden = true;
+    s3FbC.className = "call-feedback";
+    s3FbC.textContent = "";
+
+    s3Pair2.hidden = true;
+    s3FactsBox.hidden = true;
+  }
+
+  [s3GroupA, s3GroupC].forEach((group) => {
+    const callId = group.dataset.call;
+    group.querySelectorAll(".choice-btn").forEach((btn) => {
+      btn.addEventListener("click", () => handleStep3Guess(callId, btn.dataset.ans));
+    });
+  });
+  document.querySelector('[data-reset="3"]').addEventListener("click", resetStep3);
+
+  // ==================== STEP 4: PROGRAM TO THE INTERFACE ====================
+  const hint4 = document.getElementById("hint-4");
+  const s4RoundLabel = document.getElementById("s4-round-label");
+  const s4RoundBadge = document.getElementById("s4-round-badge");
+  const step4Code = document.getElementById("step4-code");
+  const step4Line1 = document.getElementById("step4-line1");
+  const step4Line5 = document.getElementById("step4-line5");
+  const step4Line5Note = document.getElementById("step4-line5-note");
+  const step4Line5NoteText = document.getElementById("step4-line5-note-text");
+  const step4DeclTok = document.getElementById("step4-decl-tok");
+  const step4ImplTok = document.getElementById("step4-impl-tok");
+  const s4R2Note = document.getElementById("s4-r2-note");
+  const step4PredGroup = document.getElementById("step4-pred-group");
+  const predBtns = Array.from(document.querySelectorAll("#step-4 .pred-pill"));
+  const step4Actions = document.getElementById("step4-actions");
+  const btnS4Swap = document.getElementById("btn-s4-swap");
+  const btnS4Round2 = document.getElementById("btn-s4-round2");
+  const step4Feedback = document.getElementById("step4-feedback");
+  const step4Recap = document.getElementById("step4-recap");
+
+  let s4Round = 1;           // 1 | 2
+  let s4Prediction = null;   // "1" | "2" | "all"
+  let s4Swapped = false;
+  let s4Timer = null;
+
+  function renderStep4State(animateSwap) {
+    clearTimeout(s4Timer);
+
+    const isRound1 = s4Round === 1;
+    s4RoundLabel.textContent = isRound1
+      ? "Round 1 of 2: declared as List"
+      : "Round 2 of 2: declared as ArrayList";
+    s4RoundBadge.className = `badge ${isRound1 ? "badge-iface" : "badge-concr"}`;
+    s4RoundBadge.textContent = isRound1 ? "Interface" : "Concrete";
+
+    const shownDecl = isRound1 ? "List" : (s4Swapped ? "LinkedList" : "ArrayList");
+    const shownImpl = s4Swapped ? "LinkedList" : "ArrayList";
+
+    step4DeclTok.textContent = shownDecl;
+    step4DeclTok.className = isRound1 ? "tok-iface" : "tok-concr";
+    step4ImplTok.textContent = `new ${shownImpl}<>()`;
+    step4Line1.classList.toggle("is-changed", s4Swapped);
+
+    if (isRound1) {
+      step4Line5.className = "code-line is-disallowed";
+      step4Line5Note.hidden = false;
+      step4Line5Note.className = "code-line code-subnote is-note-muted";
+      step4Line5NoteText.textContent = "✗ Not allowed: List has no trimToSize() — the compiler stops you from using ArrayList-only methods.";
+      s4R2Note.hidden = true;
+    } else {
+      s4R2Note.hidden = s4Swapped;
+      if (s4Swapped) {
+        step4Line5.className = "code-line is-error";
+        step4Line5Note.hidden = false;
+        step4Line5Note.className = "code-line code-subnote is-note-err";
+        step4Line5NoteText.textContent = "✗ LinkedList has no trimToSize()";
+      } else {
+        step4Line5.className = "code-line";
+        step4Line5Note.hidden = true;
+      }
+    }
+
+    if (animateSwap && !prefersReduced()) {
+      step4ImplTok.classList.add("is-swapping");
+      if (!isRound1) step4DeclTok.classList.add("is-swapping");
+      s4Timer = setTimeout(() => {
+        step4ImplTok.classList.remove("is-swapping");
+        step4DeclTok.classList.remove("is-swapping");
+      }, 460);
+    }
+  }
+
+  function pickStep4Prediction(pred) {
+    if (s4Swapped) return;
+    s4Prediction = pred;
+
+    step4PredGroup.classList.remove("do-next");
+    predBtns.forEach((btn) => {
+      btn.disabled = true;
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+      if (btn.dataset.pred === pred) btn.classList.add("is-selected");
+    });
+
+    step4Actions.hidden = false;
+    btnS4Round2.hidden = true;
+    btnS4Round2.classList.remove("do-next");
+    revealElement(btnS4Swap);
+    btnS4Swap.classList.add("do-next");
+
+    hint4.textContent = "Now tap Swap to new LinkedList<>().";
+    scrollIntoViewIfNeeded(btnS4Swap);
+  }
+
+  function runStep4Swap() {
+    if (s4Prediction === null || s4Swapped) return;
+    s4Swapped = true;
+
+    btnS4Swap.hidden = true;
+    btnS4Swap.classList.remove("do-next");
+
+    const expected = s4Round === 1 ? "1" : "2";
+    const isCorrect = s4Prediction === expected;
+
+    predBtns.forEach((btn) => {
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+      if (btn.dataset.pred === expected) {
+        btn.classList.add("is-correct");
+      } else if (btn.dataset.pred === s4Prediction && !isCorrect) {
+        btn.classList.add("is-wrong");
+      }
+    });
+
+    renderStep4State(true);
+    setProgress(4, s4Round, 2);
+
+    if (s4Round === 1) {
+      const lead = isCorrect ? "Right — " : "";
+      step4Feedback.className = `feedback-strip ${isCorrect ? "is-ok" : "is-warn"}`;
+      step4Feedback.innerHTML =
+        `<p class="feedback-role"><strong>${lead}Only line 1 changed.</strong> Because <code>names</code> is a <code>List</code>, the rest of the code can only use <code>List</code> methods — so it works with any <code>List</code>.</p>`;
+      revealElement(step4Feedback);
+
+      revealElement(btnS4Round2);
+      btnS4Round2.classList.add("do-next");
+      hint4.textContent = "See what changed, then move to Round 2.";
+      scrollIntoViewIfNeeded(btnS4Round2);
+    } else {
+      const lead = isCorrect ? "Right — " : "";
+      step4Feedback.className = `feedback-strip ${isCorrect ? "is-ok" : "is-warn"}`;
+      step4Feedback.innerHTML =
+        `<p class="feedback-role"><strong>${lead}2 lines:</strong> line 1 changes in two places, and line 5 no longer compiles.</p>` +
+        `<p class="feedback-summary">With List, the compiler kept you away from ArrayList-only methods, so swapping was free. With ArrayList, your code came to depend on it.</p>`;
+      revealElement(step4Feedback);
+
+      revealElement(step4Recap);
+      step4Actions.hidden = true;
+      hint4.textContent = "Step complete — read the recap below.";
+      scrollIntoViewIfNeeded(step4Recap);
+    }
+  }
+
+  function startRound2() {
+    s4Round = 2;
+    s4Prediction = null;
+    s4Swapped = false;
+
+    btnS4Round2.hidden = true;
+    btnS4Round2.classList.remove("do-next");
+    step4Actions.hidden = true;
+    step4Feedback.hidden = true;
+    step4Recap.hidden = true;
+
+    predBtns.forEach((btn) => {
+      btn.disabled = false;
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+    });
+    step4PredGroup.classList.add("do-next");
+
+    renderStep4State(false);
+    hint4.textContent = "Make a prediction for ArrayList.";
+    scrollIntoViewIfNeeded(step4Code);
+  }
+
+  function resetStep4() {
+    clearTimeout(s4Timer);
+    s4Round = 1;
+    s4Prediction = null;
+    s4Swapped = false;
+
+    setProgress(4, 0, 2);
+    hint4.textContent = "Make a prediction.";
+
+    step4ImplTok.classList.remove("is-swapping");
+    step4DeclTok.classList.remove("is-swapping");
+
+    predBtns.forEach((btn) => {
+      btn.disabled = false;
+      btn.classList.remove("is-selected", "is-correct", "is-wrong");
+    });
+    step4PredGroup.classList.add("do-next");
+
+    btnS4Swap.hidden = true;
+    btnS4Swap.classList.remove("do-next");
+    btnS4Round2.hidden = true;
+    btnS4Round2.classList.remove("do-next");
+    step4Actions.hidden = true;
+    step4Feedback.hidden = true;
+    step4Recap.hidden = true;
+
+    renderStep4State(false);
+  }
+
+  predBtns.forEach((btn) => {
+    btn.addEventListener("click", () => pickStep4Prediction(btn.dataset.pred));
+  });
+  btnS4Swap.addEventListener("click", runStep4Swap);
+  btnS4Round2.addEventListener("click", startRound2);
+  document.querySelector('[data-reset="4"]').addEventListener("click", resetStep4);
+
+  // ==================== RESIZE / ORIENTATION / INIT ====================
+  function redrawActiveConnectors() {
+    if (currentStep === 1) drawStep1Connectors();
+    if (currentStep === 2) drawStep2Connectors();
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(redrawActiveConnectors);
+    ro.observe(mapStage);
+    ro.observe(towerStage);
+  }
+  window.addEventListener("resize", redrawActiveConnectors);
+  window.addEventListener("orientationchange", () => setTimeout(redrawActiveConnectors, 120));
+
+  resetStep1();
+  resetStep2();
+  resetStep3();
+  resetStep4();
+  goToStep(1);
+})();
+</script>
+</body>
+</html>
