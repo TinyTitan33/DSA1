@@ -1,0 +1,2256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nodes on the heap — SingleLinkedList</title>
+<style>
+  :root {
+    --bg: #F3F8EE;
+    --panel: #FFFFFF;
+    --ink: #21402A;
+    --muted: #566E5B;
+    --coral: #F06A4E;
+    --coral-soft: #FDECE7;
+    --yellow: #F5C342;
+    --yellow-soft: #FEF7DC;
+    --yellow-border: #D9AC26;
+    --grey: #9AA39C;
+    --grey-soft: #F1F3F2;
+    --red: #C62828;
+    --red-soft: #FDECEC;
+    --safe-soft: #E8F5EE;
+    --border: #CFE0C8;
+    --soft: #E8F1E1;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --fade-ms: 260ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --fade-ms: 0ms;
+    }
+    *, *::before, *::after {
+      transition-duration: 0.001ms !important;
+      animation-duration: 0.001ms !important;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.42;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  button {
+    font-family: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--coral);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 8px 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Slim Top Bar */
+  .topbar {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 6px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .topbar h1 {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .top-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .step-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .step-pill {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    font-weight: 700;
+    font-size: 0.94rem;
+    transition: background-color var(--fade-ms) ease, color var(--fade-ms) ease, border-color var(--fade-ms) ease;
+  }
+
+  .step-pill.bonus-pill {
+    border-style: dashed;
+  }
+
+  .step-pill[aria-current="step"] {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+    border-style: solid;
+  }
+
+  .restart-link {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    border-radius: 8px;
+  }
+
+  .restart-link:hover {
+    color: var(--ink);
+    background: var(--soft);
+  }
+
+  /* Main 3-Zone Stage */
+  .stage {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    align-items: center;
+  }
+
+  @media (min-width: 900px), (min-width: 560px) and (max-height: 460px) {
+    .stage {
+      grid-template-columns: minmax(0, 1.45fr) minmax(250px, 1fr);
+      gap: 14px;
+    }
+  }
+
+  /* Zone 1: Diagram */
+  .diagram-zone {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 6px;
+    min-width: 0;
+  }
+
+  svg#heapSvg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+  }
+
+  .svg-fade {
+    transition: opacity var(--fade-ms) ease;
+  }
+
+  /* Right Column: Zone 2 (Story Box) + Zone 3 (Button Row) */
+  .story-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* Zone 2: Story Box */
+  .story-box {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .story-box.is-turn {
+    background: var(--yellow-soft);
+    border: 2px solid var(--yellow-border);
+  }
+
+  @keyframes turnPulse {
+    0% { box-shadow: 0 0 0 0 rgba(245, 195, 66, 0.55); }
+    55% { box-shadow: 0 0 0 6px rgba(245, 195, 66, 0.25); }
+    100% { box-shadow: 0 0 0 0 rgba(245, 195, 66, 0); }
+  }
+
+  .story-box.is-turn.pulse-once {
+    animation: turnPulse 600ms ease-out 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .story-box.is-turn.pulse-once {
+      animation: none;
+    }
+  }
+
+  .predict-badge {
+    display: inline-block;
+    align-self: flex-start;
+    background: var(--yellow);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  .code-line-box {
+    font-family: var(--font-mono);
+    font-size: 0.87rem;
+    font-weight: 700;
+    background: #F7FAF4;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--coral);
+    border-radius: 8px;
+    padding: 6px 9px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+  }
+
+  .story-box.is-turn .code-line-box {
+    background: #FFFFFF;
+  }
+
+  .code-line-box.is-throw {
+    background: var(--red-soft);
+    border-color: #E8B4B4;
+    border-left-color: var(--red);
+    color: var(--red);
+  }
+
+  .story-text {
+    margin: 0;
+    font-size: 0.97rem;
+    color: var(--ink);
+  }
+
+  .story-text.is-question {
+    font-size: 1.08rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .story-text p {
+    margin: 0;
+  }
+
+  .story-text p + p {
+    margin-top: 5px;
+  }
+
+  .story-text code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--soft);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+
+  .story-box.is-turn .story-text code {
+    background: rgba(255, 255, 255, 0.78);
+  }
+
+  /* Predict Options inside Story Box */
+  .predict-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .predict-opt {
+    min-width: 44px;
+    min-height: 48px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: #FFFFFF;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.95rem;
+    text-align: center;
+    transition: background-color var(--fade-ms) ease, border-color var(--fade-ms) ease, color var(--fade-ms) ease;
+  }
+
+  .predict-opt:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  .predict-opt[aria-pressed="true"]:not(.revealed-right):not(.revealed-wrong) {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+
+  .predict-opt.revealed-right,
+  .predict-opt.revealed-right:disabled {
+    background: var(--safe-soft);
+    border-color: var(--ink);
+    color: var(--ink);
+    font-weight: 700;
+    opacity: 1;
+  }
+
+  .predict-opt.revealed-wrong,
+  .predict-opt.revealed-wrong:disabled {
+    background: var(--red-soft);
+    border-color: var(--red);
+    color: var(--red);
+    opacity: 1;
+  }
+
+  .predict-opt:disabled {
+    cursor: default;
+  }
+
+  .predict-opt.dimmed:disabled {
+    opacity: 0.55;
+  }
+
+  @media (max-width: 559px) {
+    .predict-opts {
+      flex-direction: column;
+      gap: 5px;
+    }
+    .predict-opt {
+      width: 100%;
+    }
+  }
+
+  /* Order Cards in Step 2 inside Story Box */
+  .order-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .order-card {
+    min-height: 48px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+  }
+
+  .order-card[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+
+  .order-num {
+    min-width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1.5px solid var(--ink);
+    background: var(--bg);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-sans);
+    font-size: 0.85rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .order-card[aria-pressed="true"] .order-num {
+    background: var(--yellow);
+    color: var(--ink);
+    border-color: var(--yellow);
+  }
+
+  /* Zone 3: Button Row */
+  .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .btn {
+    min-width: 44px;
+    min-height: 46px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    font-weight: 600;
+    font-size: 0.94rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+    font-weight: 700;
+    flex: 1 1 auto;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #172E1E;
+  }
+
+  .btn-secondary {
+    background: var(--panel);
+    color: var(--ink);
+  }
+
+  /* Collapsed Code Disclosure Below */
+  .code-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .code-toggle {
+    align-self: flex-start;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .code-toggle:hover {
+    background: var(--soft);
+  }
+
+  .full-code-panel {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 0;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    line-height: 1.5;
+  }
+
+  .full-code-line {
+    display: flex;
+    gap: 10px;
+    padding: 2px 12px;
+    white-space: pre;
+    min-width: max-content;
+    border-left: 3px solid transparent;
+  }
+
+  .full-code-line .ln {
+    color: var(--muted);
+    width: 18px;
+    text-align: right;
+    user-select: none;
+    flex-shrink: 0;
+  }
+
+  .full-code-line.hl {
+    background: var(--yellow-soft);
+    border-left-color: var(--coral);
+    font-weight: 700;
+  }
+
+  .full-code-line.hl-err {
+    background: var(--red-soft);
+    border-left-color: var(--red);
+    font-weight: 700;
+  }
+
+  /* Narrow phones (320px / 360px) compact tuning */
+  @media (max-width: 559px) {
+    .app {
+      padding: 4px 8px 10px;
+      gap: 5px;
+    }
+    .topbar {
+      padding: 4px 8px;
+      gap: 3px;
+    }
+    .topbar h1 {
+      font-size: 0.92rem;
+      line-height: 1.2;
+    }
+    .step-pill {
+      padding: 0 9px;
+      font-size: 0.88rem;
+    }
+    .restart-link {
+      padding: 4px 6px;
+      font-size: 0.84rem;
+    }
+    .diagram-zone {
+      padding: 3px;
+    }
+    .stage {
+      gap: 5px;
+    }
+    .story-col {
+      gap: 5px;
+    }
+    .story-box {
+      padding: 7px 10px;
+      gap: 5px;
+    }
+    .story-text {
+      font-size: 0.94rem;
+      line-height: 1.35;
+    }
+    .story-text.is-question {
+      font-size: 1.04rem;
+    }
+    .predict-opt, .order-card {
+      min-height: 48px;
+      padding: 6px 10px;
+    }
+  }
+
+  /* Phone Landscape Compactness (640x360) */
+  @media (max-height: 460px) {
+    .app {
+      padding: 5px 8px 8px;
+      gap: 5px;
+    }
+    .topbar {
+      padding: 4px 10px;
+      gap: 4px;
+    }
+    .topbar h1 {
+      font-size: 0.88rem;
+    }
+    .step-pill {
+      padding: 0 9px;
+      font-size: 0.88rem;
+    }
+    .restart-link {
+      padding: 4px 6px;
+      font-size: 0.84rem;
+    }
+    .diagram-zone {
+      padding: 4px;
+    }
+    .story-box {
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .story-text {
+      font-size: 0.94rem;
+    }
+    .code-line-box {
+      padding: 5px 8px;
+      font-size: 0.84rem;
+    }
+    .btn {
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+    .button-row {
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+    .predict-opt {
+      min-height: 48px;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <h1>Nodes on the heap — SingleLinkedList</h1>
+    <div class="top-right">
+      <nav class="step-pills" id="stepPills" aria-label="Steps"></nav>
+      <button type="button" class="restart-link" id="btnRestart">↺ Restart step</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- Zone 1: Diagram -->
+    <section class="diagram-zone" id="diagramZone">
+      <svg id="heapSvg" viewBox="0 0 640 256" role="group" aria-label="Heap memory diagram showing variables and nodes">
+        <defs>
+          <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#21402A"></path>
+          </marker>
+          <marker id="arr-coral" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#F06A4E"></path>
+          </marker>
+          <marker id="arr-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#9AA39C"></path>
+          </marker>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#C62828"></path>
+          </marker>
+        </defs>
+        <g id="svgFrame"></g>
+        <g id="svgArrows"></g>
+        <g id="svgNodes"></g>
+        <g id="svgVars"></g>
+        <g id="svgLabels"></g>
+      </svg>
+    </section>
+
+    <!-- Zone 2 + Zone 3 -->
+    <div class="story-col">
+      <section class="story-box" id="storyBox" aria-live="polite">
+        <span class="predict-badge" id="predictBadge" hidden>PREDICT</span>
+        <div class="code-line-box" id="lineBox"></div>
+        <div class="story-text" id="storyText"></div>
+        <div id="interactiveSlot"></div>
+      </section>
+
+      <div class="button-row" id="buttonRow"></div>
+    </div>
+  </main>
+
+  <footer class="code-footer">
+    <button type="button" class="code-toggle" id="btnShowCode" aria-expanded="false" aria-controls="fullCodePanel">Show all code</button>
+    <div class="full-code-panel" id="fullCodePanel" hidden></div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+  const STEP_DEFS = [
+    { id: 1, label: "1", aria: "Step 1: What a list is", bonus: false },
+    { id: 2, label: "2", aria: "Step 2: insertAfter order matters", bonus: false },
+    { id: 3, label: "3", aria: "Step 3: deleteNext", bonus: false },
+    { id: 4, label: "4", aria: "Step 4: Why a sentinel", bonus: false },
+    { id: 5, label: "Bonus", aria: "Bonus: Two O(1) tricks", bonus: true }
+  ];
+
+  const state = {
+    step: 1,
+    frame: 0,
+    isNarrow: false,
+    codeOpen: false,
+    lastFrameKey: "",
+
+    // Predictions keyed by "step-frame"
+    picks: {},
+
+    // Step 2 order & branch tracking
+    s2Order: [], // ["thisNext", "nNext"] or ["nNext", "thisNext"]
+    s2Branch: null, // "right" | "wrong"
+    s2FirstBranch: null, // "right" | "wrong"
+    s2Swapped: false
+  };
+
+  // DOM
+  const elPills = document.getElementById("stepPills");
+  const elBtnRestart = document.getElementById("btnRestart");
+  const elDiagramZone = document.getElementById("diagramZone");
+  const elSvg = document.getElementById("heapSvg");
+  const elSvgFrame = document.getElementById("svgFrame");
+  const elSvgArrows = document.getElementById("svgArrows");
+  const elSvgNodes = document.getElementById("svgNodes");
+  const elSvgVars = document.getElementById("svgVars");
+  const elSvgLabels = document.getElementById("svgLabels");
+  const elStoryBox = document.getElementById("storyBox");
+  const elPredictBadge = document.getElementById("predictBadge");
+  const elLineBox = document.getElementById("lineBox");
+  const elStoryText = document.getElementById("storyText");
+  const elSlot = document.getElementById("interactiveSlot");
+  const elBtnRow = document.getElementById("buttonRow");
+  const elBtnCode = document.getElementById("btnShowCode");
+  const elCodePanel = document.getElementById("fullCodePanel");
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) {
+        el.setAttribute(k, String(attrs[k]));
+      }
+    }
+    return el;
+  }
+
+  function makeBtn(label, cls, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn" + (cls ? " " + cls : "");
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function clearStepState(stepId) {
+    Object.keys(state.picks).forEach((k) => {
+      if (k.startsWith(stepId + "-")) delete state.picks[k];
+    });
+    if (stepId === 2) {
+      state.s2Order = [];
+      state.s2Branch = null;
+      state.s2FirstBranch = null;
+      state.s2Swapped = false;
+    }
+  }
+
+  function resetAll() {
+    state.step = 1;
+    state.frame = 0;
+    state.picks = {};
+    state.s2Order = [];
+    state.s2Branch = null;
+    state.s2FirstBranch = null;
+    state.s2Swapped = false;
+    state.lastFrameKey = "";
+  }
+
+  // ---- SVG Drawing Helpers ----
+  function getCfg(customH) {
+    if (state.isNarrow) {
+      return {
+        narrow: true,
+        vw: 340,
+        vh: customH || 242,
+        nodeW: 96,
+        nodeH: 50,
+        elemW: 56
+      };
+    }
+    return {
+      narrow: false,
+      vw: 640,
+      vh: customH || 256,
+      nodeW: 100,
+      nodeH: 54,
+      elemW: 60
+    };
+  }
+
+  function colorFor(tone) {
+    if (tone === "coral") return "#F06A4E";
+    if (tone === "grey") return "#9AA39C";
+    if (tone === "red") return "#C62828";
+    return "#21402A";
+  }
+
+  function markerFor(tone) {
+    if (tone === "coral") return "url(#arr-coral)";
+    if (tone === "grey") return "url(#arr-grey)";
+    if (tone === "red") return "url(#arr-red)";
+    return "url(#arr-ink)";
+  }
+
+  function initSvg(cfg) {
+    elSvg.setAttribute("viewBox", `0 0 ${cfg.vw} ${cfg.vh}`);
+    elSvgFrame.innerHTML = "";
+    elSvgArrows.innerHTML = "";
+    elSvgNodes.innerHTML = "";
+    elSvgVars.innerHTML = "";
+    elSvgLabels.innerHTML = "";
+
+    if (cfg.narrow) {
+      elSvgFrame.appendChild(svgEl("rect", {
+        x: 6, y: 5, width: cfg.vw - 12, height: 52, rx: 10,
+        fill: "#F3F8EE", stroke: "#CFE0C8", "stroke-width": 1.2
+      }));
+      const vt = svgEl("text", {
+        x: 14, y: 17, "font-size": 10.5, "font-weight": 700, fill: "#566E5B"
+      });
+      vt.textContent = "VARIABLES";
+      elSvgFrame.appendChild(vt);
+
+      elSvgFrame.appendChild(svgEl("line", {
+        x1: 8, y1: 62, x2: cfg.vw - 8, y2: 62,
+        stroke: "#CFE0C8", "stroke-width": 1.4, "stroke-dasharray": "5 5"
+      }));
+      const ht = svgEl("text", {
+        x: cfg.vw - 12, y: 74, "text-anchor": "end", "font-size": 10.5, "font-weight": 700, fill: "#566E5B"
+      });
+      ht.textContent = "HEAP";
+      elSvgFrame.appendChild(ht);
+    } else {
+      elSvgFrame.appendChild(svgEl("rect", {
+        x: 8, y: 8, width: 92, height: cfg.vh - 16, rx: 10,
+        fill: "#F3F8EE", stroke: "#CFE0C8", "stroke-width": 1.2
+      }));
+      const vt = svgEl("text", {
+        x: 54, y: 24, "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: "#566E5B"
+      });
+      vt.textContent = "VARS";
+      elSvgFrame.appendChild(vt);
+
+      elSvgFrame.appendChild(svgEl("line", {
+        x1: 108, y1: 12, x2: 108, y2: cfg.vh - 12,
+        stroke: "#CFE0C8", "stroke-width": 1.4, "stroke-dasharray": "5 5"
+      }));
+      const ht = svgEl("text", {
+        x: 118, y: 24, "font-size": 11, "font-weight": 700, fill: "#566E5B"
+      });
+      ht.textContent = "HEAP";
+      elSvgFrame.appendChild(ht);
+    }
+  }
+
+  function drawNode(cfg, n) {
+    const w = cfg.nodeW;
+    const h = cfg.nodeH;
+    const ew = cfg.elemW;
+    const nw = w - ew;
+
+    let fill = "#FFFFFF";
+    let stroke = "#21402A";
+    let dash = "";
+    let op = 1;
+
+    if (n.isSentinel) {
+      fill = "#E7ECE8";
+      stroke = "#566E5B";
+    } else if (n.tone === "yellow") {
+      fill = "#FEF7DC";
+      stroke = "#C79716";
+    } else if (n.tone === "coral") {
+      fill = "#FDECE7";
+      stroke = "#F06A4E";
+    } else if (n.tone === "grey") {
+      fill = "#F1F3F2";
+      stroke = "#9AA39C";
+      dash = "5 4";
+      op = 0.48;
+    } else if (n.tone === "red") {
+      fill = "#FDECEC";
+      stroke = "#C62828";
+    }
+
+    const g = svgEl("g", { class: "svg-fade", opacity: op });
+
+    const rect = svgEl("rect", {
+      x: n.x, y: n.y, width: w, height: h, rx: 10,
+      fill: fill, stroke: stroke, "stroke-width": 2
+    });
+    if (dash) rect.setAttribute("stroke-dasharray", dash);
+    g.appendChild(rect);
+
+    g.appendChild(svgEl("line", {
+      x1: n.x + ew, y1: n.y, x2: n.x + ew, y2: n.y + h,
+      stroke: stroke, "stroke-width": 1.4
+    }));
+
+    const hdrY = cfg.narrow ? 16 : 17;
+    g.appendChild(svgEl("line", {
+      x1: n.x, y1: n.y + hdrY, x2: n.x + w, y2: n.y + hdrY,
+      stroke: "#CFE0C8", "stroke-width": 1
+    }));
+
+    const lblSize = 11.8;
+    const l1 = svgEl("text", {
+      x: n.x + ew / 2, y: n.y + (cfg.narrow ? 12 : 12.5),
+      "text-anchor": "middle", "font-size": lblSize, "font-weight": 700, fill: "#566E5B"
+    });
+    l1.textContent = "element";
+    g.appendChild(l1);
+
+    const l2 = svgEl("text", {
+      x: n.x + ew + nw / 2, y: n.y + (cfg.narrow ? 12 : 12.5),
+      "text-anchor": "middle", "font-size": lblSize, "font-weight": 700, fill: "#566E5B"
+    });
+    l2.textContent = "next";
+    g.appendChild(l2);
+
+    const val = svgEl("text", {
+      x: n.x + ew / 2,
+      y: n.y + (cfg.narrow ? 39 : 42),
+      "text-anchor": "middle",
+      "font-size": n.isSentinel ? 13 : 20,
+      "font-weight": 800,
+      fill: n.tone === "grey" ? "#566E5B" : "#21402A"
+    });
+    val.textContent = n.elem;
+    g.appendChild(val);
+
+    g.appendChild(svgEl("circle", {
+      cx: n.x + ew + nw / 2,
+      cy: n.y + (cfg.narrow ? 33 : 35),
+      r: 4,
+      fill: n.tone === "red" ? "#C62828" : (n.tone === "grey" ? "#9AA39C" : "#21402A")
+    }));
+
+    if (n.badge) {
+      const bw = Math.max(54, n.badge.length * 7.6 + 14);
+      const bx = n.x + w / 2 - bw / 2;
+      const by = n.y - 20;
+      g.appendChild(svgEl("rect", {
+        x: bx, y: by, width: bw, height: 17, rx: 8,
+        fill: "#F1F3F2", stroke: "#9AA39C", "stroke-width": 1.2
+      }));
+      const bt = svgEl("text", {
+        x: n.x + w / 2, y: by + 12,
+        "text-anchor": "middle", "font-size": 11, "font-weight": 700, fill: "#46504A"
+      });
+      bt.textContent = n.badge;
+      g.appendChild(bt);
+    }
+
+    elSvgNodes.appendChild(g);
+  }
+
+  function dotPos(cfg, n) {
+    return {
+      x: n.x + cfg.elemW + (cfg.nodeW - cfg.elemW) / 2,
+      y: n.y + (cfg.narrow ? 33 : 35)
+    };
+  }
+
+  function drawLink(cfg, fromN, toN, tone, opts) {
+    const o = opts || {};
+    const s = dotPos(cfg, fromN);
+    const sx = s.x;
+    const sy = s.y;
+    let ex = toN.x - 3;
+    let ey = toN.y + (o.enterY != null ? o.enterY : cfg.nodeH * 0.52);
+    let d;
+
+    if (o.snakeRightDown) {
+      // Drop down on the right side from Row 1 Right to Row 2 Right
+      const outX = Math.max(fromN.x, toN.x) + cfg.nodeW + 18;
+      const tx = toN.x + cfg.nodeW - 22;
+      const ty = toN.y - 3;
+      const midY = (fromN.y + cfg.nodeH + toN.y) / 2;
+      d = `M ${sx} ${sy} C ${outX} ${sy}, ${outX} ${midY}, ${tx + 14} ${midY} Q ${tx} ${midY}, ${tx} ${ty}`;
+    } else if (o.snakeRightToLeft) {
+      // Row 2 Right -> Left (arrow pointing left into toN's bottom/right-element area)
+      const tx = toN.x + cfg.elemW + 6;
+      const ty = toN.y + cfg.nodeH + 3;
+      const botY = Math.max(fromN.y, toN.y) + cfg.nodeH + 18;
+      d = `M ${sx} ${sy} C ${sx} ${botY}, ${tx + 34} ${botY}, ${tx} ${ty}`;
+    } else if (o.arcUp) {
+      const topY = Math.min(sy, ey) - o.arcUp;
+      d = `M ${sx} ${sy} C ${sx + 20} ${topY}, ${ex - 20} ${topY}, ${ex} ${ey}`;
+    } else if (o.diagFromLeft) {
+      // Clean straight/gentle curve from Row 1 Left to Row 2 Right
+      const midX = (sx + ex) / 2;
+      d = `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ey}, ${ex} ${ey}`;
+    } else if (ex >= fromN.x + cfg.nodeW + 10) {
+      const dx = ex - sx;
+      d = `M ${sx} ${sy} C ${sx + Math.max(20, dx * 0.45)} ${sy}, ${ex - Math.max(20, dx * 0.45)} ${ey}, ${ex} ${ey}`;
+    } else if (Math.abs(toN.y - fromN.y) >= cfg.nodeH + 14) {
+      const midY = toN.y > fromN.y
+        ? (fromN.y + cfg.nodeH + toN.y) / 2
+        : (toN.y + cfg.nodeH + fromN.y) / 2;
+      d = `M ${sx} ${sy} C ${sx + 24} ${midY}, ${ex - 28} ${midY}, ${ex} ${ey}`;
+    } else {
+      const midY = Math.max(fromN.y, toN.y) + cfg.nodeH + 26;
+      d = `M ${sx} ${sy} C ${sx + 34} ${midY}, ${ex - 34} ${midY}, ${ex} ${ey}`;
+    }
+
+    const p = svgEl("path", {
+      class: "svg-fade",
+      d: d,
+      fill: "none",
+      stroke: colorFor(tone),
+      "stroke-width": tone === "coral" || tone === "red" ? 2.8 : 2.1,
+      "marker-end": markerFor(tone),
+      opacity: tone === "grey" ? 0.5 : 1
+    });
+    if (tone === "grey") p.setAttribute("stroke-dasharray", "5 4");
+    elSvgArrows.appendChild(p);
+  }
+
+  function drawSelfLoop(cfg, n) {
+    const s = dotPos(cfg, n);
+    const rx = n.x + cfg.nodeW + 20;
+    const by = n.y + cfg.nodeH + 18;
+    const tx = n.x + 34;
+    const ty = n.y + cfg.nodeH + 3;
+    const d = `M ${s.x} ${s.y} C ${rx} ${s.y}, ${rx} ${by}, ${n.x + cfg.nodeW - 12} ${by} L ${tx + 8} ${by} Q ${tx} ${by}, ${tx} ${ty}`;
+    elSvgArrows.appendChild(svgEl("path", {
+      "data-self-loop": "true",
+      d: d,
+      fill: "none",
+      stroke: "#C62828",
+      "stroke-width": 2.8,
+      "marker-end": "url(#arr-red)"
+    }));
+    const t = svgEl("text", {
+      x: n.x + cfg.nodeW / 2 + 4, y: by + 14,
+      "text-anchor": "middle", "font-size": 12, "font-weight": 800, fill: "#C62828"
+    });
+    t.textContent = n.elem + ".next = " + n.elem;
+    elSvgLabels.appendChild(t);
+  }
+
+  function drawNullTail(cfg, n, tone) {
+    const s = dotPos(cfg, n);
+    const barX = Math.min(cfg.vw - 14, n.x + cfg.nodeW + 18);
+    const col = colorFor(tone);
+    const g = svgEl("g", { opacity: tone === "grey" ? 0.5 : 1 });
+    const ln = svgEl("line", {
+      x1: s.x, y1: s.y, x2: barX, y2: s.y,
+      stroke: col, "stroke-width": tone === "coral" || tone === "red" ? 2.6 : 2
+    });
+    if (tone === "grey") ln.setAttribute("stroke-dasharray", "4 4");
+    g.appendChild(ln);
+    g.appendChild(svgEl("line", {
+      x1: barX, y1: s.y - 9, x2: barX, y2: s.y + 9,
+      stroke: col, "stroke-width": 2.6
+    }));
+    const t = svgEl("text", {
+      x: barX, y: s.y + 19,
+      "text-anchor": "middle", "font-size": 11.8, "font-weight": 700,
+      fill: tone === "red" ? "#C62828" : (tone === "coral" ? "#F06A4E" : "#566E5B")
+    });
+    t.textContent = "null";
+    g.appendChild(t);
+    elSvgArrows.appendChild(g);
+  }
+
+  function drawVar(cfg, v) {
+    const col = colorFor(v.tone || "ink");
+    const bg = v.tone === "coral" ? "#FDECE7"
+      : (v.tone === "yellow" ? "#FEF7DC"
+        : (v.tone === "red" ? "#FDECEC" : "#E8F1E1"));
+
+    let x, y, w, h;
+    if (cfg.narrow) {
+      const count = Math.max(1, v.total || 1);
+      const avail = cfg.vw - 24;
+      const gap = 8;
+      w = Math.min(96, Math.floor((avail - gap * (count - 1)) / count));
+      h = 28;
+      x = 12 + (v.slot || 0) * (w + gap);
+      y = 23;
+    } else {
+      x = 15;
+      w = 78;
+      h = 34;
+      y = 38 + (v.slot || 0) * 60;
+    }
+
+    const g = svgEl("g");
+    g.appendChild(svgEl("rect", {
+      x: x, y: y, width: w, height: h, rx: 8,
+      fill: bg, stroke: col, "stroke-width": 1.8
+    }));
+
+    const lbl = v.isChip ? `${v.name}=${v.chipVal}` : v.name;
+    const fsize = cfg.narrow ? (lbl.length > 6 ? 14.5 : 16.5) : (lbl.length > 6 ? 14.5 : 17);
+    const t = svgEl("text", {
+      x: x + w / 2,
+      y: y + (cfg.narrow ? 19.5 : 23),
+      "text-anchor": "middle",
+      "font-family": MONO,
+      "font-size": fsize,
+      "font-weight": 800,
+      fill: col
+    });
+    t.textContent = lbl;
+    g.appendChild(t);
+
+    if (v.note) {
+      const nt = svgEl("text", {
+        x: cfg.narrow ? x + 2 : x + w / 2,
+        y: y + h + 11,
+        "text-anchor": cfg.narrow ? "start" : "middle",
+        "font-size": 11.2,
+        "font-weight": 700,
+        fill: col
+      });
+      nt.textContent = v.note;
+      g.appendChild(nt);
+    }
+
+    elSvgVars.appendChild(g);
+    if (v.isChip) return;
+
+    if (cfg.narrow) {
+      const sx = v.note ? x + w - 14 : x + w / 2;
+      const sy = y + h;
+      if (v.isNull) {
+        const barY = sy + 12;
+        elSvgArrows.appendChild(svgEl("line", { x1: sx, y1: sy, x2: sx, y2: barY, stroke: col, "stroke-width": 2.2 }));
+        elSvgArrows.appendChild(svgEl("line", { x1: sx - 9, y1: barY, x2: sx + 9, y2: barY, stroke: col, "stroke-width": 2.6 }));
+        const nt = svgEl("text", { x: sx + 14, y: barY + 4, "font-size": 12.5, "font-weight": 800, fill: col });
+        nt.textContent = "null";
+        elSvgLabels.appendChild(nt);
+      } else if (v.target) {
+        if (v.routeRightToBottom) {
+          // Route straight down on the far right outside Row 1 Right node, into Row 2 Right node's top-right
+          const laneX = cfg.vw - 14;
+          const tx = v.target.x + cfg.nodeW - 18;
+          const ty = v.target.y - 3;
+          const d = `M ${sx} ${sy} C ${laneX} ${sy + 14}, ${laneX} ${ty - 24}, ${tx} ${ty}`;
+          elSvgArrows.appendChild(svgEl("path", {
+            d: d, fill: "none", stroke: col,
+            "stroke-width": v.tone === "coral" || v.tone === "red" ? 2.6 : 2.1,
+            "marker-end": markerFor(v.tone || "ink")
+          }));
+        } else if (v.arcAboveNarrow) {
+          // Arc cleanly over Row 1 Left node (above any badge) to Row 1 Right node
+          const tx = v.target.x + 22;
+          const ty = v.target.y - 3;
+          const d = `M ${sx} ${sy} C ${sx + 10} ${sy + 16}, ${tx - 30} ${ty - 26}, ${tx} ${ty}`;
+          elSvgArrows.appendChild(svgEl("path", {
+            d: d, fill: "none", stroke: col,
+            "stroke-width": v.tone === "coral" || v.tone === "red" ? 2.6 : 2.1,
+            "marker-end": markerFor(v.tone || "ink")
+          }));
+        } else {
+          const tx = v.target.x + (v.enterX != null ? v.enterX : cfg.elemW / 2 + ((v.slot || 0) % 2 === 0 ? -8 : 8));
+          const ty = v.target.y - 3;
+          const midY = sy + Math.max(12, (ty - sy) * 0.45);
+          const d = `M ${sx} ${sy} C ${sx} ${midY}, ${tx} ${ty - 12}, ${tx} ${ty}`;
+          elSvgArrows.appendChild(svgEl("path", {
+            d: d, fill: "none", stroke: col,
+            "stroke-width": v.tone === "coral" || v.tone === "red" ? 2.6 : 2.1,
+            "marker-end": markerFor(v.tone || "ink")
+          }));
+        }
+      }
+    } else {
+      const sx = x + w;
+      const sy = y + h / 2;
+      if (v.isNull) {
+        const barX = 136;
+        elSvgArrows.appendChild(svgEl("line", { x1: sx, y1: sy, x2: barX, y2: sy, stroke: col, "stroke-width": 2.4 }));
+        elSvgArrows.appendChild(svgEl("line", { x1: barX, y1: sy - 11, x2: barX, y2: sy + 11, stroke: col, "stroke-width": 2.8 }));
+        const nt = svgEl("text", { x: barX + 10, y: sy + 4, "font-size": 13, "font-weight": 800, fill: col });
+        nt.textContent = "null";
+        elSvgLabels.appendChild(nt);
+      } else if (v.target) {
+        if (v.arcAboveNode) {
+          // Arc high above Row 1 nodes cleanly down into target's top-left
+          const tx = v.target.x + 16;
+          const ty = v.target.y - 3;
+          const d = `M ${sx} ${sy} C ${sx + 60} ${sy - 28}, ${tx - 40} ${sy - 28}, ${tx} ${ty}`;
+          elSvgArrows.appendChild(svgEl("path", {
+            d: d, fill: "none", stroke: col,
+            "stroke-width": v.tone === "coral" || v.tone === "red" ? 2.6 : 2.1,
+            "marker-end": markerFor(v.tone || "ink")
+          }));
+        } else {
+          const tx = v.target.x - 3;
+          const ty = v.target.y + (v.enterY != null ? v.enterY : 26);
+          const midX = sx + Math.min(44, Math.max(20, (tx - sx) * 0.45));
+          const d = `M ${sx} ${sy} C ${midX} ${sy}, ${tx - 24} ${ty}, ${tx} ${ty}`;
+          elSvgArrows.appendChild(svgEl("path", {
+            d: d, fill: "none", stroke: col,
+            "stroke-width": v.tone === "coral" || v.tone === "red" ? 2.6 : 2.1,
+            "marker-end": markerFor(v.tone || "ink")
+          }));
+        }
+      }
+    }
+  }
+
+  // ---- Story & Code Rendering ----
+  function setStoryBoxMode(isTurn) {
+    const key = `${state.step}-${state.frame}-${state.s2Branch || ""}`;
+    const isNewFrame = key !== state.lastFrameKey;
+    state.lastFrameKey = key;
+
+    elPredictBadge.hidden = !isTurn;
+    elStoryText.className = "story-text" + (isTurn ? " is-question" : "");
+    elStoryBox.classList.toggle("is-turn", Boolean(isTurn));
+
+    if (isTurn && isNewFrame) {
+      elStoryBox.classList.remove("pulse-once");
+      void elStoryBox.offsetWidth;
+      elStoryBox.classList.add("pulse-once");
+    } else if (!isTurn) {
+      elStoryBox.classList.remove("pulse-once");
+    }
+  }
+
+  function setStoryLine(text, isThrow) {
+    elLineBox.textContent = text;
+    elLineBox.className = "code-line-box" + (isThrow ? " is-throw" : "");
+  }
+
+  function setStoryParagraphs(parts) {
+    elStoryText.innerHTML = "";
+    parts.forEach((html) => {
+      const p = document.createElement("p");
+      p.innerHTML = html;
+      elStoryText.appendChild(p);
+    });
+  }
+
+  function renderFullCode(lines, hlIndex, isThrow) {
+    elCodePanel.innerHTML = "";
+    lines.forEach((txt, idx) => {
+      const row = document.createElement("div");
+      row.className = "full-code-line" + (idx === hlIndex ? (isThrow ? " hl-err" : " hl") : "");
+      const ln = document.createElement("span");
+      ln.className = "ln";
+      ln.textContent = String(idx + 1);
+      const sp = document.createElement("span");
+      sp.textContent = txt;
+      row.appendChild(ln);
+      row.appendChild(sp);
+      elCodePanel.appendChild(row);
+    });
+  }
+
+  function renderPredict(key, options, correctId, revealed) {
+    const picked = state.picks[key] || null;
+    const wrap = document.createElement("div");
+    wrap.className = "predict-opts";
+    options.forEach((o) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "predict-opt";
+      b.textContent = o.label;
+      b.setAttribute("aria-pressed", String(picked === o.id));
+      b.disabled = revealed;
+      if (revealed) {
+        if (o.id === correctId) b.classList.add("revealed-right");
+        else if (o.id === picked) b.classList.add("revealed-wrong");
+        else b.classList.add("dimmed");
+      }
+      b.addEventListener("click", () => {
+        state.picks[key] = o.id;
+        render();
+      });
+      wrap.appendChild(b);
+    });
+    elSlot.appendChild(wrap);
+    return picked;
+  }
+
+  function choiceLead(key, options, correctId, correctionText) {
+    const picked = state.picks[key];
+    const obj = options.find((o) => o.id === picked);
+    const label = obj ? obj.label : "";
+    if (picked === correctId) {
+      return `You said ${label} — right.`;
+    }
+    return `You said ${label} — actually ${correctionText}`;
+  }
+
+  function renderButtons(opts) {
+    elBtnRow.innerHTML = "";
+    const back = makeBtn("◂ Back", "btn-secondary", opts.onBack);
+    back.disabled = !opts.canBack;
+    elBtnRow.appendChild(back);
+
+    if (opts.extraSecondary) {
+      elBtnRow.appendChild(opts.extraSecondary);
+    }
+
+    const next = makeBtn(opts.nextLabel || "Next ▸", "btn-primary", opts.onNext);
+    next.disabled = !opts.canNext;
+    elBtnRow.appendChild(next);
+  }
+
+  // ---- STEP 1: What a list is ----
+  function renderStep1() {
+    const f = state.frame;
+    const cfg = getCfg(state.isNarrow ? 222 : 256);
+    initSvg(cfg);
+
+    const code = [
+      "public class SingleLinkedList<E> {",
+      "    private E element;",
+      "    private SingleLinkedList<E> next;",
+      "    public SingleLinkedList(E x) { element = x; next = null; }",
+      "    public static void main(String[] args) {",
+      "        SingleLinkedList<String> L = null;",
+      "        L = new SingleLinkedList<>(\"A\");",
+      "        L.next = new SingleLinkedList<>(\"B\");",
+      "        L.next.next = new SingleLinkedList<>(\"C\");",
+      "        L = L.next;",
+      "    }",
+      "}"
+    ];
+
+    const pos = cfg.narrow
+      ? { A: { x: 16, y: 92 }, B: { x: 202, y: 92 }, C: { x: 202, y: 164 } }
+      : { A: { x: 136, y: 84 }, B: { x: 296, y: 140 }, C: { x: 456, y: 84 } };
+
+    const A = { ...pos.A, elem: "A" };
+    const B = { ...pos.B, elem: "B" };
+    const C = { ...pos.C, elem: "C" };
+
+    const opts = [
+      { id: "abc", label: "A, B, C" },
+      { id: "bc", label: "B, C" },
+      { id: "b", label: "Only B" }
+    ];
+
+    const isTurn = f === 4;
+    setStoryBoxMode(isTurn);
+
+    if (f === 0) {
+      drawVar(cfg, { name: "L", slot: 0, total: 1, isNull: true, tone: "ink" });
+      setStoryLine("SingleLinkedList<String> L = null;", false);
+      setStoryParagraphs(["A list is built from nodes. Each node is a separate object with an <code>element</code> and a <code>next</code> reference."]);
+      renderFullCode(code, 5, false);
+    } else if (f === 1) {
+      drawVar(cfg, { name: "L", slot: 0, total: 1, target: A, tone: "coral" });
+      drawNullTail(cfg, A, "ink");
+      drawNode(cfg, { ...A, tone: "yellow" });
+      setStoryLine('L = new SingleLinkedList<>("A");', false);
+      setStoryParagraphs(["A new node holding A is created on the heap, and L points to it."]);
+      renderFullCode(code, 6, false);
+    } else if (f === 2) {
+      drawVar(cfg, { name: "L", slot: 0, total: 1, target: A, tone: "ink" });
+      drawLink(cfg, A, B, "coral");
+      drawNullTail(cfg, B, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "yellow" });
+      setStoryLine('L.next = new SingleLinkedList<>("B");', false);
+      setStoryParagraphs(["B is created as a second object, and A's <code>next</code> points to B."]);
+      renderFullCode(code, 7, false);
+    } else if (f === 3 || f === 4) {
+      drawVar(cfg, { name: "L", slot: 0, total: 1, target: A, tone: "ink" });
+      drawLink(cfg, A, B, "ink");
+      drawLink(cfg, B, C, f === 3 ? "coral" : "ink", cfg.narrow ? { snakeRightDown: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: f === 3 ? "yellow" : "ink" });
+      if (f === 3) {
+        setStoryLine('L.next.next = new SingleLinkedList<>("C");', false);
+        setStoryParagraphs(["L points to the first node; each <code>next</code> points to the one after."]);
+        renderFullCode(code, 8, false);
+      } else {
+        setStoryLine("L = L.next;", false);
+        setStoryParagraphs(["Next we run <code>L = L.next;</code>. What does the list contain then?"]);
+        renderFullCode(code, 9, false);
+        renderPredict("1-4", opts, "bc", false);
+      }
+    } else if (f === 5) {
+      drawVar(cfg, {
+        name: "L", slot: 0, total: 1, target: B, tone: "coral",
+        arcAboveNode: !cfg.narrow,
+        arcAboveNarrow: cfg.narrow
+      });
+      drawLink(cfg, A, B, "grey");
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightDown: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "grey", badge: "garbage" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+      setStoryLine("L = L.next;", false);
+      const lead = choiceLead("1-4", opts, "bc", "it contains B, C.");
+      setStoryParagraphs([`${lead} The list is only a reference to its first node. Move L and A becomes <strong>garbage</strong>: nothing points to it, so Java frees it automatically.`]);
+      renderFullCode(code, 9, false);
+      renderPredict("1-4", opts, "bc", true);
+    }
+
+    const picked = Boolean(state.picks["1-4"]);
+    const canNext = f !== 4 || picked;
+    const nextLbl = f === 4 && !picked ? "Pick an answer first" : (f === 5 ? "Next step ▸" : "Next ▸");
+    renderButtons({
+      canBack: f > 0,
+      canNext: canNext,
+      nextLabel: nextLbl,
+      onBack: () => { state.frame -= 1; render(); },
+      onNext: () => {
+        if (f < 5) { state.frame += 1; render(); }
+        else { state.step = 2; state.frame = 0; render(); }
+      }
+    });
+  }
+
+  // ---- STEP 2: insertAfter: order matters ----
+  function renderStep2() {
+    const f = state.frame;
+    const cfg = getCfg(state.isNarrow ? 250 : 258);
+    initSvg(cfg);
+
+    // Desktop: X is clearly below gap between A and B, with B far enough right so X -> B is long and clear!
+    // Phone (snake): A (16, 88), X (202, 88), B (202, 184), C (16, 184) => zero crossings on every frame!
+    const pos = cfg.narrow
+      ? { A: { x: 16, y: 88 }, X: { x: 202, y: 88 }, B: { x: 202, y: 184 }, C: { x: 16, y: 184 } }
+      : { A: { x: 122, y: 52 }, X: { x: 220, y: 158 }, B: { x: 368, y: 62 }, C: { x: 500, y: 122 } };
+
+    const A = { ...pos.A, elem: "A" };
+    const B = { ...pos.B, elem: "B" };
+    const C = { ...pos.C, elem: "C" };
+    const X = { ...pos.X, elem: "X" };
+
+    const l1 = state.s2Order[0] === "nNext" ? "    n.next = this.next;" : (state.s2Order[0] === "thisNext" ? "    this.next = n;" : "    // 1. choose first line");
+    const l2 = state.s2Order[1] === "nNext" ? "    n.next = this.next;" : (state.s2Order[1] === "thisNext" ? "    this.next = n;" : "    // 2. choose second line");
+
+    const code = [
+      "// Call: p.insertAfter(\"X\");",
+      "public void insertAfter(E x) {",
+      "    SingleLinkedList<E> n = new SingleLinkedList<E>(x);",
+      l1,
+      l2,
+      "}"
+    ];
+
+    const isWrong = state.s2Branch === "wrong";
+    const isTurn = f === 0;
+    setStoryBoxMode(isTurn);
+    let extraBtn = null;
+
+    if (f === 0) {
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "p", slot: 1, total: 2, target: A, tone: "ink", enterY: 36 });
+      drawLink(cfg, A, B, "ink", cfg.narrow ? { diagFromLeft: true } : { enterY: 18 });
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+
+      setStoryLine('p.insertAfter("X");', false);
+      setStoryParagraphs(["We call <code>p.insertAfter(\"X\")</code> to put X between A and B. Inside the method, <code>this</code> means p. Tap the two lines in order:"]);
+      renderFullCode(code, 0, false);
+
+      const cardsWrap = document.createElement("div");
+      cardsWrap.className = "order-cards";
+      [
+        { key: "thisNext", text: "this.next = n;" },
+        { key: "nNext", text: "n.next = this.next;" }
+      ].forEach((c) => {
+        const idx = state.s2Order.indexOf(c.key);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "order-card";
+        b.setAttribute("aria-pressed", String(idx !== -1));
+        b.innerHTML = `<span>${c.text}</span><span class="order-num">${idx !== -1 ? idx + 1 : "-"}</span>`;
+        b.addEventListener("click", () => {
+          const p = state.s2Order.indexOf(c.key);
+          if (p !== -1) state.s2Order.splice(p, 1);
+          else if (state.s2Order.length < 2) state.s2Order.push(c.key);
+          state.s2Branch = state.s2Order.length === 2 ? (state.s2Order[0] === "nNext" ? "right" : "wrong") : null;
+          render();
+        });
+        cardsWrap.appendChild(b);
+      });
+      elSlot.appendChild(cardsWrap);
+    } else if (f === 1) {
+      drawVar(cfg, { name: "L", slot: 0, total: 3, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "this", slot: 1, total: 3, target: A, tone: "ink", enterY: 36 });
+      drawVar(cfg, { name: "n", slot: 2, total: 3, target: X, tone: "coral" });
+      drawLink(cfg, A, B, "ink", cfg.narrow ? { diagFromLeft: true } : { enterY: 18 });
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNullTail(cfg, X, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+      drawNode(cfg, { ...X, tone: "yellow" });
+      setStoryLine("SingleLinkedList<E> n = new SingleLinkedList<E>(x);", false);
+      setStoryParagraphs(["A new node X is created on the heap, and local variable <code>n</code> points to it."]);
+      renderFullCode(code, 2, false);
+    } else if (!isWrong && f === 2) {
+      drawVar(cfg, { name: "L", slot: 0, total: 3, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "this", slot: 1, total: 3, target: A, tone: "ink", enterY: 36 });
+      drawVar(cfg, { name: "n", slot: 2, total: 3, target: X, tone: "ink" });
+      drawLink(cfg, A, B, "ink", cfg.narrow ? { diagFromLeft: true } : { enterY: 18 });
+      drawLink(cfg, X, B, "coral", cfg.narrow ? { snakeRightDown: true } : { enterY: 38 });
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+      drawNode(cfg, { ...X, tone: "ink" });
+      setStoryLine("n.next = this.next;", false);
+      setStoryParagraphs(["X now points to B, so B can't get lost."]);
+      renderFullCode(code, 3, false);
+    } else if (!isWrong && f === 3) {
+      drawVar(cfg, { name: "L", slot: 0, total: 3, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "this", slot: 1, total: 3, target: A, tone: "ink", enterY: 36 });
+      drawVar(cfg, { name: "n", slot: 2, total: 3, target: X, tone: "ink" });
+      drawLink(cfg, A, X, "coral");
+      drawLink(cfg, X, B, "ink", cfg.narrow ? { snakeRightDown: true } : { enterY: 38 });
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+      drawNode(cfg, { ...X, tone: "ink" });
+      setStoryLine("this.next = n;", false);
+      setStoryParagraphs(["A points to X."]);
+      renderFullCode(code, 4, false);
+    } else if (!isWrong && f === 4) {
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "p", slot: 1, total: 2, target: A, tone: "ink", enterY: 36 });
+      drawLink(cfg, A, X, "ink");
+      drawLink(cfg, X, B, "ink", cfg.narrow ? { snakeRightDown: true } : { enterY: 38 });
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+      drawNode(cfg, { ...X, tone: "ink" });
+      setStoryLine("}", false);
+      const prefix = !state.s2Swapped && state.s2FirstBranch === "right"
+        ? "You put <code>n.next = this.next;</code> first — right. "
+        : "";
+      setStoryParagraphs([`${prefix}Method ends and local variable <code>n</code> disappears. Only 2 references changed, no matter how long the list is: this is <strong>O(1)</strong>, constant time.`]);
+      renderFullCode(code, 5, false);
+      extraBtn = makeBtn("What if we swap them? ▸", "btn-secondary", () => {
+        state.s2Order = ["thisNext", "nNext"];
+        state.s2Branch = "wrong";
+        state.s2Swapped = true;
+        state.frame = 1;
+        render();
+      });
+    } else if (isWrong && f === 2) {
+      drawVar(cfg, { name: "L", slot: 0, total: 3, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "this", slot: 1, total: 3, target: A, tone: "ink", enterY: 36 });
+      drawVar(cfg, { name: "n", slot: 2, total: 3, target: X, tone: "ink" });
+      drawLink(cfg, A, X, "coral");
+      drawNullTail(cfg, X, "ink");
+      drawLink(cfg, B, C, "grey", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "grey");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "grey", badge: "lost" });
+      drawNode(cfg, { ...C, tone: "grey", badge: "lost" });
+      drawNode(cfg, { ...X, tone: "ink" });
+      setStoryLine("this.next = n;", false);
+      setStoryParagraphs(["A now points to X. Nothing points to B any more, so B and C are lost."]);
+      renderFullCode(code, 3, false);
+    } else if (isWrong && f === 3) {
+      drawVar(cfg, { name: "L", slot: 0, total: 3, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "this", slot: 1, total: 3, target: A, tone: "ink", enterY: 36 });
+      drawVar(cfg, { name: "n", slot: 2, total: 3, target: X, tone: "ink" });
+      drawLink(cfg, A, X, "ink");
+      drawSelfLoop(cfg, X);
+      drawLink(cfg, B, C, "grey", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "grey");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "grey", badge: "lost" });
+      drawNode(cfg, { ...C, tone: "grey", badge: "lost" });
+      drawNode(cfg, { ...X, tone: "red" });
+      setStoryLine("n.next = this.next;", true);
+      setStoryParagraphs(["<code>this.next</code> is now X, so X points to itself."]);
+      renderFullCode(code, 4, true);
+    } else if (isWrong && f === 4) {
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "p", slot: 1, total: 2, target: A, tone: "ink", enterY: 36 });
+      drawLink(cfg, A, X, "ink");
+      drawSelfLoop(cfg, X);
+      drawLink(cfg, B, C, "grey", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "grey");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "grey", badge: "lost" });
+      drawNode(cfg, { ...C, tone: "grey", badge: "lost" });
+      drawNode(cfg, { ...X, tone: "red" });
+      setStoryLine("}", true);
+      const prefix = !state.s2Swapped && state.s2FirstBranch === "wrong"
+        ? "You put <code>this.next = n;</code> first — that's what broke the list. "
+        : "";
+      setStoryParagraphs([`${prefix}The method ended and <code>n</code> is gone, leaving X looping on itself while B and C are lost.`]);
+      renderFullCode(code, 5, true);
+    }
+
+    const wrongEnd = isWrong && f === 4;
+    const ready0 = state.s2Order.length === 2;
+    const nextLbl = f === 0 && !ready0
+      ? "Put both lines in order first"
+      : (wrongEnd ? "Try the other order ▸" : (f === 4 ? "Next step ▸" : "Next ▸"));
+
+    renderButtons({
+      canBack: f > 0,
+      canNext: f !== 0 || ready0,
+      extraSecondary: extraBtn,
+      nextLabel: nextLbl,
+      onBack: () => { state.frame -= 1; render(); },
+      onNext: () => {
+        if (f === 0) {
+          state.s2FirstBranch = state.s2Branch;
+          state.s2Swapped = false;
+          state.frame = 1;
+          render();
+        } else if (wrongEnd) {
+          state.s2Order = ["nNext", "thisNext"];
+          state.s2Branch = "right";
+          state.s2Swapped = true;
+          state.frame = 1;
+          render();
+        } else if (f < 4) {
+          state.frame += 1;
+          render();
+        } else {
+          state.step = 3;
+          state.frame = 0;
+          render();
+        }
+      }
+    });
+  }
+
+  // ---- STEP 3: deleteNext ----
+  function renderStep3() {
+    const f = state.frame;
+    const cfg = getCfg(state.isNarrow ? 238 : 256);
+    initSvg(cfg);
+
+    const code = [
+      "// Call: p.deleteNext();",
+      "public E deleteNext() {",
+      "    if (next == null)",
+      "        throw new NullPointerException(\"Cannot delete null node\");",
+      "    E x = next.element;",
+      "    this.next = this.next.next;",
+      "    return x;",
+      "}"
+    ];
+
+    const opts1 = [
+      { id: "A", label: "A" },
+      { id: "X", label: "X" },
+      { id: "B", label: "B" }
+    ];
+    const opts2 = [
+      { id: "rem", label: "Removes C" },
+      { id: "nothing", label: "Nothing" },
+      { id: "exc", label: "Exception" }
+    ];
+
+    const isTurn = f === 0 || f === 5;
+    setStoryBoxMode(isTurn);
+
+    if (f <= 4) {
+      // Phone snake: A (16, 88) -> X (202, 88) -> B (202, 174) -> C (16, 174).
+      // When A skips X: A -> B goes cleanly diagonally through the empty gap!
+      const pos = cfg.narrow
+        ? { A: { x: 16, y: 88 }, X: { x: 202, y: 88 }, B: { x: 202, y: 174 }, C: { x: 16, y: 174 } }
+        : { A: { x: 126, y: 60 }, X: { x: 252, y: 136 }, B: { x: 378, y: 60 }, C: { x: 504, y: 130 } };
+      const A = { ...pos.A, elem: "A" };
+      const X = { ...pos.X, elem: "X" };
+      const B = { ...pos.B, elem: "B" };
+      const C = { ...pos.C, elem: "C" };
+
+      // Keep "this" for the whole method (F1 through F4 inclusive!)
+      const showThis = f >= 1 && f <= 4;
+      const showChip = f === 2 || f === 3;
+      const vars = [
+        { name: "L", slot: 0, total: showChip ? 3 : 2, target: A, tone: "ink", enterY: 18 },
+        { name: showThis ? "this" : "p", slot: 1, total: showChip ? 3 : 2, target: A, tone: "ink", enterY: 36 }
+      ];
+      if (showChip) {
+        vars.push({ name: "x", slot: 2, total: 3, isChip: true, chipVal: '"X"', tone: "yellow" });
+      }
+      vars.forEach((v) => drawVar(cfg, v));
+
+      if (f < 3) {
+        drawLink(cfg, A, X, "ink");
+        drawLink(cfg, X, B, "ink", cfg.narrow ? { snakeRightDown: true } : {});
+      } else if (f === 3) {
+        drawLink(cfg, A, B, "coral", cfg.narrow ? { diagFromLeft: true } : { arcUp: 28 });
+        drawLink(cfg, X, B, "grey", cfg.narrow ? { snakeRightDown: true } : {});
+      } else {
+        drawLink(cfg, A, B, "ink", cfg.narrow ? { diagFromLeft: true } : { arcUp: 28 });
+      }
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+
+      drawNode(cfg, { ...A, tone: "ink" });
+      if (f < 4) {
+        drawNode(cfg, { ...X, tone: f === 3 ? "grey" : "ink", badge: f === 3 ? "garbage" : null });
+      }
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+
+      if (f === 0) {
+        setStoryLine("p.deleteNext();", false);
+        setStoryParagraphs(["What does <code>p.deleteNext()</code> return?"]);
+        renderFullCode(code, 0, false);
+        renderPredict("3-0", opts1, "X", false);
+      } else if (f === 1) {
+        setStoryLine("if (next == null)", false);
+        setStoryParagraphs(["A.next is X, not null, so we continue."]);
+        renderFullCode(code, 2, false);
+      } else if (f === 2) {
+        setStoryLine("E x = next.element;", false);
+        setStoryParagraphs(["Save element \"X\" in local variable <code>x</code> before unlinking its node."]);
+        renderFullCode(code, 4, false);
+      } else if (f === 3) {
+        setStoryLine("this.next = this.next.next;", false);
+        setStoryParagraphs(["A skips X. Nothing points to X now, so it is <strong>garbage</strong> and Java frees it automatically."]);
+        renderFullCode(code, 5, false);
+      } else {
+        setStoryLine("return x;", false);
+        const lead = choiceLead("3-0", opts1, "X", "it returns \"X\".");
+        setStoryParagraphs([`${lead} <code>deleteNext</code> returns "X".`]);
+        renderFullCode(code, 6, false);
+        renderPredict("3-0", opts1, "X", true);
+      }
+    } else {
+      // Scene 2 (F5..F7): p / this on C -> route cleanly without touching A or B!
+      // Desktop: A (146, 52) -> B (306, 52) -> C (466, 138); L (slot 0) -> A on top, p/this (slot 1) -> C straight along bottom!
+      // Phone snake: A (16, 88) -> B (202, 88), drops on right to C (202, 174)? Wait: if B->C drops on right,
+      // route B->C through center gap and p/this down the far right lane (routeRightToBottom) -> zero crossings!
+      const pos = cfg.narrow
+        ? { A: { x: 16, y: 88 }, B: { x: 184, y: 88 }, C: { x: 184, y: 174 } }
+        : { A: { x: 146, y: 52 }, B: { x: 306, y: 52 }, C: { x: 466, y: 138 } };
+      const A = { ...pos.A, elem: "A" };
+      const B = { ...pos.B, elem: "B" };
+      const C = { ...pos.C, elem: "C" };
+
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink" });
+      drawVar(cfg, {
+        name: f >= 6 ? "this" : "p",
+        slot: 1,
+        total: 2,
+        target: C,
+        tone: "ink",
+        routeRightToBottom: cfg.narrow
+      });
+      drawLink(cfg, A, B, "ink");
+      drawLink(cfg, B, C, "ink");
+      drawNullTail(cfg, C, f === 6 ? "coral" : (f === 7 ? "red" : "ink"));
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: f === 7 ? "red" : "ink" });
+
+      if (f === 5) {
+        setStoryLine("p.deleteNext();", false);
+        setStoryParagraphs(["Now p is on the last node C. What does <code>p.deleteNext()</code> do?"]);
+        renderFullCode(code, 0, false);
+        renderPredict("3-5", opts2, "exc", false);
+      } else if (f === 6) {
+        setStoryLine("if (next == null)", false);
+        setStoryParagraphs(["C.next is null."]);
+        renderFullCode(code, 2, false);
+      } else {
+        setStoryLine('throw new NullPointerException("Cannot delete null node");', true);
+        const lead = choiceLead("3-5", opts2, "exc", "it throws an exception.");
+        setStoryParagraphs([`${lead} There is no node after C to remove.`]);
+        renderFullCode(code, 3, true);
+        renderPredict("3-5", opts2, "exc", true);
+      }
+    }
+
+    const picked0 = Boolean(state.picks["3-0"]);
+    const picked5 = Boolean(state.picks["3-5"]);
+    const canNext = (f !== 0 || picked0) && (f !== 5 || picked5);
+    const nextLbl = (f === 0 && !picked0) || (f === 5 && !picked5)
+      ? "Pick an answer first"
+      : (f === 7 ? "Next step ▸" : "Next ▸");
+    renderButtons({
+      canBack: f > 0,
+      canNext: canNext,
+      nextLabel: nextLbl,
+      onBack: () => { state.frame -= 1; render(); },
+      onNext: () => {
+        if (f < 7) { state.frame += 1; render(); }
+        else { state.step = 4; state.frame = 0; render(); }
+      }
+    });
+  }
+
+  // ---- STEP 4: Why a sentinel? ----
+  function renderStep4() {
+    const f = state.frame;
+    const cfg = getCfg(state.isNarrow ? 240 : 256);
+    initSvg(cfg);
+
+    const opts1 = [
+      { id: "adds", label: "Adds A" },
+      { id: "npe", label: "NullPointerException" },
+      { id: "nothing", label: "Nothing" }
+    ];
+    const opts2 = [
+      { id: "zabc", label: "Z A B C" },
+      { id: "abc", label: "A B C" }
+    ];
+    const opts3 = [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No" }
+    ];
+
+    const code1 = [
+      "SingleLinkedList<String> L = null;",
+      "L.insertAfter(\"A\");"
+    ];
+    const code2 = [
+      "// L and M both point to A",
+      "var z = new SingleLinkedList<>(\"Z\");",
+      "z.next = L;",
+      "L = z;"
+    ];
+    const code3 = [
+      "var L = new SingleLinkedList<String>(null); // sentinel",
+      "L.insertAfter(\"A\");",
+      "var M = L;",
+      "L.insertAfter(\"Z\");"
+    ];
+
+    const isTurn = f === 0 || f === 2 || f === 6;
+    setStoryBoxMode(isTurn);
+
+    if (f <= 1) {
+      drawVar(cfg, { name: "L", slot: 0, total: 1, isNull: true, tone: f === 1 ? "red" : "ink" });
+      if (f === 0) {
+        setStoryLine("SingleLinkedList<String> L = null;", false);
+        setStoryParagraphs(["The list is empty (L is <code>null</code>). What does <code>L.insertAfter(\"A\")</code> do?"]);
+        renderFullCode(code1, 0, false);
+        renderPredict("4-0", opts1, "npe", false);
+      } else {
+        setStoryLine('L.insertAfter("A");', true);
+        const lead = choiceLead("4-0", opts1, "npe", "it throws NullPointerException.");
+        setStoryParagraphs([`${lead} You can't call a method on <code>null</code>.`]);
+        renderFullCode(code1, 1, true);
+        renderPredict("4-0", opts1, "npe", true);
+      }
+    } else if (f <= 5) {
+      // Phone snake: Z (16, 88) -> A (202, 88) -> B (202, 174) -> C (16, 174)
+      const pos = cfg.narrow
+        ? { Z: { x: 16, y: 88 }, A: { x: 202, y: 88 }, B: { x: 202, y: 174 }, C: { x: 16, y: 174 } }
+        : { Z: { x: 126, y: 148 }, A: { x: 252, y: 54 }, B: { x: 378, y: 128 }, C: { x: 504, y: 54 } };
+      const Z = { ...pos.Z, elem: "Z" };
+      const A = { ...pos.A, elem: "A" };
+      const B = { ...pos.B, elem: "B" };
+      const C = { ...pos.C, elem: "C" };
+
+      if (cfg.narrow) {
+        if (f === 2) {
+          drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink" });
+          drawVar(cfg, { name: "M", slot: 1, total: 2, target: A, tone: "ink" });
+        } else if (f === 3 || f === 4) {
+          drawVar(cfg, { name: "z", slot: 0, total: 3, target: Z, tone: f === 3 ? "coral" : "ink" });
+          drawVar(cfg, { name: "L", slot: 1, total: 3, target: A, tone: "ink" });
+          drawVar(cfg, { name: "M", slot: 2, total: 3, target: A, tone: "ink" });
+        } else {
+          drawVar(cfg, { name: "L", slot: 0, total: 3, target: Z, tone: "coral" });
+          drawVar(cfg, { name: "z", slot: 1, total: 3, target: Z, tone: "ink" });
+          drawVar(cfg, { name: "M", slot: 2, total: 3, target: A, tone: "red", note: "misses Z" });
+        }
+      } else {
+        drawVar(cfg, {
+          name: "M", slot: 0, total: 3, target: A,
+          tone: f === 5 ? "red" : "ink",
+          note: f === 5 ? "misses Z" : null,
+          enterY: 16
+        });
+        drawVar(cfg, {
+          name: "L", slot: 1, total: 3, target: f === 5 ? Z : A,
+          tone: f === 5 ? "coral" : "ink",
+          enterY: 32
+        });
+        if (f >= 3) {
+          drawVar(cfg, { name: "z", slot: 2, total: 3, target: Z, tone: f === 3 ? "coral" : "ink" });
+        }
+      }
+
+      if (f === 3) drawNullTail(cfg, Z, "ink");
+      if (f >= 4) drawLink(cfg, Z, A, f === 4 ? "coral" : "ink");
+      drawLink(cfg, A, B, "ink", cfg.narrow ? { snakeRightDown: true } : {});
+      drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      drawNullTail(cfg, C, "ink");
+
+      if (f >= 3) drawNode(cfg, { ...Z, tone: f === 3 ? "yellow" : "ink" });
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+
+      if (f === 2) {
+        setStoryLine("// L and M both point to A", false);
+        setStoryParagraphs(["We add Z at the front. Afterwards, what does M see?"]);
+        renderFullCode(code2, 0, false);
+        renderPredict("4-2", opts2, "abc", false);
+      } else if (f === 3) {
+        setStoryLine('var z = new SingleLinkedList<>("Z");', false);
+        setStoryParagraphs(["Create a new node Z on the heap."]);
+        renderFullCode(code2, 1, false);
+      } else if (f === 4) {
+        setStoryLine("z.next = L;", false);
+        setStoryParagraphs(["Point Z to the old first node A."]);
+        renderFullCode(code2, 2, false);
+      } else {
+        setStoryLine("L = z;", false);
+        const lead = choiceLead("4-2", opts2, "abc", "M sees only A B C.");
+        setStoryParagraphs([`${lead} L had to change, and M was left behind.`]);
+        renderFullCode(code2, 3, false);
+        renderPredict("4-2", opts2, "abc", true);
+      }
+    } else {
+      // Scene 3 (F6..F10): Sentinel fix
+      const pos = cfg.narrow
+        ? { S: { x: 16, y: 88 }, Z: { x: 202, y: 88 }, A: { x: 202, y: 174 } }
+        : { S: { x: 126, y: 74 }, Z: { x: 274, y: 148 }, A: { x: 432, y: 74 } };
+      const S = { ...pos.S, elem: "sentinel", isSentinel: true };
+      const Z = { ...pos.Z, elem: "Z" };
+      const A = { ...pos.A, elem: "A" };
+
+      if (f >= 7) {
+        drawVar(cfg, { name: "L", slot: 0, total: f >= 9 ? 2 : 1, target: S, tone: "ink", enterY: 18 });
+        if (f >= 9) {
+          drawVar(cfg, { name: "M", slot: 1, total: 2, target: S, tone: f === 9 ? "coral" : "ink", enterY: 36 });
+        }
+        if (f === 7) {
+          drawNullTail(cfg, S, "ink");
+        } else if (f === 8 || f === 9) {
+          drawLink(cfg, S, A, f === 8 ? "coral" : "ink", cfg.narrow ? { diagFromLeft: true } : {});
+          drawNullTail(cfg, A, "ink");
+          drawNode(cfg, { ...A, tone: f === 8 ? "yellow" : "ink" });
+        } else {
+          drawLink(cfg, S, Z, "coral");
+          drawLink(cfg, Z, A, "coral", cfg.narrow ? { snakeRightDown: true } : {});
+          drawNullTail(cfg, A, "ink");
+          drawNode(cfg, { ...Z, tone: "yellow" });
+          drawNode(cfg, { ...A, tone: "ink" });
+        }
+        drawNode(cfg, S);
+      } else {
+        drawVar(cfg, { name: "L", slot: 0, total: 1, target: S, tone: "ink" });
+        drawNullTail(cfg, S, "ink");
+        drawNode(cfg, S);
+      }
+
+      if (f === 6) {
+        setStoryLine("var L = new SingleLinkedList<String>(null); // sentinel", false);
+        setStoryParagraphs(["A <strong>sentinel</strong> is a dummy first node with no element. With a sentinel at the front, will L or M ever need to change?"]);
+        renderFullCode(code3, 0, false);
+        renderPredict("4-6", opts3, "no", false);
+      } else if (f === 7) {
+        setStoryLine("var L = new SingleLinkedList<String>(null);", false);
+        setStoryParagraphs(["An empty list is just a sentinel with <code>next == null</code>."]);
+        renderFullCode(code3, 0, false);
+      } else if (f === 8) {
+        setStoryLine('L.insertAfter("A");', false);
+        setStoryParagraphs(["Works, because L is never <code>null</code>."]);
+        renderFullCode(code3, 1, false);
+      } else if (f === 9) {
+        setStoryLine("var M = L;", false);
+        setStoryParagraphs(["M points to the sentinel too."]);
+        renderFullCode(code3, 2, false);
+      } else {
+        setStoryLine('L.insertAfter("Z");', false);
+        const lead = choiceLead("4-6", opts3, "no", "neither ever needs to change.");
+        setStoryParagraphs([`${lead} L and M never change; both see Z, A. Next page: a separate node class and links in both directions.`]);
+        renderFullCode(code3, 3, false);
+        renderPredict("4-6", opts3, "no", true);
+      }
+    }
+
+    const p0 = Boolean(state.picks["4-0"]);
+    const p2 = Boolean(state.picks["4-2"]);
+    const p6 = Boolean(state.picks["4-6"]);
+    const canNext = (f !== 0 || p0) && (f !== 2 || p2) && (f !== 6 || p6);
+    const needPick = (f === 0 && !p0) || (f === 2 && !p2) || (f === 6 && !p6);
+    renderButtons({
+      canBack: f > 0,
+      canNext: canNext,
+      nextLabel: needPick ? "Pick an answer first" : (f === 10 ? "Next: Bonus ▸" : "Next ▸"),
+      onBack: () => { state.frame -= 1; render(); },
+      onNext: () => {
+        if (f < 10) { state.frame += 1; render(); }
+        else { state.step = 5; state.frame = 0; render(); }
+      }
+    });
+  }
+
+  // ---- STEP 5 (Bonus): Two O(1) tricks with only p ----
+  function renderStep5() {
+    const f = state.frame;
+    const cfg = getCfg(state.isNarrow ? 240 : 256);
+    initSvg(cfg);
+
+    const code1 = [
+      "// Insert \"Y\" before p:",
+      "p.insertAfter(p.element);",
+      "p.element = \"Y\";"
+    ];
+    const code2 = [
+      "// Remove p (when p.next != null):",
+      "p.element = p.next.element;",
+      "p.deleteNext();"
+    ];
+
+    const opts1 = [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No, must walk from L" }
+    ];
+    const opts2 = [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No, needs a walk from L" }
+    ];
+
+    const isTurn = f === 0 || f === 6;
+    setStoryBoxMode(isTurn);
+
+    if (f <= 2) {
+      // Trick 1 (F0..F2): phone snake A (16, 88) -> B (202, 88) -> Copy (202, 174) -> C (16, 174)
+      const pos = cfg.narrow
+        ? { A: { x: 16, y: 88 }, B: { x: 202, y: 88 }, Copy: { x: 202, y: 174 }, C: { x: 16, y: 174 } }
+        : { A: { x: 126, y: 58 }, B: { x: 256, y: 124 }, Copy: { x: 374, y: 182 }, C: { x: 504, y: 58 } };
+      const A = { ...pos.A, elem: "A" };
+      const B = { ...pos.B, elem: f === 2 ? "Y" : "B" };
+      const Copy = { ...pos.Copy, elem: "B" };
+      const C = { ...pos.C, elem: "C" };
+
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink", enterY: 18 });
+      drawVar(cfg, { name: "p", slot: 1, total: 2, target: B, tone: "ink", enterY: 36 });
+
+      drawLink(cfg, A, B, "ink");
+      if (f === 0) {
+        drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+      } else {
+        drawLink(cfg, B, Copy, f === 1 ? "coral" : "ink", cfg.narrow ? { snakeRightDown: true } : {});
+        drawLink(cfg, Copy, C, f === 1 ? "coral" : "ink", cfg.narrow ? { snakeRightToLeft: true } : {});
+        drawNode(cfg, { ...Copy, tone: f === 1 ? "yellow" : "ink" });
+      }
+      drawNullTail(cfg, C, "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...B, tone: f === 2 ? "coral" : "ink" });
+      drawNode(cfg, { ...C, tone: "ink" });
+
+      if (f === 0) {
+        setStoryLine('// Insert "Y" before p', false);
+        setStoryParagraphs(["Insert Y before B, without knowing the node before B. Possible in O(1)?"]);
+        renderFullCode(code1, 0, false);
+        renderPredict("5-0", opts1, "yes", false);
+      } else if (f === 1) {
+        setStoryLine("p.insertAfter(p.element);", false);
+        setStoryParagraphs(["Insert a copy of B right after p's node."]);
+        renderFullCode(code1, 1, false);
+      } else {
+        setStoryLine('p.element = "Y";', false);
+        const lead = choiceLead("5-0", opts1, "yes", "it is possible in O(1).");
+        setStoryParagraphs([`${lead} Catch: the node p points to now holds Y, so any other variable pointing to that node also sees Y.`]);
+        renderFullCode(code1, 2, false);
+        renderPredict("5-0", opts1, "yes", true);
+      }
+    } else if (f <= 5) {
+      // Trick 2: F3 starting frame (B still shows B!), F4 copy C, F5 deleteNext!
+      const pos = cfg.narrow
+        ? { A: { x: 16, y: 88 }, B: { x: 202, y: 88 }, C: { x: 202, y: 174 } }
+        : { A: { x: 146, y: 50 }, B: { x: 306, y: 138 }, C: { x: 466, y: 50 } };
+      const A = { ...pos.A, elem: "A" };
+      const B = { ...pos.B, elem: f === 3 ? "B" : "C" };
+      const C = { ...pos.C, elem: "C" };
+
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink" });
+      drawVar(cfg, { name: "p", slot: 1, total: 2, target: B, tone: "ink", enterY: 32 });
+      drawLink(cfg, A, B, "ink");
+
+      if (f === 3) {
+        drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightDown: true } : {});
+        drawNullTail(cfg, C, "ink");
+        drawNode(cfg, { ...A, tone: "ink" });
+        drawNode(cfg, { ...B, tone: "ink" });
+        drawNode(cfg, { ...C, tone: "ink" });
+        setStoryLine("// Remove p (when p.next != null)", false);
+        setStoryParagraphs(["p is on B. We want to remove B, but we have no reference to A."]);
+        renderFullCode(code2, 0, false);
+      } else if (f === 4) {
+        drawLink(cfg, B, C, "ink", cfg.narrow ? { snakeRightDown: true } : {});
+        drawNullTail(cfg, C, "ink");
+        drawNode(cfg, { ...A, tone: "ink" });
+        drawNode(cfg, { ...B, tone: "coral" });
+        drawNode(cfg, { ...C, tone: "ink" });
+        setStoryLine("p.element = p.next.element;", false);
+        setStoryParagraphs(["Copy C into p's node…"]);
+        renderFullCode(code2, 1, false);
+      } else {
+        drawNullTail(cfg, B, "coral");
+        drawNullTail(cfg, C, "grey");
+        drawNode(cfg, { ...A, tone: "ink" });
+        drawNode(cfg, { ...B, tone: "ink" });
+        drawNode(cfg, { ...C, tone: "grey", badge: "garbage" });
+        setStoryLine("p.deleteNext();", false);
+        setStoryParagraphs(["…then remove the next node. B is gone in O(1)."]);
+        renderFullCode(code2, 2, false);
+      }
+    } else {
+      // Follow-up on last node (F6 predict, F7 end)
+      const pos = cfg.narrow
+        ? { A: { x: 16, y: 100 }, C: { x: 202, y: 100 } }
+        : { A: { x: 176, y: 48 }, C: { x: 396, y: 146 } };
+      const A = { ...pos.A, elem: "A" };
+      const C = { ...pos.C, elem: "C" };
+
+      drawVar(cfg, { name: "L", slot: 0, total: 2, target: A, tone: "ink" });
+      drawVar(cfg, { name: "p", slot: 1, total: 2, target: C, tone: "ink", enterY: 34 });
+      drawLink(cfg, A, C, "ink");
+      drawNullTail(cfg, C, f === 7 ? "red" : "ink");
+      drawNode(cfg, { ...A, tone: "ink" });
+      drawNode(cfg, { ...C, tone: f === 7 ? "red" : "ink" });
+
+      if (f === 6) {
+        setStoryLine("// When p is the last node:", false);
+        setStoryParagraphs(["Does this trick work when p is the last node?"]);
+        renderFullCode(["// When p is the last node:", "p.element = p.next.element;"], 0, false);
+        renderPredict("5-6", opts2, "no", false);
+      } else {
+        setStoryLine("p.element = p.next.element;", true);
+        const lead = choiceLead("5-6", opts2, "no", "it needs a walk from L.");
+        setStoryParagraphs([
+          `${lead} There is no next node to copy. Two-way links on the next page solve this.`,
+          "That's the end of this page."
+        ]);
+        renderFullCode(["// When p is the last node:", "p.element = p.next.element;"], 1, true);
+        renderPredict("5-6", opts2, "no", true);
+      }
+    }
+
+    const p0 = Boolean(state.picks["5-0"]);
+    const p6 = Boolean(state.picks["5-6"]);
+    const canNext = (f !== 0 || p0) && (f !== 6 || p6);
+    const needPick = (f === 0 && !p0) || (f === 6 && !p6);
+    renderButtons({
+      canBack: f > 0,
+      canNext: canNext,
+      nextLabel: needPick ? "Pick an answer first" : (f === 7 ? "Back to Step 1 ↺" : "Next ▸"),
+      onBack: () => { state.frame -= 1; render(); },
+      onNext: () => {
+        if (f < 7) { state.frame += 1; render(); }
+        else { resetAll(); render(); }
+      }
+    });
+  }
+
+  // ---- Top Bar & Main Render ----
+  function renderTopBar() {
+    elPills.innerHTML = "";
+    STEP_DEFS.forEach((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "step-pill" + (s.bonus ? " bonus-pill" : "");
+      b.textContent = s.label;
+      b.setAttribute("aria-label", s.aria);
+      if (s.id === state.step) b.setAttribute("aria-current", "step");
+      b.addEventListener("click", () => {
+        clearStepState(s.id);
+        state.step = s.id;
+        state.frame = 0;
+        state.lastFrameKey = "";
+        render();
+      });
+      elPills.appendChild(b);
+    });
+  }
+
+  function render() {
+    elSlot.innerHTML = "";
+    renderTopBar();
+    if (state.step === 1) renderStep1();
+    else if (state.step === 2) renderStep2();
+    else if (state.step === 3) renderStep3();
+    else if (state.step === 4) renderStep4();
+    else if (state.step === 5) renderStep5();
+  }
+
+  elBtnRestart.addEventListener("click", () => {
+    clearStepState(state.step);
+    state.frame = 0;
+    state.lastFrameKey = "";
+    render();
+  });
+
+  elBtnCode.addEventListener("click", () => {
+    state.codeOpen = !state.codeOpen;
+    elCodePanel.hidden = !state.codeOpen;
+    elBtnCode.textContent = state.codeOpen ? "Hide all code" : "Show all code";
+    elBtnCode.setAttribute("aria-expanded", String(state.codeOpen));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight") {
+      const nextBtn = elBtnRow.querySelector(".btn-primary");
+      if (nextBtn && !nextBtn.disabled) {
+        e.preventDefault();
+        nextBtn.click();
+      }
+    } else if (e.key === "ArrowLeft") {
+      const backBtn = elBtnRow.querySelector(".btn-secondary");
+      if (backBtn && !backBtn.disabled) {
+        e.preventDefault();
+        backBtn.click();
+      }
+    }
+  });
+
+  function updateLayoutWidth() {
+    const w = elDiagramZone.clientWidth || window.innerWidth;
+    const nextNarrow = w < 560;
+    if (nextNarrow !== state.isNarrow) {
+      state.isNarrow = nextNarrow;
+      render();
+    }
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => updateLayoutWidth()).observe(elDiagramZone);
+  }
+  window.addEventListener("resize", updateLayoutWidth);
+
+  state.isNarrow = (elDiagramZone.clientWidth || window.innerWidth) < 560;
+  render();
+})();
+</script>
+</body>
+</html>
