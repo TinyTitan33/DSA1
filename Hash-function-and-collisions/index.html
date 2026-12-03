@@ -1,0 +1,3716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hash function and collisions — Interactive Widget</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #F7F5F0;
+    --card: #FFFFFF;
+    --ink: #1D2B53;
+    --ink-muted: #465375;
+    --action: #C8233A;
+    --action-dark: #A11B2E;
+    --highlight: #DFA21E;
+    --highlight-bg: #FCF3D9;
+    --secondary: #7FA9D6;
+    --secondary-soft: #DCE9F7;
+    --neutral: #DDD8CC;
+    --neutral-soft: #ECE8DF;
+    --border: #C8C1B2;
+    --ok: #1D5E3A;
+    --ok-bg: #E1F2E8;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", "Consolas", "Liberation Mono", Menlo, monospace;
+    --radius: 12px;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.45;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, input {
+    font-family: inherit;
+    touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  [tabindex="0"]:focus-visible,
+  [tabindex="-1"]:focus-visible {
+    outline: 3px solid var(--action);
+    outline-offset: 2px;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  .app {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 12px 14px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Top Bar: ONLY badge + title */
+  .topbar {
+    background: var(--card);
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 4px 11px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: clamp(1.02rem, 2.5vw, 1.3rem);
+    font-weight: 700;
+    color: var(--ink);
+    flex: 1 1 200px;
+  }
+
+  /* Main Stage */
+  .stage-card {
+    background: var(--card);
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .beats-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Beat Card */
+  .beat-card {
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .beat-card.is-active {
+    background: var(--card);
+    border-color: var(--ink);
+  }
+
+  .beat-card.is-done {
+    background: var(--neutral-soft);
+    border-color: var(--border);
+    padding: 6px 10px;
+  }
+
+  .beat-compact {
+    display: none;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    align-items: center;
+    gap: 6px;
+  }
+
+  .beat-card.is-done .beat-full {
+    display: none;
+  }
+
+  .beat-card.is-done .beat-compact {
+    display: flex;
+  }
+
+  .beat-full {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .beat-question {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ink);
+    border-left: 4px solid var(--ink);
+    padding: 4px 10px;
+    background: var(--neutral-soft);
+    border-radius: 6px;
+  }
+
+  .beat-card.is-active .beat-question {
+    border-left-color: var(--action);
+  }
+
+  .beat-feedback {
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--neutral-soft);
+    border-left: 4px solid var(--ink-muted);
+  }
+
+  .beat-feedback.is-ok {
+    background: var(--ok-bg);
+    border-left-color: var(--ok);
+  }
+
+  .beat-feedback.is-warn {
+    background: var(--highlight-bg);
+    border-left-color: var(--highlight);
+  }
+
+  /* Buttons */
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 2px solid var(--ink);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--neutral-soft);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--action);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--action-dark);
+  }
+
+  .btn-secondary {
+    background: var(--secondary-soft);
+    color: var(--ink);
+  }
+
+  .btn-quiet {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    padding: 6px 12px;
+  }
+
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--neutral-soft);
+    color: var(--ink);
+    border-color: var(--ink-muted);
+  }
+
+  /* Single Pulsing Action */
+  @keyframes pulseRing {
+    0%, 100% {
+      box-shadow: 0 0 0 0 rgba(200, 35, 58, 0.55);
+    }
+    50% {
+      box-shadow: 0 0 0 7px rgba(200, 35, 58, 0);
+    }
+  }
+
+  .pulse-action {
+    border-color: var(--action) !important;
+    animation: pulseRing 1.6s infinite;
+  }
+
+  @keyframes slotShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+
+  .slot-shake {
+    animation: slotShake 0.34s ease-in-out;
+  }
+
+  /* Bottom Controls Row */
+  .bottom-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-top: 1.5px solid var(--border);
+    padding-top: 10px;
+  }
+
+  .quiet-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Diagrams & Layout Helpers */
+  .diagram-wrap {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  svg.diagram {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .slot-btn {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .slot-btn[aria-disabled="true"] {
+    cursor: default;
+  }
+
+  .chips-row,
+  .choice-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .choice-btn {
+    min-width: 64px;
+    min-height: 44px;
+    font-size: 0.96rem;
+    font-weight: 700;
+  }
+
+  .choice-btn.is-chosen {
+    background: var(--secondary-soft);
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+
+  .active-name-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 20px;
+    border-radius: 999px;
+    background: var(--action);
+    color: var(--bg);
+    border: 2px solid var(--ink);
+    font-size: 1.08rem;
+    font-weight: 700;
+  }
+
+  .formula-hint {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--secondary-soft);
+    border: 1.5px solid var(--ink);
+    border-radius: 8px;
+    padding: 6px 10px;
+    text-align: center;
+    max-width: 100%;
+    word-break: break-word;
+  }
+
+  .step1-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .step1-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+  }
+
+  .step1-grid-wrap {
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  .alpha-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+  }
+
+  .alpha-rule {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+    text-align: center;
+  }
+
+  .alpha-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .alpha-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px 5px;
+    background: var(--neutral-soft);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    justify-content: center;
+  }
+
+  .alpha-cell {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    padding: 2px 3px;
+    border-radius: 5px;
+    background: var(--card);
+    border: 1.5px solid transparent;
+    font-family: var(--font-mono);
+    line-height: 1.1;
+  }
+
+  .alpha-cell.is-target {
+    border-color: var(--action);
+    background: var(--highlight-bg);
+    box-shadow: 0 0 0 1px var(--action);
+  }
+
+  .alpha-letter {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .alpha-num {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .scaffold-line {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--highlight-bg);
+    border: 1.5px dashed var(--ink);
+    border-radius: 8px;
+    padding: 5px 10px;
+    text-align: center;
+    max-width: 100%;
+  }
+
+  .scaffold-line.is-filled {
+    background: var(--ok-bg);
+    border-style: solid;
+    border-color: var(--ok);
+  }
+
+  .calc-banner {
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    background: var(--secondary-soft);
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    padding: 6px 12px;
+    text-align: center;
+    max-width: 100%;
+    word-break: break-word;
+  }
+
+  .try-own {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    background: var(--neutral-soft);
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 2px solid var(--border);
+    width: 100%;
+  }
+
+  .try-own label {
+    font-weight: 700;
+    font-size: 0.95rem;
+  }
+
+  .try-own input[type="text"] {
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    font-size: 1rem;
+    background: var(--card);
+    color: var(--ink);
+    width: 165px;
+    max-width: 100%;
+  }
+
+  /* Step 2: 13-slot pile view */
+  .pile-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 8px;
+  }
+
+  .pile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+
+  .pile-stats {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .pile-grid {
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+
+  .pile-slot {
+    background: var(--neutral);
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    padding: 4px 2px;
+    min-height: 118px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    gap: 4px;
+    color: var(--ink);
+    font-family: inherit;
+    text-align: center;
+  }
+
+  button.pile-slot {
+    cursor: pointer;
+    min-height: 118px;
+    min-width: 44px;
+    touch-action: manipulation;
+  }
+
+  button.pile-slot:hover:not(:disabled) {
+    background: var(--neutral-soft);
+  }
+
+  .pile-slot.has-items {
+    background: var(--card);
+  }
+
+  .pile-slot.is-crowded {
+    background: var(--highlight-bg);
+    border-color: var(--action);
+  }
+
+  .pile-slot-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 3px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .pile-count {
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 999px;
+    padding: 1px 5px;
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+
+  .pile-chips {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+
+  .pile-chip {
+    background: var(--secondary);
+    border: 1.5px solid var(--ink);
+    border-radius: 5px;
+    padding: 1px 2px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pile-chip.is-collision {
+    background: var(--highlight);
+  }
+
+  .chip-short {
+    display: none;
+  }
+
+  .pile-bar-wrap {
+    display: none;
+    flex: 1 1 auto;
+    align-items: flex-end;
+    justify-content: center;
+    height: 46px;
+    padding-top: 2px;
+  }
+
+  .pile-bar {
+    width: 72%;
+    background: var(--secondary);
+    border: 1.5px solid var(--ink);
+    border-radius: 4px 4px 0 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+
+  .pile-bar.is-crowded {
+    background: var(--action);
+    color: var(--bg);
+  }
+
+  .name-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .name-group {
+    background: var(--neutral-soft);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 0.86rem;
+    color: var(--ink);
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .mini-chip {
+    background: var(--card);
+    border: 1.5px solid var(--ink);
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  .mini-chip.is-dropped {
+    opacity: 0.35;
+    text-decoration: line-through;
+  }
+
+  @media (min-width: 700px) and (max-width: 860px) {
+    .chip-full { display: none; }
+    .chip-short { display: inline; }
+  }
+
+  @media (max-width: 390px) {
+    .chip-full { display: none; }
+    .chip-short { display: inline; }
+  }
+
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .charts-grid > *,
+  .step4-grid > *,
+  .landscape-split > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .chart-panel {
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .chart-title {
+    font-weight: 700;
+    font-size: 0.94rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .chart-stats {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .explain-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--secondary-soft);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.94rem;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  .muted-note {
+    font-size: 0.86rem;
+    color: var(--ink-muted);
+    margin: 2px 0 0;
+  }
+
+  /* Step 3 */
+  .stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    font-weight: 700;
+    font-size: 0.94rem;
+  }
+
+  .stat-pill {
+    background: var(--neutral-soft);
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    padding: 5px 10px;
+  }
+
+  .stat-pill.hit {
+    background: var(--highlight-bg);
+    border-color: var(--action);
+  }
+
+  /* Step 4 */
+  .step4-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+
+  .code-card {
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: clamp(0.74rem, 1.8vw, 0.86rem);
+    overflow-x: auto;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .code-line {
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: pre;
+    border-left: 4px solid transparent;
+  }
+
+  .code-line.active-line {
+    background: var(--highlight-bg);
+    border-left-color: var(--action);
+    font-weight: 700;
+  }
+
+  .rule-card {
+    background: var(--highlight-bg);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.94rem;
+    font-weight: 600;
+  }
+
+  /* Take-away footer card */
+  .takeaway-card {
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 0.96rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .takeaway-card strong {
+    color: var(--highlight);
+  }
+
+  @keyframes takeawayGlow {
+    0% { box-shadow: 0 0 0 0 rgba(223, 162, 30, 0.85); }
+    50% { box-shadow: 0 0 0 8px rgba(223, 162, 30, 0.35); }
+    100% { box-shadow: 0 0 0 0 rgba(223, 162, 30, 0); }
+  }
+
+  .takeaway-highlight {
+    outline: 3px solid var(--highlight);
+    outline-offset: 2px;
+    animation: takeawayGlow 1.3s ease-out;
+  }
+
+  /* Narrow phone stacking */
+  @media (max-width: 700px) {
+    .app {
+      padding: 6px 6px 16px;
+      gap: 8px;
+    }
+    .pile-section {
+      padding: 6px 4px;
+    }
+    .pile-grid {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 3px;
+    }
+    .pile-slot,
+    button.pile-slot {
+      min-height: 108px;
+    }
+    .charts-grid,
+    .step4-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage-card {
+      padding: 8px;
+    }
+    .beat-card {
+      padding: 8px;
+    }
+  }
+
+  /* Phone landscape: collapse earlier beats to one-line summaries so active beat question + action fit without scrolling */
+  @media (max-height: 460px) and (orientation: landscape) {
+    .app {
+      padding: 4px 8px 10px;
+      gap: 6px;
+    }
+    .topbar {
+      padding: 5px 10px;
+      gap: 8px;
+    }
+    .step-title {
+      font-size: 0.95rem;
+    }
+    .stage-card {
+      padding: 8px;
+      gap: 8px;
+    }
+    .beats-list {
+      gap: 6px;
+    }
+    .beat-card {
+      padding: 7px 9px;
+      gap: 6px;
+    }
+    .beat-card.is-done {
+      padding: 4px 8px;
+    }
+    .beat-question {
+      font-size: 0.88rem;
+      padding: 3px 8px;
+    }
+    .beat-feedback {
+      font-size: 0.84rem;
+      padding: 5px 8px;
+    }
+    .step1-stage {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 8px;
+      align-items: start;
+    }
+    .step1-info {
+      gap: 5px;
+    }
+    .step1-grid-wrap svg.diagram {
+      max-height: 165px;
+    }
+    .alpha-rule {
+      font-size: 0.74rem;
+    }
+    .alpha-strip {
+      gap: 3px;
+    }
+    .alpha-group {
+      padding: 2px 3px;
+      gap: 1.5px;
+    }
+    .alpha-cell {
+      min-width: 18px;
+      padding: 1px 2px;
+    }
+    .alpha-letter {
+      font-size: 0.68rem;
+    }
+    .alpha-num {
+      font-size: 0.6rem;
+    }
+    .scaffold-line {
+      font-size: 0.78rem;
+      padding: 3px 7px;
+    }
+    .landscape-split {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 8px;
+      align-items: start;
+    }
+    .landscape-split svg.diagram,
+    .beat-card.is-active svg.diagram {
+      max-height: 168px;
+    }
+    .charts-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .charts-grid svg.diagram {
+      max-height: 132px;
+    }
+    .step4-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .step4-grid svg.diagram {
+      max-height: 150px;
+    }
+    .code-card {
+      padding: 4px 7px;
+      font-size: 0.72rem;
+      line-height: 1.24;
+    }
+    .formula-hint {
+      font-size: 0.74rem;
+      padding: 3px 6px;
+    }
+    .name-group {
+      font-size: 0.74rem;
+      padding: 2px 6px;
+    }
+    .mini-chip {
+      font-size: 0.7rem;
+      padding: 1px 5px;
+    }
+    .pile-section {
+      padding: 4px 5px;
+      gap: 4px;
+    }
+    .active-name-chip {
+      min-height: 34px;
+      padding: 4px 12px;
+      font-size: 0.94rem;
+    }
+    .pile-header {
+      font-size: 0.82rem;
+    }
+    .pile-slot,
+    button.pile-slot {
+      min-height: 78px;
+      padding: 2px 2px;
+    }
+    .pile-section.supports-compact .pile-slot {
+      min-height: 62px;
+    }
+    .pile-section.supports-compact .pile-chips {
+      display: none;
+    }
+    .pile-section.supports-compact .pile-bar-wrap {
+      display: flex;
+    }
+    .bottom-controls {
+      padding-top: 6px;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 4px 10px;
+      font-size: 0.86rem;
+    }
+  }
+
+  /* Phone landscape, Step 2 beat 2a: one compact row of info so the slots fit without scrolling */
+  @media (max-height: 460px) and (orientation: landscape) {
+    .step2-info {
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 4px 8px;
+    }
+    .step2-info .alpha-rule {
+      display: none;
+    }
+    .step2-info .alpha-wrap {
+      width: auto;
+    }
+    .step2-info .alpha-strip {
+      flex-wrap: nowrap;
+      width: auto;
+    }
+    .step2-info .beat-feedback {
+      flex: 1 1 100%;
+    }
+  }
+
+  @media (max-height: 460px) and (orientation: landscape) and (max-width: 680px) {
+    .pile-grid {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-height: 460px) and (orientation: landscape) and (min-width: 681px) {
+    .pile-grid {
+      grid-template-columns: repeat(13, minmax(0, 1fr));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="topbar" aria-label="Current section">
+    <span class="step-badge" id="stepCounter">Intro</span>
+    <h1 class="step-title" id="stepTitle">How a hash table finds a slot</h1>
+  </header>
+
+  <section class="stage-card" aria-labelledby="stepTitle">
+    <div class="beats-list" id="beatsList"></div>
+
+    <nav class="bottom-controls" id="bottomControls" aria-label="Step navigation" hidden>
+      <div class="quiet-group">
+        <button type="button" class="btn btn-quiet" id="btnBack">Back</button>
+        <button type="button" class="btn btn-quiet" id="btnReset">Reset this step</button>
+        <button type="button" class="btn btn-quiet" id="btnShowMe">Show me</button>
+      </div>
+      <button type="button" class="btn btn-primary" id="btnNext" hidden>Next</button>
+    </nav>
+  </section>
+
+  <aside class="takeaway-card" id="takeawayCard" tabindex="-1" hidden>
+    <div><strong>Take-away:</strong> A hash function computes a key's home address directly from the whole key, and equal keys must always get equal hashes. Collisions happen early (23 people → 50.7%), so every hash table needs a collision plan.</div>
+  </aside>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const PALETTE = {
+    bg: "#F7F5F0",
+    card: "#FFFFFF",
+    ink: "#1D2B53",
+    muted: "#465375",
+    action: "#C8233A",
+    highlight: "#DFA21E",
+    highlightBg: "#FCF3D9",
+    secondary: "#7FA9D6",
+    secondarySoft: "#DCE9F7",
+    neutral: "#DDD8CC",
+    neutralSoft: "#ECE8DF",
+    okBg: "#E1F2E8"
+  };
+
+  const STEP1_NAMES = [
+    { name: "Antti",   letter: "A", pos: 0,  slot: 0 }, // 0: Beat 1a worked example
+    { name: "Erja",    letter: "E", pos: 4,  slot: 4 }, // 1: Beat 1b do (scaffold)
+    { name: "Heikki",  letter: "H", pos: 7,  slot: 7 }, // 2: Beat 1b do
+    { name: "Aapeli",  letter: "A", pos: 0,  slot: 0 }, // 3: Beat 1c collision
+    { name: "Cecilia", letter: "C", pos: 2,  slot: 2 }, // 4: Beat 1d do
+    { name: "Bertta",  letter: "B", pos: 1,  slot: 1 }, // 5: Beat 1d do
+    { name: "Gabriel", letter: "G", pos: 6,  slot: 6 }, // 6: Beat 1d do
+    { name: "Pekka",   letter: "P", pos: 15, slot: 5 }  // 7: Beat 1d do (mod 10 wrap)
+  ];
+
+  const STEP2_NAMES = [
+    "Aino", "Aapeli", "Antti", "Anna", "Aleksi",
+    "Eero", "Elina", "Emma",
+    "Juho", "Jenni", "Joonas", "Julia",
+    "Mikko", "Maria", "Matti", "Mari",
+    "Sanna", "Sami",
+    "Tuomas", "Tiina"
+  ];
+
+  const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  const STEPS_META = [
+    { title: "The hash function computes the home address" },
+    { title: "A good hash uses the whole key" },
+    { title: "Collisions come early" },
+    { title: "Equal keys must hash equal" }
+  ];
+
+  const prefersReduced = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function animMs(ms) {
+    return prefersReduced() ? 0 : ms;
+  }
+
+  function javaHashCode(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) {
+      h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+    }
+    return h;
+  }
+
+  function floorMod(a, m) {
+    return ((a % m) + m) % m;
+  }
+
+  function firstLetterHash(name, m) {
+    const code = name.toUpperCase().charCodeAt(0) - 65;
+    return floorMod(code, m);
+  }
+
+  function birthdayProb(k) {
+    if (k <= 1) return 0;
+    if (k > 365) return 100;
+    let noMatch = 1;
+    for (let i = 0; i < k; i++) {
+      noMatch *= (365 - i) / 365;
+    }
+    return (1 - noMatch) * 100;
+  }
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs = {}, textContent = null) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, String(v));
+    }
+    if (textContent !== null) {
+      el.textContent = textContent;
+    }
+    return el;
+  }
+
+  // Global app state (-1 = Intro, 0..3 = Steps 1..4)
+  let currentStep = -1;
+  let isAnimating = false;
+  let stepGeneration = 0;
+  let activeTimers = [];
+  let activeRafId = null;
+  const completedSteps = [false, false, false, false];
+  let stepState = {};
+
+  const elCounter = document.getElementById("stepCounter");
+  const elTitle = document.getElementById("stepTitle");
+  const elBeatsList = document.getElementById("beatsList");
+  const elBottomControls = document.getElementById("bottomControls");
+  const elBtnBack = document.getElementById("btnBack");
+  const elBtnReset = document.getElementById("btnReset");
+  const elBtnShowMe = document.getElementById("btnShowMe");
+  const elBtnNext = document.getElementById("btnNext");
+  const elTakeaway = document.getElementById("takeawayCard");
+
+  function scheduleTimer(fn, ms) {
+    const id = setTimeout(() => {
+      activeTimers = activeTimers.filter((t) => t !== id);
+      fn();
+    }, ms);
+    activeTimers.push(id);
+    return id;
+  }
+
+  function cancelAsyncWork() {
+    stepGeneration++;
+    activeTimers.forEach((id) => clearTimeout(id));
+    activeTimers = [];
+    if (activeRafId !== null) {
+      cancelAnimationFrame(activeRafId);
+      activeRafId = null;
+    }
+    if (stepState && stepState.autoTimer) {
+      clearInterval(stepState.autoTimer);
+      stepState.autoTimer = null;
+    }
+    if (stepState) {
+      stepState.autoRunning = false;
+    }
+    isAnimating = false;
+  }
+
+  function scrollIntoViewCalm(el) {
+    if (!el) return;
+    el.scrollIntoView({
+      behavior: prefersReduced() ? "auto" : "smooth",
+      block: "nearest"
+    });
+  }
+
+  function makeBeatShell(id, summaryText, isDone, isActive) {
+    const card = document.createElement("div");
+    card.className = "beat-card" + (isDone ? " is-done" : "") + (isActive ? " is-active" : "");
+    card.id = id;
+
+    const compact = document.createElement("div");
+    compact.className = "beat-compact";
+    compact.textContent = summaryText;
+    card.appendChild(compact);
+
+    const full = document.createElement("div");
+    full.className = "beat-full";
+    card.appendChild(full);
+
+    return { card, compact, full };
+  }
+
+  function makeFeedback(msg, tone = "neutral") {
+    const div = document.createElement("div");
+    div.className = "beat-feedback" + (tone === "ok" ? " is-ok" : tone === "warn" ? " is-warn" : "");
+    div.setAttribute("role", "status");
+    div.setAttribute("aria-live", "polite");
+    div.textContent = msg;
+    return div;
+  }
+
+  function updateFeedbackEl(el, msg, tone = "neutral") {
+    el.textContent = msg;
+    el.className = "beat-feedback" + (tone === "ok" ? " is-ok" : tone === "warn" ? " is-warn" : "");
+  }
+
+  function isStepFlowComplete() {
+    if (currentStep === 0) return stepState.beat === "1e";
+    if (currentStep === 1) return stepState.beat === "2d";
+    if (currentStep === 2) return stepState.beat === "3c";
+    if (currentStep === 3) return stepState.beat === "4d";
+    return false;
+  }
+
+  function canShowMeCurrentBeat() {
+    if (currentStep < 0) return false;
+    if (currentStep === 0) return stepState.beat !== "1e";
+    if (currentStep === 1) return stepState.beat !== "2d";
+    if (currentStep === 2) return stepState.beat !== "3c" || !stepState.histogram;
+    if (currentStep === 3) return stepState.beat !== "4d";
+    return false;
+  }
+
+  function updateNav() {
+    if (currentStep === -1) {
+      elCounter.textContent = "Intro";
+      elTitle.textContent = "How a hash table finds a slot";
+      elBottomControls.hidden = true;
+      elTakeaway.hidden = true;
+      return;
+    }
+
+    elBottomControls.hidden = false;
+    const isLast = currentStep === STEPS_META.length - 1;
+    elCounter.textContent = `${currentStep + 1} / ${STEPS_META.length}`;
+    elTitle.textContent = STEPS_META[currentStep].title;
+
+    elBtnBack.disabled = currentStep === 0;
+    elBtnReset.disabled = false;
+    elBtnShowMe.disabled = !canShowMeCurrentBeat();
+
+    const showNext = completedSteps[currentStep];
+    elBtnNext.hidden = !showNext;
+    elBtnNext.disabled = !showNext;
+    elBtnNext.textContent = isLast ? "Done" : "Next";
+
+    const pulseNext = showNext && isStepFlowComplete() && !isAnimating;
+    elBtnNext.classList.toggle("pulse-action", pulseNext);
+
+    if (!isLast) {
+      elTakeaway.hidden = true;
+    }
+  }
+
+  function markStepDone() {
+    completedSteps[currentStep] = true;
+    updateNav();
+  }
+
+  function initStep(idx) {
+    cancelAsyncWork();
+    currentStep = idx;
+    elTakeaway.hidden = true;
+    if (idx === -1) initIntro();
+    else if (idx === 0) initStep1();
+    else if (idx === 1) initStep2();
+    else if (idx === 2) initStep3();
+    else if (idx === 3) initStep4();
+    updateNav();
+  }
+
+  // =========================================================================
+  // INTRO SCREEN
+  // =========================================================================
+  function initIntro() {
+    elBeatsList.innerHTML = "";
+    const { card, full } = makeBeatShell("beat-intro", "", false, true);
+
+    const q = document.createElement("div");
+    q.className = "beat-question";
+    q.textContent =
+      "A hash table is a row of numbered boxes called slots. A hash function turns a key (like a name) into a slot number: the key's home address. Then we can jump straight to it instead of searching.";
+    full.appendChild(q);
+
+    // Static picture: "Ada" -> arrow -> slot 3 in a row of 10 slots
+    const svg = svgEl("svg", {
+      viewBox: "0 0 540 132",
+      class: "diagram",
+      style: "max-width: 560px;",
+      role: "img",
+      "aria-label": "Diagram showing the key Ada mapped by a hash function directly to slot 3 out of slots 0 to 9"
+    });
+
+    svg.appendChild(svgEl("rect", {
+      x: 20, y: 12, width: 84, height: 34, rx: 17,
+      fill: PALETTE.action, stroke: PALETTE.ink, "stroke-width": 2
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 62, y: 34, fill: PALETTE.bg, "font-size": "14", "font-weight": "700", "text-anchor": "middle"
+    }, "Ada"));
+
+    svg.appendChild(svgEl("line", {
+      x1: 112, y1: 29, x2: 194, y2: 29,
+      stroke: PALETTE.ink, "stroke-width": 2.4
+    }));
+    svg.appendChild(svgEl("polygon", {
+      points: "194,24 204,29 194,34",
+      fill: PALETTE.ink
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 154, y: 20, fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+    }, 'h("Ada") = 3'));
+
+    // Row of 10 slots (0..9)
+    for (let i = 0; i < 10; i++) {
+      const sx = 20 + i * 50;
+      const sy = 64;
+      const isTarget = i === 3;
+      svg.appendChild(svgEl("rect", {
+        x: sx, y: sy, width: 44, height: 54, rx: 6,
+        fill: isTarget ? PALETTE.secondarySoft : PALETTE.neutral,
+        stroke: isTarget ? PALETTE.action : PALETTE.ink,
+        "stroke-width": isTarget ? 2.8 : 1.6
+      }));
+      svg.appendChild(svgEl("text", {
+        x: sx + 22, y: sy + 18,
+        fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+      }, String(i)));
+      if (isTarget) {
+        svg.appendChild(svgEl("rect", {
+          x: sx + 4, y: sy + 26, width: 36, height: 20, rx: 5,
+          fill: PALETTE.secondary, stroke: PALETTE.ink, "stroke-width": 1.2
+        }));
+        svg.appendChild(svgEl("text", {
+          x: sx + 22, y: sy + 40,
+          fill: PALETTE.ink, "font-size": "11", "font-weight": "700", "text-anchor": "middle"
+        }, "Ada"));
+      }
+    }
+
+    // Arrow down from h("Ada") = 3 to slot 3 (center x = 20 + 3*50 + 22 = 192)
+    svg.appendChild(svgEl("line", {
+      x1: 208, y1: 35, x2: 194, y2: 56,
+      stroke: PALETTE.action, "stroke-width": 2.4
+    }));
+    svg.appendChild(svgEl("polygon", {
+      points: "189,53 192,62 199,56",
+      fill: PALETTE.action
+    }));
+
+    full.appendChild(svg);
+
+    const startRow = document.createElement("div");
+    startRow.className = "chips-row";
+    const startBtn = document.createElement("button");
+    startBtn.type = "button";
+    startBtn.className = "btn btn-primary pulse-action";
+    startBtn.textContent = "Start";
+    startBtn.addEventListener("click", () => initStep(0));
+    startRow.appendChild(startBtn);
+    full.appendChild(startRow);
+
+    elBeatsList.appendChild(card);
+  }
+
+  // =========================================================================
+  // STEP 1: The hash function computes the home address
+  // =========================================================================
+  function buildAlphabetStrip(highlightLetter = null, ruleText = "h(name) = number of the first letter, mod 10 (we have 10 slots)") {
+    const wrap = document.createElement("div");
+    wrap.className = "alpha-wrap";
+
+    const rule = document.createElement("div");
+    rule.className = "alpha-rule";
+    rule.textContent = ruleText;
+    wrap.appendChild(rule);
+
+    const strip = document.createElement("div");
+    strip.className = "alpha-strip";
+    strip.setAttribute("aria-label", "Alphabet letter to number reference: A is 0 through Z is 25");
+
+    const groups = [
+      [0, 9],
+      [10, 19],
+      [20, 25]
+    ];
+    groups.forEach(([start, end]) => {
+      const grp = document.createElement("div");
+      grp.className = "alpha-group";
+      for (let idx = start; idx <= end; idx++) {
+        const ch = String.fromCharCode(65 + idx);
+        const cell = document.createElement("span");
+        cell.className = "alpha-cell" + (highlightLetter === ch ? " is-target" : "");
+        const lSpan = document.createElement("span");
+        lSpan.className = "alpha-letter";
+        lSpan.textContent = ch;
+        const nSpan = document.createElement("span");
+        nSpan.className = "alpha-num";
+        nSpan.textContent = String(idx);
+        cell.append(lSpan, nSpan);
+        grp.appendChild(cell);
+      }
+      strip.appendChild(grp);
+    });
+
+    wrap.appendChild(strip);
+    return wrap;
+  }
+
+  function buildSlotGridSvg({ placed, interactive, onSlotTap, customSlot = null }) {
+    const svg = svgEl("svg", {
+      viewBox: "0 0 600 264",
+      class: "diagram",
+      role: "group",
+      "aria-label": "10 slots numbered 0 to 9"
+    });
+
+    const slotW = 108;
+    const slotH = 114;
+    const gapX = 10;
+    const gapY = 14;
+    const startX = 10;
+    const startY = 10;
+
+    for (let i = 0; i < 10; i++) {
+      const row = Math.floor(i / 5);
+      const col = i % 5;
+      const x = startX + col * (slotW + gapX);
+      const y = startY + row * (slotH + gapY);
+
+      const items = placed[i];
+      const hasCollision = items.length > 1;
+      const isCustomHit = customSlot === i;
+
+      const g = svgEl("g", {
+        class: "slot-btn",
+        role: interactive ? "button" : "group",
+        tabindex: interactive ? "0" : "-1",
+        "aria-disabled": interactive ? "false" : "true",
+        "aria-label": `Slot ${i}${items.length ? ", contains " + items.join(" and ") : ", empty"}`,
+        "data-slot": String(i)
+      });
+
+      let fill = PALETTE.neutral;
+      let stroke = PALETTE.ink;
+      let strokeW = 2.2;
+      if (hasCollision) {
+        fill = PALETTE.highlightBg;
+        stroke = PALETTE.action;
+        strokeW = 3.2;
+      } else if (isCustomHit) {
+        fill = PALETTE.secondarySoft;
+        stroke = PALETTE.action;
+        strokeW = 3.5;
+      } else if (items.length === 1) {
+        fill = PALETTE.card;
+      }
+
+      const rect = svgEl("rect", {
+        x, y, width: slotW, height: slotH, rx: 10,
+        fill, stroke, "stroke-width": strokeW
+      });
+      g.appendChild(rect);
+
+      g.appendChild(svgEl("text", {
+        x: x + 10, y: y + 22,
+        fill: PALETTE.ink, "font-size": "16", "font-weight": "700"
+      }, String(i)));
+
+      if (items.length >= 1) {
+        const py = items.length > 1 ? y + 58 : y + 48;
+        g.appendChild(svgEl("rect", {
+          x: x + 8, y: py, width: slotW - 16, height: 26, rx: 7,
+          fill: PALETTE.secondary, stroke: PALETTE.ink, "stroke-width": 1.6
+        }));
+        g.appendChild(svgEl("text", {
+          x: x + slotW / 2, y: py + 18,
+          fill: PALETTE.ink, "font-size": "14", "font-weight": "700", "text-anchor": "middle"
+        }, items[0]));
+      }
+      if (items.length > 1) {
+        const wy = y + 26;
+        g.appendChild(svgEl("rect", {
+          x: x + 8, y: wy, width: slotW - 16, height: 26, rx: 7,
+          fill: PALETTE.highlight, stroke: PALETTE.ink, "stroke-width": 2,
+          "stroke-dasharray": "5 3"
+        }));
+        g.appendChild(svgEl("text", {
+          x: x + slotW / 2, y: wy + 18,
+          fill: PALETTE.ink, "font-size": "13", "font-weight": "700", "text-anchor": "middle"
+        }, `⚠ ${items[1]}`));
+      }
+
+      if (interactive && onSlotTap) {
+        const activate = () => onSlotTap(i, g, rect);
+        g.addEventListener("click", activate);
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            activate();
+          }
+        });
+      }
+
+      svg.appendChild(g);
+    }
+
+    return svg;
+  }
+
+  function initStep1() {
+    stepState = {
+      beat: "1a", // "1a" | "1b" | "1c" | "1d" | "1e"
+      watchStep: 0, // 0: starts with A, 1: A=0 -> 0 mod 10 = 0, 2: goes in slot 0
+      index: 0, // current index in STEP1_NAMES
+      wrongCount: 0,
+      placed: Array.from({ length: 10 }, () => []),
+      lastCalc: "",
+      lastTone: "neutral",
+      erjaScaffoldFilled: false,
+      cPlaced: false,
+      customSlot: null,
+      customMsg: "",
+      customTone: "neutral",
+      calcText: ""
+    };
+    renderStep1(false);
+  }
+
+  function renderStep1(scrollNew = true) {
+    elBeatsList.innerHTML = "";
+    const order = ["1a", "1b", "1c", "1d", "1e"];
+    const curIdx = order.indexOf(stepState.beat);
+    let activeCard = null;
+
+    // Beat 1a: Student-paced worked example (Antti)
+    {
+      const isDone = curIdx > 0;
+      const isActive = curIdx === 0;
+      const { card, full } = makeBeatShell("beat-1a", "✓ Antti → slot 0 (A = 0, 0 mod 10 = 0)", isDone, isActive);
+
+      if (isActive) {
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = "Worked example: see how Antti finds its slot.";
+        full.appendChild(q);
+
+        const stage = document.createElement("div");
+        stage.className = "step1-stage";
+
+        const infoCol = document.createElement("div");
+        infoCol.className = "step1-info";
+
+        const chip = document.createElement("div");
+        chip.className = "active-name-chip";
+        chip.textContent = stepState.watchStep === 2 ? "✓ Antti" : "Antti";
+        infoCol.appendChild(chip);
+
+        infoCol.appendChild(buildAlphabetStrip("A"));
+
+        const msg = stepState.watchStep === 0
+          ? "Antti starts with A."
+          : (stepState.watchStep === 1
+            ? "A is number 0. 0 mod 10 = 0."
+            : "So Antti goes in slot 0.");
+        infoCol.appendChild(makeFeedback(msg, stepState.watchStep === 2 ? "ok" : "neutral"));
+
+        const btnRow = document.createElement("div");
+        btnRow.className = "chips-row";
+        if (stepState.watchStep < 2) {
+          const nextWatchBtn = document.createElement("button");
+          nextWatchBtn.type = "button";
+          nextWatchBtn.className = "btn btn-primary pulse-action";
+          nextWatchBtn.textContent = "Next";
+          nextWatchBtn.addEventListener("click", () => {
+            stepState.watchStep++;
+            if (stepState.watchStep === 2) {
+              stepState.placed[0] = ["Antti"];
+            }
+            renderStep1(false);
+            updateNav();
+          });
+          btnRow.appendChild(nextWatchBtn);
+        } else {
+          const yourTurnBtn = document.createElement("button");
+          yourTurnBtn.type = "button";
+          yourTurnBtn.className = "btn btn-primary pulse-action";
+          yourTurnBtn.textContent = "Your turn";
+          yourTurnBtn.addEventListener("click", () => {
+            stepState.beat = "1b";
+            stepState.index = 1; // Erja
+            stepState.wrongCount = 0;
+            stepState.erjaScaffoldFilled = false;
+            stepState.lastCalc = "";
+            stepState.lastTone = "neutral";
+            renderStep1(true);
+            updateNav();
+          });
+
+          const replayBtn = document.createElement("button");
+          replayBtn.type = "button";
+          replayBtn.className = "btn btn-quiet";
+          replayBtn.textContent = "Replay";
+          replayBtn.addEventListener("click", () => {
+            stepState.watchStep = 0;
+            stepState.placed[0] = [];
+            renderStep1(false);
+            updateNav();
+          });
+
+          btnRow.append(yourTurnBtn, replayBtn);
+        }
+        infoCol.appendChild(btnRow);
+        stage.appendChild(infoCol);
+
+        const gridWrap = document.createElement("div");
+        gridWrap.className = "step1-grid-wrap";
+        gridWrap.appendChild(buildSlotGridSvg({
+          placed: stepState.placed,
+          interactive: false
+        }));
+        stage.appendChild(gridWrap);
+
+        full.appendChild(stage);
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 1b: Do Erja (with scaffold) then Heikki (no scaffold)
+    if (curIdx >= 1) {
+      const isDone = curIdx > 1;
+      const isActive = curIdx === 1;
+      const { card, full } = makeBeatShell("beat-1b", "✓ Erja → slot 4, Heikki → slot 7", isDone, isActive);
+
+      if (isActive) {
+        const item = STEP1_NAMES[stepState.index];
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = `Where does ${item.name} go? Tap the slot.`;
+        full.appendChild(q);
+
+        const stage = document.createElement("div");
+        stage.className = "step1-stage";
+
+        const infoCol = document.createElement("div");
+        infoCol.className = "step1-info";
+
+        const chip = document.createElement("div");
+        chip.className = "active-name-chip";
+        chip.textContent = item.name;
+        infoCol.appendChild(chip);
+
+        if (item.name === "Erja") {
+          const scaffold = document.createElement("div");
+          scaffold.className = "scaffold-line" + (stepState.erjaScaffoldFilled ? " is-filled" : "");
+          scaffold.textContent = stepState.erjaScaffoldFilled
+            ? "E = 4 → 4 mod 10 = 4 → slot 4"
+            : "E = ? → ? mod 10 = ? → tap that slot";
+          infoCol.appendChild(scaffold);
+        }
+
+        infoCol.appendChild(buildAlphabetStrip(item.letter));
+
+        const fb = makeFeedback(stepState.lastCalc || "Tap one of the 10 slots.", stepState.lastTone || "neutral");
+        infoCol.appendChild(fb);
+        stage.appendChild(infoCol);
+
+        const gridWrap = document.createElement("div");
+        gridWrap.className = "step1-grid-wrap";
+        gridWrap.appendChild(buildSlotGridSvg({
+          placed: stepState.placed,
+          interactive: !isAnimating && !stepState.erjaScaffoldFilled,
+          onSlotTap: (slotIdx, g, rect) => handleStep1Tap(slotIdx, g, rect, fb)
+        }));
+        stage.appendChild(gridWrap);
+
+        full.appendChild(stage);
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 1c: Collision on Aapeli
+    if (curIdx >= 2) {
+      const isDone = curIdx > 2;
+      const isActive = curIdx === 2;
+      const { card, full } = makeBeatShell("beat-1c", "✓ Collision: Aapeli → slot 0 (shared with Antti)", isDone, isActive);
+
+      if (isActive) {
+        const item = STEP1_NAMES[3]; // Aapeli
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = stepState.cPlaced
+          ? "Two keys landed on the same slot!"
+          : `Where does ${item.name} go? Tap the slot.`;
+        full.appendChild(q);
+
+        const stage = document.createElement("div");
+        stage.className = "step1-stage";
+
+        const infoCol = document.createElement("div");
+        infoCol.className = "step1-info";
+
+        const chip = document.createElement("div");
+        chip.className = "active-name-chip";
+        chip.textContent = stepState.cPlaced ? "⚠ Aapeli" : item.name;
+        infoCol.appendChild(chip);
+
+        infoCol.appendChild(buildAlphabetStrip(item.letter));
+
+        const fb = makeFeedback(
+          stepState.cPlaced
+            ? "Collision! Antti and Aapeli have the same home address. Two keys, one slot. Later pages show how to store both."
+            : (stepState.lastCalc || "Tap one of the 10 slots."),
+          stepState.cPlaced ? "warn" : (stepState.lastTone || "neutral")
+        );
+        infoCol.appendChild(fb);
+
+        if (stepState.cPlaced) {
+          const contBtn = document.createElement("button");
+          contBtn.type = "button";
+          contBtn.className = "btn btn-primary pulse-action";
+          contBtn.textContent = "Continue";
+          contBtn.addEventListener("click", () => {
+            stepState.beat = "1d";
+            stepState.index = 4; // Cecilia
+            stepState.wrongCount = 0;
+            stepState.lastCalc = "";
+            stepState.lastTone = "neutral";
+            renderStep1(true);
+            updateNav();
+          });
+          infoCol.appendChild(contBtn);
+        }
+        stage.appendChild(infoCol);
+
+        const gridWrap = document.createElement("div");
+        gridWrap.className = "step1-grid-wrap";
+        gridWrap.appendChild(buildSlotGridSvg({
+          placed: stepState.placed,
+          interactive: !stepState.cPlaced && !isAnimating,
+          onSlotTap: (slotIdx, g, rect) => handleStep1Tap(slotIdx, g, rect, fb)
+        }));
+        stage.appendChild(gridWrap);
+
+        full.appendChild(stage);
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 1d: Do Cecilia, Bertta, Gabriel, Pekka
+    if (curIdx >= 3) {
+      const isDone = curIdx > 3;
+      const isActive = curIdx === 3;
+      const { card, full } = makeBeatShell("beat-1d", "✓ Cecilia → 2, Bertta → 1, Gabriel → 6, Pekka → 5", isDone, isActive);
+
+      if (isActive) {
+        const item = STEP1_NAMES[stepState.index];
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = item.name === "Pekka"
+          ? "Pekka starts with P = 15, but there is no slot 15. Where does Pekka go?"
+          : `Where does ${item.name} go? Tap the slot.`;
+        full.appendChild(q);
+
+        const stage = document.createElement("div");
+        stage.className = "step1-stage";
+
+        const infoCol = document.createElement("div");
+        infoCol.className = "step1-info";
+
+        const chip = document.createElement("div");
+        chip.className = "active-name-chip";
+        chip.textContent = item.name;
+        infoCol.appendChild(chip);
+
+        infoCol.appendChild(buildAlphabetStrip(item.letter));
+
+        const fb = makeFeedback(stepState.lastCalc || "Tap one of the 10 slots.", stepState.lastTone || "neutral");
+        infoCol.appendChild(fb);
+        stage.appendChild(infoCol);
+
+        const gridWrap = document.createElement("div");
+        gridWrap.className = "step1-grid-wrap";
+        gridWrap.appendChild(buildSlotGridSvg({
+          placed: stepState.placed,
+          interactive: !isAnimating,
+          onSlotTap: (slotIdx, g, rect) => handleStep1Tap(slotIdx, g, rect, fb)
+        }));
+        stage.appendChild(gridWrap);
+
+        full.appendChild(stage);
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 1e: Optional try your own name
+    if (curIdx >= 4) {
+      const { card, full } = makeBeatShell("beat-1e", "", false, true);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Optional: try your own name (letters A–Z), or press Next below.";
+      full.appendChild(q);
+
+      const stage = document.createElement("div");
+      stage.className = "step1-stage";
+
+      const infoCol = document.createElement("div");
+      infoCol.className = "step1-info";
+
+      const tryBox = document.createElement("form");
+      tryBox.className = "try-own";
+      tryBox.innerHTML = `
+        <label for="ownNameInput">Name:</label>
+        <input id="ownNameInput" type="text" maxlength="24" placeholder="e.g. Laura" autocomplete="off">
+        <button type="submit" class="btn btn-secondary">Hash it</button>
+      `;
+      const input = tryBox.querySelector("#ownNameInput");
+      tryBox.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const raw = input.value.trim();
+        if (!raw) {
+          stepState.customSlot = null;
+          stepState.calcText = "";
+          stepState.customMsg = "Type a name using letters A–Z.";
+          stepState.customTone = "warn";
+          renderStep1(false);
+          return;
+        }
+        if (!/^[A-Za-z]+$/.test(raw)) {
+          stepState.customSlot = null;
+          stepState.calcText = "";
+          stepState.customMsg = "Use letters A–Z for this demo.";
+          stepState.customTone = "warn";
+          renderStep1(false);
+          return;
+        }
+        const ch = raw[0].toUpperCase();
+        const pos = ch.charCodeAt(0) - 65;
+        const slot = pos % 10;
+        stepState.customSlot = slot;
+        stepState.calcText = `h("${raw}") = ${ch} = ${pos} → ${pos} mod 10 = ${slot}`;
+        stepState.customMsg = `"${raw}" hashes to home address ${slot}.`;
+        stepState.customTone = "ok";
+        renderStep1(false);
+      });
+      infoCol.appendChild(tryBox);
+
+      if (stepState.calcText) {
+        const calc = document.createElement("div");
+        calc.className = "calc-banner";
+        calc.textContent = stepState.calcText;
+        infoCol.appendChild(calc);
+      }
+
+      infoCol.appendChild(makeFeedback(
+        stepState.customMsg || "15 mod 10 = 5. mod 10 keeps every number inside slots 0–9. All 8 names placed!",
+        stepState.customTone || "ok"
+      ));
+      stage.appendChild(infoCol);
+
+      const gridWrap = document.createElement("div");
+      gridWrap.className = "step1-grid-wrap";
+      gridWrap.appendChild(buildSlotGridSvg({
+        placed: stepState.placed,
+        interactive: false,
+        customSlot: stepState.customSlot
+      }));
+      stage.appendChild(gridWrap);
+
+      full.appendChild(stage);
+      elBeatsList.appendChild(card);
+      activeCard = card;
+    }
+
+    if (scrollNew && activeCard) {
+      scrollIntoViewCalm(activeCard);
+    }
+  }
+
+  function handleStep1Tap(slotIdx, groupEl, rectEl, fbEl) {
+    if (isAnimating) return;
+    const item = STEP1_NAMES[stepState.index];
+    if (!item) return;
+
+    if (slotIdx !== item.slot) {
+      stepState.wrongCount++;
+      if (stepState.wrongCount === 1) {
+        if (rectEl) {
+          const origStroke = rectEl.getAttribute("stroke") || PALETTE.ink;
+          const origWidth = rectEl.getAttribute("stroke-width") || "2.2";
+          rectEl.setAttribute("stroke", PALETTE.muted);
+          rectEl.setAttribute("stroke-width", "3.2");
+          if (groupEl && !prefersReduced()) {
+            groupEl.classList.remove("slot-shake");
+            void groupEl.getBoundingClientRect();
+            groupEl.classList.add("slot-shake");
+          }
+          const gen = stepGeneration;
+          scheduleTimer(() => {
+            if (gen !== stepGeneration) return;
+            if (rectEl.isConnected) {
+              rectEl.setAttribute("stroke", origStroke);
+              rectEl.setAttribute("stroke-width", origWidth);
+            }
+            if (groupEl && groupEl.isConnected) {
+              groupEl.classList.remove("slot-shake");
+            }
+          }, animMs(380));
+        }
+        const hint = item.name === "Pekka"
+          ? "Only 10 slots, so we wrap around: 15 mod 10 = the remainder after dividing by 10."
+          : `Find ${item.letter} in the strip above. What number is it? Then take that number mod 10.`;
+        stepState.lastCalc = hint;
+        stepState.lastTone = "warn";
+        if (fbEl) updateFeedbackEl(fbEl, hint, "warn");
+      } else {
+        const msg = `${item.letter} = ${item.pos} → ${item.pos} mod 10 = ${item.slot}. ${item.name} goes in slot ${item.slot}.`;
+        stepState.lastCalc = msg;
+        stepState.lastTone = "warn";
+        if (fbEl) updateFeedbackEl(fbEl, msg, "warn");
+        placeStep1Name(item, true);
+      }
+      return;
+    }
+
+    placeStep1Name(item, false);
+  }
+
+  function placeStep1Name(item, auto) {
+    isAnimating = true;
+    const gen = stepGeneration;
+    const dur = animMs(420);
+
+    scheduleTimer(() => {
+      if (gen !== stepGeneration) return;
+      stepState.placed[item.slot].push(item.name);
+      stepState.wrongCount = 0;
+
+      const calcLine = `h("${item.name}") = ${item.letter} = ${item.pos} → ${item.pos} mod 10 = ${item.slot}`;
+
+      if (stepState.beat === "1b") {
+        if (item.name === "Erja") {
+          stepState.erjaScaffoldFilled = true;
+          stepState.lastCalc = auto
+            ? "Placed in slot 4. E = 4 → 4 mod 10 = 4 → slot 4."
+            : "Right — E = 4 → 4 mod 10 = 4 → slot 4.";
+          stepState.lastTone = "ok";
+
+          if (prefersReduced()) {
+            isAnimating = false;
+            stepState.erjaScaffoldFilled = false;
+            stepState.index = 2; // Heikki
+            stepState.lastCalc = "E = 4 → 4 mod 10 = 4 → slot 4. Now place Heikki.";
+            renderStep1(false);
+            updateNav();
+          } else {
+            renderStep1(false);
+            updateNav();
+            scheduleTimer(() => {
+              if (gen !== stepGeneration) return;
+              isAnimating = false;
+              stepState.erjaScaffoldFilled = false;
+              stepState.index = 2; // Heikki
+              stepState.lastCalc = "E = 4 → 4 mod 10 = 4 → slot 4. Now place Heikki.";
+              renderStep1(false);
+              updateNav();
+            }, 900);
+          }
+          return;
+        }
+        isAnimating = false;
+        stepState.lastCalc = auto
+          ? `Placed in slot ${item.slot}. ${calcLine}`
+          : `Right — ${calcLine}.`;
+        stepState.lastTone = "ok";
+        stepState.beat = "1c";
+        stepState.index = 3; // Aapeli
+        stepState.lastCalc = "";
+        stepState.lastTone = "neutral";
+        renderStep1(true);
+      } else if (stepState.beat === "1c") {
+        isAnimating = false;
+        stepState.cPlaced = true;
+        renderStep1(false);
+      } else if (stepState.beat === "1d") {
+        isAnimating = false;
+        if (item.name === "Pekka") {
+          stepState.lastCalc = "15 mod 10 = 5. mod 10 keeps every number inside slots 0–9.";
+        } else {
+          stepState.lastCalc = auto
+            ? `Placed in slot ${item.slot}. ${calcLine}`
+            : `Right — ${calcLine}.`;
+        }
+        stepState.lastTone = "ok";
+        if (stepState.index < STEP1_NAMES.length - 1) {
+          stepState.index++;
+          renderStep1(false);
+        } else {
+          stepState.beat = "1e";
+          markStepDone();
+          renderStep1(true);
+        }
+      }
+      updateNav();
+    }, dur);
+  }
+
+  // =========================================================================
+  // STEP 2: A good hash uses the whole key
+  // =========================================================================
+  const STEP2_A_ITEMS = [
+    { name: "Aino",  letter: "A", pos: 0 },
+    { name: "Juho",  letter: "J", pos: 9 },
+    { name: "Sanna", letter: "S", pos: 18 }
+  ];
+  const STEP2_A_GROUP = ["Aapeli", "Antti", "Anna", "Aleksi"];
+  const STEP2_REMAINING = STEP2_NAMES.filter(
+    (n) => n !== "Aino" && n !== "Juho" && n !== "Sanna" && !STEP2_A_GROUP.includes(n)
+  );
+
+  function computePileStats(slotsData) {
+    let max = 0;
+    let empty = 0;
+    for (let i = 0; i < slotsData.length; i++) {
+      const len = slotsData[i].length;
+      if (len > max) max = len;
+      if (len === 0) empty++;
+    }
+    return { max, empty };
+  }
+
+  function initStep2() {
+    stepState = {
+      beat: "2a", // "2a" | "2b" | "2c" | "2d"
+      subStep2a: 0, // 0: Aino, 1: Juho, 2: Sanna, 3: A-group (4 names)
+      aDroppedGroupCount: 0,
+      aDone: false,
+      wrongCount: 0,
+      aFeedback: "",
+      aTone: "neutral",
+      flSlots: Array.from({ length: 13 }, () => []),
+      remainingNames: STEP2_REMAINING.slice(),
+      dropped2bCount: 0,
+      bDone: false,
+      hcSlots: Array.from({ length: 13 }, () => []),
+      hcDroppedCount: 0,
+      cDone: false,
+      flStats: { max: 0, empty: 13 },
+      hcStats: { max: 0, empty: 13 }
+    };
+    renderStep2(false);
+  }
+
+  function buildPileView({ slotsData, title, statsText = "", interactive = false, onSlotTap = null, supportsCompact = false }) {
+    const section = document.createElement("div");
+    section.className = "pile-section" + (supportsCompact ? " supports-compact" : "");
+
+    const header = document.createElement("div");
+    header.className = "pile-header";
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = title;
+    header.appendChild(titleSpan);
+    if (statsText) {
+      const statSpan = document.createElement("span");
+      statSpan.className = "pile-stats";
+      statSpan.textContent = statsText;
+      header.appendChild(statSpan);
+    }
+    section.appendChild(header);
+
+    const grid = document.createElement("div");
+    grid.className = "pile-grid";
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", `${title}: 13 slots numbered 0 to 12`);
+
+    for (let i = 0; i < 13; i++) {
+      const items = slotsData[i];
+      const count = items.length;
+      const isCrowded = count >= 4;
+
+      const slotEl = document.createElement(interactive ? "button" : "div");
+      if (interactive) {
+        slotEl.type = "button";
+        slotEl.disabled = isAnimating;
+      }
+      slotEl.className = "pile-slot" + (count > 0 ? " has-items" : "") + (isCrowded ? " is-crowded" : "");
+      slotEl.setAttribute("data-slot2", String(i));
+      slotEl.setAttribute(
+        "aria-label",
+        `Slot ${i}${count > 0 ? `, ${count} ${count === 1 ? "name" : "names"}: ${items.join(", ")}` : ", empty"}`
+      );
+
+      const top = document.createElement("div");
+      top.className = "pile-slot-top";
+      const numSpan = document.createElement("span");
+      numSpan.textContent = String(i);
+      top.appendChild(numSpan);
+      if (count > 0) {
+        const cntSpan = document.createElement("span");
+        cntSpan.className = "pile-count";
+        cntSpan.textContent = String(count);
+        top.appendChild(cntSpan);
+      }
+      slotEl.appendChild(top);
+
+      // Full chip pile (bottom to top via column-reverse)
+      const chipsCol = document.createElement("div");
+      chipsCol.className = "pile-chips";
+      items.forEach((name, idx) => {
+        const chip = document.createElement("span");
+        chip.className = "pile-chip" + (idx > 0 ? " is-collision" : "");
+        chip.setAttribute("aria-label", name);
+        const fullSpan = document.createElement("span");
+        fullSpan.className = "chip-full";
+        fullSpan.setAttribute("aria-hidden", "true");
+        fullSpan.textContent = name;
+        const shortSpan = document.createElement("span");
+        shortSpan.className = "chip-short";
+        shortSpan.setAttribute("aria-hidden", "true");
+        shortSpan.textContent = name.slice(0, 3);
+        chip.append(fullSpan, shortSpan);
+        chipsCol.appendChild(chip);
+      });
+      slotEl.appendChild(chipsCol);
+
+      // Compact bar (used in phone landscape when two views are shown in 2c)
+      if (supportsCompact) {
+        const barWrap = document.createElement("div");
+        barWrap.className = "pile-bar-wrap";
+        if (count > 0) {
+          const bar = document.createElement("div");
+          bar.className = "pile-bar" + (isCrowded ? " is-crowded" : "");
+          bar.style.height = `${Math.min(100, count * 20)}%`;
+          bar.textContent = String(count);
+          barWrap.appendChild(bar);
+        }
+        slotEl.appendChild(barWrap);
+      }
+
+      if (interactive && onSlotTap) {
+        slotEl.addEventListener("click", () => onSlotTap(i, slotEl));
+      }
+
+      grid.appendChild(slotEl);
+    }
+
+    section.appendChild(grid);
+    return section;
+  }
+
+  function buildGroupedChipsEl(names, droppedCount = 0) {
+    const groupsMap = new Map();
+    names.forEach((n, idx) => {
+      const ch = n[0].toUpperCase();
+      if (!groupsMap.has(ch)) groupsMap.set(ch, []);
+      groupsMap.get(ch).push({ name: n, dropped: idx < droppedCount });
+    });
+    const wrap = document.createElement("div");
+    wrap.className = "name-groups";
+    wrap.setAttribute("aria-label", "Remaining names grouped by first letter");
+    groupsMap.forEach((list, letter) => {
+      const g = document.createElement("span");
+      g.className = "name-group";
+      const lbl = document.createElement("strong");
+      lbl.textContent = `${letter}:`;
+      g.appendChild(lbl);
+      list.forEach(({ name, dropped }) => {
+        const chip = document.createElement("span");
+        chip.className = "mini-chip" + (dropped ? " is-dropped" : "");
+        chip.textContent = name;
+        g.appendChild(chip);
+      });
+      wrap.appendChild(g);
+    });
+    return wrap;
+  }
+
+  function renderStep2(scrollNew = true) {
+    elBeatsList.innerHTML = "";
+    const order = ["2a", "2b", "2c", "2d"];
+    const curIdx = order.indexOf(stepState.beat);
+    let activeCard = null;
+
+    // Beat 2a: Hash a few names yourself (Aino, Juho, Sanna, then 4 A-names)
+    {
+      const isDone = curIdx > 0;
+      const isActive = curIdx === 0;
+      const { card, full } = makeBeatShell(
+        "beat-2a",
+        "✓ Hashed by first letter: all five A-names pile up in slot 0",
+        isDone,
+        isActive
+      );
+
+      if (isActive) {
+        const q = document.createElement("div");
+        q.className = "beat-question";
+
+        const infoCol = document.createElement("div");
+        infoCol.className = "step1-info step2-info";
+
+        let targetLetter = "A";
+        if (stepState.aDone) {
+          q.textContent = "All five A-names landed together.";
+          const chip = document.createElement("div");
+          chip.className = "active-name-chip";
+          chip.textContent = "✓ 5 A-names in slot 0";
+          infoCol.appendChild(chip);
+        } else if (stepState.subStep2a < 3) {
+          const item = STEP2_A_ITEMS[stepState.subStep2a];
+          targetLetter = item.letter;
+          if (item.name === "Aino") {
+            q.textContent = "Same idea as Step 1, but now there are 13 slots. Where does Aino go? Tap the slot.";
+          } else if (item.name === "Sanna") {
+            q.textContent = "Sanna starts with S = 18, but there is no slot 18. Where does Sanna go?";
+          } else {
+            q.textContent = `Where does ${item.name} go? Tap the slot.`;
+          }
+          const chip = document.createElement("div");
+          chip.className = "active-name-chip";
+          chip.textContent = item.name;
+          infoCol.appendChild(chip);
+        } else {
+          targetLetter = "A";
+          q.textContent = "Four more names start with A: Aapeli, Antti, Anna, Aleksi. Tap the slot where they all go.";
+          const grpRow = document.createElement("div");
+          grpRow.className = "chips-row";
+          STEP2_A_GROUP.forEach((n, idx) => {
+            const c = document.createElement("span");
+            c.className = "mini-chip" + (idx < stepState.aDroppedGroupCount ? " is-dropped" : "");
+            c.textContent = n;
+            grpRow.appendChild(c);
+          });
+          infoCol.appendChild(grpRow);
+        }
+
+        full.appendChild(q);
+        infoCol.appendChild(buildAlphabetStrip(targetLetter, "h(name) = number of the first letter, mod 13 (we have 13 slots)"));
+
+        const fb = makeFeedback(stepState.aFeedback || "Tap one of the 13 slots.", stepState.aTone || "neutral");
+        infoCol.appendChild(fb);
+
+        if (stepState.aDone) {
+          const contBtn = document.createElement("button");
+          contBtn.type = "button";
+          contBtn.className = "btn btn-primary pulse-action";
+          contBtn.textContent = "Continue";
+          contBtn.addEventListener("click", () => {
+            stepState.beat = "2b";
+            renderStep2(true);
+            updateNav();
+          });
+          infoCol.appendChild(contBtn);
+        }
+
+        full.appendChild(infoCol);
+        full.appendChild(buildPileView({
+          slotsData: stepState.flSlots,
+          title: "First letter mod 13",
+          interactive: !stepState.aDone && !isAnimating,
+          onSlotTap: (slotIdx, slotEl) => handleStep2aTap(slotIdx, slotEl, fb)
+        }));
+
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 2b: Drop the remaining 13 names
+    if (curIdx >= 1) {
+      const isDone = curIdx > 1;
+      const isActive = curIdx === 1;
+      const { card, full } = makeBeatShell("beat-2b", "✓ First letter mod 13: max pile 5, 7 slots empty", isDone, isActive);
+
+      if (isActive) {
+        const remLen = stepState.remainingNames.length;
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = `Here are the other ${remLen} names. Where will they land?`;
+        full.appendChild(q);
+
+        full.appendChild(buildGroupedChipsEl(stepState.remainingNames, stepState.dropped2bCount));
+
+        const fb = makeFeedback(
+          stepState.bDone
+            ? `Max pile ${stepState.flStats.max} · ${stepState.flStats.empty} slots empty. A few slots are crowded and many are unused.`
+            : (isAnimating ? "Dropping names into slots…" : "Tap the button to drop the remaining names."),
+          stepState.bDone ? "warn" : "neutral"
+        );
+        if (!stepState.bDone && !isAnimating) fb.hidden = true;
+        full.appendChild(fb);
+
+        const btnRow = document.createElement("div");
+        btnRow.className = "chips-row";
+        if (!stepState.bDone) {
+          const dropBtn = document.createElement("button");
+          dropBtn.type = "button";
+          dropBtn.className = "btn btn-primary" + (!isAnimating ? " pulse-action" : "");
+          dropBtn.textContent = `Drop the ${remLen} names`;
+          dropBtn.disabled = isAnimating;
+          dropBtn.addEventListener("click", runStep2bDrop);
+          btnRow.appendChild(dropBtn);
+        } else {
+          const contBtn = document.createElement("button");
+          contBtn.type = "button";
+          contBtn.className = "btn btn-primary pulse-action";
+          contBtn.textContent = "Continue";
+          contBtn.addEventListener("click", () => {
+            stepState.beat = "2c";
+            renderStep2(true);
+            updateNav();
+          });
+          btnRow.appendChild(contBtn);
+        }
+        full.appendChild(btnRow);
+
+        const statsStr = stepState.bDone ? `Max ${stepState.flStats.max} · Empty ${stepState.flStats.empty}` : "";
+        full.appendChild(buildPileView({
+          slotsData: stepState.flSlots,
+          title: "First letter mod 13",
+          statsText: statsStr,
+          interactive: false
+        }));
+
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 2c: Use every letter (String.hashCode() mod 13)
+    if (curIdx >= 2) {
+      const isDone = curIdx > 2;
+      const isActive = curIdx === 2;
+      const { card, full } = makeBeatShell(
+        "beat-2c",
+        `✓ Every letter (hash code): max pile ${stepState.hcStats.max}, ${stepState.hcStats.empty} slots empty`,
+        isDone,
+        isActive
+      );
+
+      if (isActive) {
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = "What if the hash uses every letter of the name? Java turns the whole name into one number, its hash code.";
+        full.appendChild(q);
+
+        if (!stepState.cDone) {
+          const btnRow = document.createElement("div");
+          btnRow.className = "chips-row";
+          const useBtn = document.createElement("button");
+          useBtn.type = "button";
+          useBtn.className = "btn btn-primary" + (!isAnimating ? " pulse-action" : "");
+          useBtn.textContent = "Use every letter";
+          useBtn.disabled = isAnimating;
+          useBtn.addEventListener("click", runStep2cDrop);
+          btnRow.appendChild(useBtn);
+          full.appendChild(btnRow);
+        }
+
+        const fb = makeFeedback(
+          stepState.cDone
+            ? "Same 20 names, much more even piles."
+            : (isAnimating ? "Hashing all 20 names with String.hashCode()…" : ""),
+          stepState.cDone ? "ok" : "neutral"
+        );
+        if (!stepState.cDone && !isAnimating) fb.hidden = true;
+        full.appendChild(fb);
+
+        full.appendChild(buildPileView({
+          slotsData: stepState.flSlots,
+          title: "First letter mod 13",
+          statsText: `Max ${stepState.flStats.max} · Empty ${stepState.flStats.empty}`,
+          interactive: false,
+          supportsCompact: true
+        }));
+
+        if (isAnimating || stepState.hcDroppedCount > 0 || stepState.cDone) {
+          const hcStatsNow = stepState.cDone
+            ? `Max ${stepState.hcStats.max} · Empty ${stepState.hcStats.empty}`
+            : `Dropped ${stepState.hcDroppedCount} / ${STEP2_NAMES.length}`;
+          full.appendChild(buildPileView({
+            slotsData: stepState.hcSlots,
+            title: "String.hashCode() mod 13",
+            statsText: hcStatsNow,
+            interactive: false,
+            supportsCompact: true
+          }));
+        }
+
+        if (stepState.cDone) {
+          const contRow = document.createElement("div");
+          contRow.className = "chips-row";
+          const contBtn = document.createElement("button");
+          contBtn.type = "button";
+          contBtn.className = "btn btn-primary pulse-action";
+          contBtn.textContent = "Continue";
+          contBtn.addEventListener("click", goToStep2d);
+          contRow.appendChild(contBtn);
+          full.appendChild(contRow);
+        }
+
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 2d: Explain (unchanged)
+    if (curIdx >= 3) {
+      const { card, full } = makeBeatShell("beat-2d", "", false, true);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Why does String.hashCode() spread the names better?";
+      full.appendChild(q);
+
+      const explain = document.createElement("div");
+      explain.className = "explain-list";
+      explain.innerHTML = `
+        <div>1. <strong>Why not just add up the letter codes?</strong> → <span class="mono">"ab"</span> and <span class="mono">"ba"</span> both = <span class="mono">195</span> → collision.</div>
+        <div>2. <strong>hashCode gives each position its own weight:</strong> <span class="mono">s[0]·31^(n−1) + … + s[n−1]</span> → <span class="mono">"ab" = 3105</span>, <span class="mono">"ba" = 3135</span>.</div>
+        <div>3. <strong>Use the whole key, and weight each position.</strong></div>
+      `;
+      full.appendChild(explain);
+
+      const note = document.createElement("p");
+      note.className = "muted-note";
+      note.textContent = "13 slots is a prime number; page 07 shows why primes help.";
+      full.appendChild(note);
+
+      elBeatsList.appendChild(card);
+      activeCard = card;
+    }
+
+    if (scrollNew && activeCard) {
+      scrollIntoViewCalm(activeCard);
+    }
+  }
+
+  function handleStep2aTap(slotIdx, slotEl, fbEl) {
+    if (stepState.beat !== "2a" || stepState.aDone || isAnimating) return;
+
+    const isGroup = stepState.subStep2a === 3;
+    const item = isGroup ? { name: "A-names", letter: "A", pos: 0 } : STEP2_A_ITEMS[stepState.subStep2a];
+    const targetSlot = firstLetterHash(isGroup ? STEP2_A_GROUP[0] : item.name, 13);
+
+    if (slotIdx !== targetSlot) {
+      stepState.wrongCount++;
+      if (stepState.wrongCount === 1) {
+        if (slotEl && !prefersReduced()) {
+          slotEl.classList.remove("slot-shake");
+          void slotEl.getBoundingClientRect();
+          slotEl.classList.add("slot-shake");
+          const gen = stepGeneration;
+          scheduleTimer(() => {
+            if (gen !== stepGeneration) return;
+            if (slotEl.isConnected) slotEl.classList.remove("slot-shake");
+          }, 380);
+        }
+        const hint = item.name === "Sanna"
+          ? "13 slots, so take the remainder after dividing by 13."
+          : `Find ${item.letter} in the strip. What number is it? Then take it mod 13.`;
+        stepState.aFeedback = hint;
+        stepState.aTone = "warn";
+        if (fbEl) updateFeedbackEl(fbEl, hint, "warn");
+        return;
+      } else {
+        const msg = isGroup
+          ? `A = 0 → 0 mod 13 = ${targetSlot}. All four go in slot ${targetSlot}.`
+          : `${item.letter} = ${item.pos} → ${item.pos} mod 13 = ${targetSlot}. ${item.name} goes in slot ${targetSlot}.`;
+        stepState.aFeedback = msg;
+        stepState.aTone = "warn";
+        if (fbEl) updateFeedbackEl(fbEl, msg, "warn");
+        if (isGroup) {
+          dropStep2aGroup(true);
+        } else {
+          placeStep2aSingle(item, targetSlot, true);
+        }
+        return;
+      }
+    }
+
+    if (isGroup) {
+      dropStep2aGroup(false);
+    } else {
+      placeStep2aSingle(item, targetSlot, false);
+    }
+  }
+
+  function placeStep2aSingle(item, targetSlot, auto) {
+    stepState.flSlots[targetSlot].push(item.name);
+    stepState.wrongCount = 0;
+    const calc = `${item.letter} = ${item.pos} → ${item.pos} mod 13 = ${targetSlot}`;
+    stepState.aFeedback = auto
+      ? `${calc}. ${item.name} goes in slot ${targetSlot}.`
+      : `Right: ${calc}.`;
+    stepState.aTone = "ok";
+    stepState.subStep2a++;
+    renderStep2(false);
+    updateNav();
+  }
+
+  function dropStep2aGroup(auto) {
+    if (isAnimating || stepState.aDone) return;
+    stepState.wrongCount = 0;
+    const finishGroup = () => {
+      stepState.aDone = true;
+      isAnimating = false;
+      stepState.aFeedback =
+        "All five A-names share slot 0. This hash only looks at the first letter, so names that start the same always collide.";
+      stepState.aTone = auto ? "warn" : "warn";
+      renderStep2(false);
+      updateNav();
+    };
+
+    if (prefersReduced()) {
+      for (let i = stepState.aDroppedGroupCount; i < STEP2_A_GROUP.length; i++) {
+        const n = STEP2_A_GROUP[i];
+        stepState.flSlots[firstLetterHash(n, 13)].push(n);
+      }
+      stepState.aDroppedGroupCount = STEP2_A_GROUP.length;
+      finishGroup();
+      return;
+    }
+
+    isAnimating = true;
+    stepState.aFeedback = "Dropping A-names into slot 0…";
+    stepState.aTone = "neutral";
+    renderStep2(false);
+    updateNav();
+
+    const gen = stepGeneration;
+    function dropNext() {
+      if (gen !== stepGeneration) return;
+      const idx = stepState.aDroppedGroupCount;
+      if (idx >= STEP2_A_GROUP.length) {
+        finishGroup();
+        return;
+      }
+      const n = STEP2_A_GROUP[idx];
+      stepState.flSlots[firstLetterHash(n, 13)].push(n);
+      stepState.aDroppedGroupCount++;
+      renderStep2(false);
+      scheduleTimer(dropNext, 150);
+    }
+    scheduleTimer(dropNext, 150);
+  }
+
+  function runStep2bDrop() {
+    if (isAnimating || stepState.bDone) return;
+
+    const finish2b = () => {
+      isAnimating = false;
+      stepState.bDone = true;
+      stepState.flStats = computePileStats(stepState.flSlots);
+      renderStep2(false);
+      updateNav();
+    };
+
+    if (prefersReduced()) {
+      for (let i = stepState.dropped2bCount; i < stepState.remainingNames.length; i++) {
+        const n = stepState.remainingNames[i];
+        stepState.flSlots[firstLetterHash(n, 13)].push(n);
+      }
+      stepState.dropped2bCount = stepState.remainingNames.length;
+      finish2b();
+      return;
+    }
+
+    isAnimating = true;
+    renderStep2(false);
+    updateNav();
+
+    const gen = stepGeneration;
+    function dropNext() {
+      if (gen !== stepGeneration) return;
+      const idx = stepState.dropped2bCount;
+      if (idx >= stepState.remainingNames.length) {
+        finish2b();
+        return;
+      }
+      const n = stepState.remainingNames[idx];
+      stepState.flSlots[firstLetterHash(n, 13)].push(n);
+      stepState.dropped2bCount++;
+      renderStep2(false);
+      scheduleTimer(dropNext, 80);
+    }
+    scheduleTimer(dropNext, 80);
+  }
+
+  function goToStep2d() {
+    if (isAnimating || !stepState.cDone || stepState.beat !== "2c") return;
+    stepState.beat = "2d";
+    markStepDone();
+    renderStep2(true);
+    updateNav();
+  }
+
+  function runStep2cDrop() {
+    if (isAnimating || stepState.cDone) return;
+
+    const finish2c = () => {
+      isAnimating = false;
+      stepState.cDone = true;
+      stepState.hcStats = computePileStats(stepState.hcSlots);
+      // Stay in 2c so students can compare both pile views; Continue moves to 2d.
+      renderStep2(false);
+      updateNav();
+    };
+
+    if (prefersReduced()) {
+      for (let i = stepState.hcDroppedCount; i < STEP2_NAMES.length; i++) {
+        const n = STEP2_NAMES[i];
+        stepState.hcSlots[floorMod(javaHashCode(n), 13)].push(n);
+      }
+      stepState.hcDroppedCount = STEP2_NAMES.length;
+      finish2c();
+      return;
+    }
+
+    isAnimating = true;
+    renderStep2(false);
+    updateNav();
+
+    const gen = stepGeneration;
+    function dropNext() {
+      if (gen !== stepGeneration) return;
+      const idx = stepState.hcDroppedCount;
+      if (idx >= STEP2_NAMES.length) {
+        finish2c();
+        return;
+      }
+      const n = STEP2_NAMES[idx];
+      stepState.hcSlots[floorMod(javaHashCode(n), 13)].push(n);
+      stepState.hcDroppedCount++;
+      renderStep2(false);
+      scheduleTimer(dropNext, 60);
+    }
+    scheduleTimer(dropNext, 60);
+  }
+
+  // =========================================================================
+  // STEP 3: Collisions come early
+  // =========================================================================
+  function initStep3() {
+    stepState = {
+      beat: "3a", // "3a" | "3b" | "3c"
+      wrongCount: 0,
+      aFeedback: "",
+      aTone: "neutral",
+      days: new Uint8Array(365),
+      peopleCount: 0,
+      collisionDay: -1,
+      lastDay: -1,
+      histogram: null,
+      autoRunning: false,
+      autoTimer: null,
+      calRefs: null
+    };
+    renderStep3(false);
+  }
+
+  function buildCalendarSvg() {
+    const svg = svgEl("svg", {
+      viewBox: "0 0 560 198",
+      class: "diagram",
+      style: "max-width: 600px;",
+      role: "img",
+      "aria-label": `365-day calendar with ${stepState.peopleCount} people placed`
+    });
+
+    const cellRects = new Array(365);
+    let dayIdx = 0;
+    const cellSize = 12;
+    const stepX = 15.5;
+    const stepY = 15.5;
+    const offsetX = 48;
+    const offsetY = 8;
+
+    for (let m = 0; m < 12; m++) {
+      const y = offsetY + m * stepY;
+      svg.appendChild(svgEl("text", {
+        x: 6, y: y + 10, fill: PALETTE.muted, "font-size": "10", "font-weight": "700"
+      }, MONTH_NAMES[m]));
+
+      for (let d = 0; d < MONTH_DAYS[m]; d++) {
+        const x = offsetX + d * stepX;
+        const rect = svgEl("rect", {
+          x, y, width: cellSize, height: cellSize, rx: 2.5,
+          fill: PALETTE.neutral, stroke: PALETTE.ink, "stroke-width": 0.6
+        });
+        cellRects[dayIdx] = rect;
+        svg.appendChild(rect);
+        dayIdx++;
+      }
+    }
+    return { svg, cellRects };
+  }
+
+  function updateCalendarRefs(calRefs) {
+    if (!calRefs) return;
+    const { svg, cellRects, p1, p2 } = calRefs;
+    svg.setAttribute("aria-label", `365-day calendar with ${stepState.peopleCount} people placed`);
+
+    for (let i = 0; i < 365; i++) {
+      const count = stepState.days[i];
+      const isColl = i === stepState.collisionDay;
+      const isLast = i === stepState.lastDay;
+
+      let fill = PALETTE.neutral;
+      let stroke = PALETTE.ink;
+      let sw = 0.6;
+      if (isColl) {
+        fill = PALETTE.highlight;
+        stroke = PALETTE.action;
+        sw = 2.2;
+      } else if (count > 0) {
+        fill = PALETTE.secondary;
+        if (isLast) {
+          stroke = PALETTE.action;
+          sw = 1.8;
+        }
+      }
+      const r = cellRects[i];
+      r.setAttribute("fill", fill);
+      r.setAttribute("stroke", stroke);
+      r.setAttribute("stroke-width", String(sw));
+    }
+
+    const prob = birthdayProb(stepState.peopleCount).toFixed(1);
+    p1.className = "stat-pill" + (stepState.collisionDay >= 0 ? " hit" : "");
+    p1.textContent = `People: ${stepState.peopleCount}`;
+    p2.textContent = `Match chance: ${prob}%`;
+  }
+
+  function buildHistogramSvg(hist) {
+    const svg = svgEl("svg", {
+      viewBox: "0 0 360 120",
+      class: "diagram",
+      style: "max-width: 440px;",
+      role: "img",
+      "aria-label": "Histogram of people until first shared birthday across 200 rooms, with a marker at 23"
+    });
+
+    const maxCount = Math.max(1, ...hist.bins);
+    const barW = 20;
+    const gap = 3;
+    const startX = 18;
+    const baseY = 92;
+    const maxH = 66;
+
+    svg.appendChild(svgEl("line", {
+      x1: 12, y1: baseY, x2: 348, y2: baseY,
+      stroke: PALETTE.ink, "stroke-width": 1.6
+    }));
+
+    hist.bins.forEach((c, idx) => {
+      const x = startX + idx * (barW + gap);
+      const h = (c / maxCount) * maxH;
+      const y = baseY - h;
+      svg.appendChild(svgEl("rect", {
+        x, y, width: barW, height: Math.max(1, h), rx: 2,
+        fill: PALETTE.secondary, stroke: PALETTE.ink, "stroke-width": 1
+      }));
+      if (idx % 2 === 0) {
+        svg.appendChild(svgEl("text", {
+          x: x + barW / 2, y: baseY + 14,
+          fill: PALETTE.muted, "font-size": "10", "text-anchor": "middle"
+        }, String(idx * 5 + 1)));
+      }
+    });
+
+    const markerX = startX + ((23 - 1) / 5) * (barW + gap);
+    svg.appendChild(svgEl("line", {
+      x1: markerX, y1: 16, x2: markerX, y2: baseY,
+      stroke: PALETTE.action, "stroke-width": 2.4, "stroke-dasharray": "4 3"
+    }));
+    svg.appendChild(svgEl("text", {
+      x: markerX + 5, y: 20,
+      fill: PALETTE.action, "font-size": "11", "font-weight": "700"
+    }, `23 (median ≈ ${hist.median})`));
+
+    return svg;
+  }
+
+  function renderStep3(scrollNew = true) {
+    elBeatsList.innerHTML = "";
+    const order = ["3a", "3b", "3c"];
+    const curIdx = order.indexOf(stepState.beat);
+    let activeCard = null;
+
+    // Beat 3a: Prediction (no pulse!)
+    {
+      const isDone = curIdx > 0;
+      const isActive = curIdx === 0;
+      const { card, full } = makeBeatShell("beat-3a", "✓ Shared birthday more likely than not at 23 people", isDone, isActive);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "People enter a room one by one. How many until it's more likely than not that two share a birthday?";
+      full.appendChild(q);
+
+      if (isActive) {
+        const fb = makeFeedback(stepState.aFeedback || "", stepState.aTone);
+        const row = document.createElement("div");
+        row.className = "choice-grid";
+        [23, 60, 183, 366].forEach((val) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn choice-btn";
+          b.textContent = String(val);
+          b.addEventListener("click", () => handleStep3aAnswer(val, fb));
+          row.appendChild(b);
+        });
+        full.appendChild(row);
+        fb.hidden = !stepState.aFeedback;
+        full.appendChild(fb);
+        activeCard = card;
+      } else {
+        full.appendChild(makeFeedback(stepState.aFeedback || "23 people (50.7% chance).", "ok"));
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 3b: Calendar + one pulsing button "Add people until two share a birthday"
+    if (curIdx >= 1) {
+      const isDone = curIdx > 1;
+      const isActive = curIdx === 1;
+      const { card, full } = makeBeatShell(
+        "beat-3b",
+        `✓ Collision after ${stepState.peopleCount} people (365 slots)`,
+        isDone,
+        isActive
+      );
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Each day is a slot and each person is a key. Watch the 365 slots fill up one person at a time.";
+      full.appendChild(q);
+
+      const split = document.createElement("div");
+      split.className = "landscape-split";
+
+      const dWrap = document.createElement("div");
+      dWrap.className = "diagram-wrap";
+      const { svg, cellRects } = buildCalendarSvg();
+      dWrap.appendChild(svg);
+      split.appendChild(dWrap);
+
+      const cWrap = document.createElement("div");
+      cWrap.className = "diagram-wrap";
+
+      const stats = document.createElement("div");
+      stats.className = "stats-row";
+      const p1 = document.createElement("span");
+      p1.className = "stat-pill";
+      const p2 = document.createElement("span");
+      p2.className = "stat-pill";
+      stats.append(p1, p2);
+      cWrap.appendChild(stats);
+
+      stepState.calRefs = { svg, cellRects, p1, p2 };
+      updateCalendarRefs(stepState.calRefs);
+
+      if (isActive) {
+        const autoBtn = document.createElement("button");
+        autoBtn.type = "button";
+        autoBtn.className = "btn btn-primary" + (!stepState.autoRunning && stepState.collisionDay < 0 ? " pulse-action" : "");
+        autoBtn.textContent = stepState.autoRunning ? "Adding people…" : "Add people until two share a birthday";
+        autoBtn.disabled = stepState.autoRunning || stepState.collisionDay >= 0;
+        autoBtn.addEventListener("click", runStep3AutoAdd);
+        cWrap.appendChild(autoBtn);
+
+        const fb = makeFeedback(
+          stepState.autoRunning ? "Adding people one by one…" : "Tap the button to fill the calendar.",
+          "neutral"
+        );
+        stepState.calRefs.fb = fb;
+        if (!stepState.autoRunning) fb.hidden = true;
+        cWrap.appendChild(fb);
+      } else {
+        cWrap.appendChild(makeFeedback(
+          `Shared birthday after ${stepState.peopleCount} people. With 365 slots, a collision came after only ${stepState.peopleCount} keys.`,
+          "warn"
+        ));
+      }
+
+      split.appendChild(cWrap);
+      full.appendChild(split);
+
+      if (isActive) activeCard = card;
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 3c: Optional 200 rooms + final sentence
+    if (curIdx >= 2) {
+      const { card, full } = makeBeatShell("beat-3c", "", false, true);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Optional: repeat this experiment in 200 rooms, or press Next below.";
+      full.appendChild(q);
+
+      const btnRow = document.createElement("div");
+      btnRow.className = "chips-row";
+      const simBtn = document.createElement("button");
+      simBtn.type = "button";
+      simBtn.className = "btn btn-secondary";
+      simBtn.textContent = "Repeat in 200 rooms";
+      simBtn.addEventListener("click", runStep3Sim200);
+      btnRow.appendChild(simBtn);
+      full.appendChild(btnRow);
+
+      if (stepState.histogram) {
+        full.appendChild(buildHistogramSvg(stepState.histogram));
+        full.appendChild(makeFeedback(`200 rooms simulated: median was ${stepState.histogram.median} people (close to 23).`, "ok"));
+      }
+
+      const closing = document.createElement("div");
+      closing.className = "rule-card";
+      closing.textContent = "Collisions are unavoidable, so every hash table needs a plan for them.";
+      full.appendChild(closing);
+
+      elBeatsList.appendChild(card);
+      activeCard = card;
+    }
+
+    if (scrollNew && activeCard) {
+      scrollIntoViewCalm(activeCard);
+    }
+  }
+
+  function handleStep3aAnswer(val, fbEl) {
+    if (stepState.beat !== "3a" || isAnimating) return;
+    if (val === 23) {
+      stepState.aFeedback = "Right — 23 people already make 253 pairs, giving a 50.7% chance.";
+      stepState.aTone = "ok";
+      stepState.beat = "3b";
+      renderStep3(true);
+      updateNav();
+    } else {
+      stepState.wrongCount++;
+      if (stepState.wrongCount === 1) {
+        stepState.aFeedback = "Look at how pairs work: each new person is compared with everyone already in the room, so pairs grow fast!";
+        stepState.aTone = "warn";
+        fbEl.hidden = false;
+        updateFeedbackEl(fbEl, stepState.aFeedback, "warn");
+      } else {
+        stepState.aFeedback = "Answer: 23 people (50.7% chance) — 23 people form 253 pairs!";
+        stepState.aTone = "warn";
+        stepState.beat = "3b";
+        renderStep3(true);
+        updateNav();
+      }
+    }
+  }
+
+  function stepOneBirthday() {
+    const d = Math.floor(Math.random() * 365);
+    stepState.days[d]++;
+    stepState.peopleCount++;
+    stepState.lastDay = d;
+    if (stepState.days[d] > 1) {
+      stepState.collisionDay = d;
+      return true;
+    }
+    return false;
+  }
+
+  function finishStep3MatchInstant() {
+    while (stepState.collisionDay < 0 && stepState.peopleCount < 366) {
+      stepOneBirthday();
+    }
+    stepState.autoRunning = false;
+    isAnimating = false;
+    stepState.beat = "3c";
+    markStepDone();
+    renderStep3(true);
+    updateNav();
+  }
+
+  function runStep3AutoAdd() {
+    if (isAnimating || stepState.collisionDay >= 0) return;
+    if (prefersReduced()) {
+      finishStep3MatchInstant();
+      return;
+    }
+
+    const gen = stepGeneration;
+    stepState.autoRunning = true;
+    isAnimating = true;
+    renderStep3(false);
+    updateNav();
+
+    stepState.autoTimer = setInterval(() => {
+      if (gen !== stepGeneration) {
+        clearInterval(stepState.autoTimer);
+        stepState.autoTimer = null;
+        return;
+      }
+      const hit = stepOneBirthday();
+      if (hit || stepState.peopleCount >= 366) {
+        clearInterval(stepState.autoTimer);
+        stepState.autoTimer = null;
+        stepState.autoRunning = false;
+        isAnimating = false;
+        stepState.beat = "3c";
+        markStepDone();
+        renderStep3(true);
+        updateNav();
+      } else {
+        updateCalendarRefs(stepState.calRefs);
+      }
+    }, 120);
+  }
+
+  function runStep3Sim200() {
+    const bins = new Array(14).fill(0);
+    const results = [];
+    for (let r = 0; r < 200; r++) {
+      const seen = new Uint8Array(365);
+      let k = 0;
+      while (k < 366) {
+        k++;
+        const d = Math.floor(Math.random() * 365);
+        if (seen[d]) break;
+        seen[d] = 1;
+      }
+      results.push(k);
+      const binIdx = Math.min(13, Math.floor((k - 1) / 5));
+      bins[binIdx]++;
+    }
+    results.sort((a, b) => a - b);
+    const median = results[100];
+    stepState.histogram = { bins, median };
+    renderStep3(false);
+  }
+
+  // =========================================================================
+  // STEP 4: Equal keys must hash equal
+  // =========================================================================
+  function initStep4() {
+    stepState = {
+      beat: "4a", // "4a" | "4b" | "4c" | "4d"
+      wrongCount: 0,
+      aFeedback: "",
+      aTone: "neutral",
+      bStep: 0, // 0: add -> slot 3, 1: contains -> slot 8 empty, 2: summary -> Continue
+      bDone: false,
+      cPhase: 0, // 0: before click, 1: hashCode added + both -> slot 2, 2: equals -> true found
+      cDone: false
+    };
+    renderStep4(false);
+  }
+
+  function buildStep4TableSvg({ mode, phase }) {
+    const svg = svgEl("svg", {
+      viewBox: "0 0 420 218",
+      class: "diagram",
+      role: "img",
+      "aria-label": "Hash table with 10 slots showing Student lookup"
+    });
+
+    const sw = 74;
+    const sh = 74;
+    const gx = 7;
+    const gy = 10;
+    const sx = 10;
+    const sy = 56;
+
+    const storedSlot = mode === "A" ? 3 : 2;
+    const searchSlot = mode === "A" ? 8 : 2;
+    const showStored = (mode === "A" && phase >= 1) || mode === "B";
+    const showSearch = phase >= 2;
+
+    const addText = mode === "A"
+      ? (phase >= 1 ? "add → slot 3" : "add(Student 42)")
+      : "add → 42 mod 10 = 2";
+    const searchText = mode === "A"
+      ? (phase >= 2 ? "contains → slot 8 ✗" : "contains → ?")
+      : (phase >= 2 ? "contains → slot 2 ✓" : "contains → 42 mod 10 = 2");
+
+    svg.appendChild(svgEl("rect", {
+      x: 10, y: 6, width: 194, height: 38, rx: 8,
+      fill: PALETTE.secondarySoft, stroke: PALETTE.ink, "stroke-width": 1.8
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 107, y: 29, fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+    }, addText));
+
+    const searchFill = showSearch
+      ? (mode === "A" ? PALETTE.highlightBg : PALETTE.okBg)
+      : PALETTE.neutralSoft;
+    svg.appendChild(svgEl("rect", {
+      x: 216, y: 6, width: 194, height: 38, rx: 8,
+      fill: searchFill, stroke: PALETTE.ink, "stroke-width": 1.8
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 313, y: 29, fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+    }, searchText));
+
+    for (let i = 0; i < 10; i++) {
+      const r = Math.floor(i / 5);
+      const c = i % 5;
+      const x = sx + c * (sw + gx);
+      const y = sy + r * (sh + gy);
+
+      const isStored = showStored && i === storedSlot;
+      const isCheckedA = mode === "A" && showSearch && i === searchSlot;
+      const isCheckedB = mode === "B" && showSearch && i === searchSlot;
+
+      let fill = PALETTE.neutral;
+      let stroke = PALETTE.ink;
+      let swd = 1.8;
+
+      if (isCheckedB) {
+        fill = PALETTE.secondary;
+        stroke = PALETTE.ink;
+        swd = 3.0;
+      } else if (isCheckedA) {
+        fill = PALETTE.highlightBg;
+        stroke = PALETTE.action;
+        swd = 3.0;
+      } else if (isStored) {
+        fill = PALETTE.secondarySoft;
+        swd = 2.4;
+      }
+
+      svg.appendChild(svgEl("rect", {
+        x, y, width: sw, height: sh, rx: 8,
+        fill, stroke, "stroke-width": swd
+      }));
+      svg.appendChild(svgEl("text", {
+        x: x + 7, y: y + 17, fill: PALETTE.ink, "font-size": "12", "font-weight": "700"
+      }, String(i)));
+
+      if (isStored) {
+        svg.appendChild(svgEl("rect", {
+          x: x + 6, y: y + 24, width: sw - 12, height: 22, rx: 5,
+          fill: PALETTE.secondary, stroke: PALETTE.ink, "stroke-width": 1.3
+        }));
+        svg.appendChild(svgEl("text", {
+          x: x + sw / 2, y: y + 39,
+          fill: PALETTE.ink, "font-size": "11", "font-weight": "700", "text-anchor": "middle"
+        }, "id:42"));
+      }
+      if (isCheckedA) {
+        svg.appendChild(svgEl("text", {
+          x: x + sw / 2, y: y + 48,
+          fill: PALETTE.action, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+        }, "✗ empty"));
+      }
+      if (isCheckedB) {
+        svg.appendChild(svgEl("text", {
+          x: x + sw / 2, y: y + 65,
+          fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+        }, "✓ found"));
+      }
+    }
+
+    return svg;
+  }
+
+  function buildStudentClassCode(hasHashCode, activeLine) {
+    const lines = [
+      "class Student {",
+      "  int id; String name;",
+      "  Student(int id, String name) { this.id = id; this.name = name; }",
+      "  @Override public boolean equals(Object o) {",
+      "    return o instanceof Student s && s.id == id;",
+      "  }",
+      hasHashCode
+        ? "  @Override public int hashCode() { return Integer.hashCode(id); }"
+        : "  // no hashCode()",
+      "}"
+    ];
+    const card = document.createElement("div");
+    card.className = "code-card";
+    lines.forEach((line, idx) => {
+      const div = document.createElement("div");
+      div.className = "code-line" + (activeLine === idx ? " active-line" : "");
+      div.textContent = line;
+      card.appendChild(div);
+    });
+    return card;
+  }
+
+  function runBeat4cFix() {
+    if (isAnimating || stepState.cDone) return;
+    const gen = stepGeneration;
+    if (prefersReduced()) {
+      stepState.cPhase = 2;
+      stepState.cDone = true;
+      stepState.beat = "4d";
+      markStepDone();
+      renderStep4(true);
+      updateNav();
+      return;
+    }
+
+    isAnimating = true;
+    stepState.cPhase = 1;
+    renderStep4(false);
+    updateNav();
+
+    scheduleTimer(() => {
+      if (gen !== stepGeneration) return;
+      stepState.cPhase = 2;
+      isAnimating = false;
+      stepState.cDone = true;
+      stepState.beat = "4d";
+      markStepDone();
+      renderStep4(true);
+      updateNav();
+    }, 700);
+  }
+
+  function renderStep4(scrollNew = true) {
+    elBeatsList.innerHTML = "";
+    const order = ["4a", "4b", "4c", "4d"];
+    const curIdx = order.indexOf(stepState.beat);
+    let activeCard = null;
+
+    // Beat 4a: ONLY usage code + question true/false (no pulse!)
+    {
+      const isDone = curIdx > 0;
+      const isActive = curIdx === 0;
+      const { card, full } = makeBeatShell("beat-4a", "✓ Without hashCode(), contains returns false", isDone, isActive);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Two separate objects with the same id. Student's equals() compares ids. What does contains return?";
+      full.appendChild(q);
+
+      const usageCard = document.createElement("div");
+      usageCard.className = "code-card";
+      [
+        "Set<Student> set = new HashSet<>();",
+        'set.add(new Student(42, "Aino"));',
+        'set.contains(new Student(42, "Aino"));   // ?'
+      ].forEach((line, idx) => {
+        const div = document.createElement("div");
+        div.className = "code-line" + (isActive && idx === 2 ? " active-line" : "");
+        div.textContent = line;
+        usageCard.appendChild(div);
+      });
+      full.appendChild(usageCard);
+
+      if (isActive) {
+        const fb = makeFeedback(stepState.aFeedback || "", stepState.aTone);
+        const row = document.createElement("div");
+        row.className = "choice-grid";
+        ["true", "false"].forEach((ans) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn choice-btn";
+          b.textContent = ans;
+          b.addEventListener("click", () => handleStep4aAnswer(ans, fb));
+          row.appendChild(b);
+        });
+        full.appendChild(row);
+        fb.hidden = !stepState.aFeedback;
+        full.appendChild(fb);
+        activeCard = card;
+      } else {
+        full.appendChild(makeFeedback(stepState.aFeedback || "It returns false.", "ok"));
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 4b: Why (student-paced 3 steps, class code with // no hashCode() + 10-slot table)
+    if (curIdx >= 1) {
+      const isDone = curIdx > 1;
+      const isActive = curIdx === 1;
+      const { card, full } = makeBeatShell("beat-4b", "✓ No hashCode() → wrong slot → false", isDone, isActive);
+
+      if (isActive) {
+        const q = document.createElement("div");
+        q.className = "beat-question";
+        q.textContent = "Here is Student without hashCode(). Step through what add and contains do:";
+        full.appendChild(q);
+
+        const tablePhase = stepState.bStep === 0 ? 1 : 2;
+        const codeLine = stepState.bStep >= 1 ? 6 : -1;
+
+        const grid = document.createElement("div");
+        grid.className = "step4-grid";
+        grid.appendChild(buildStep4TableSvg({ mode: "A", phase: tablePhase }));
+        grid.appendChild(buildStudentClassCode(false, codeLine));
+        full.appendChild(grid);
+
+        const stepMsg = stepState.bStep === 0
+          ? "add(new Student(42, …)): no hashCode(), so Java uses this object's own random hash → e.g. slot 3."
+          : (stepState.bStep === 1
+            ? "contains(new Student(42, …)): a different object, so a different random hash → e.g. slot 8 → empty → false."
+            : "No hashCode() → each object gets its own random hash → wrong slot → false.");
+        full.appendChild(makeFeedback(stepMsg, stepState.bStep === 2 ? "warn" : "neutral"));
+
+        const btnRow = document.createElement("div");
+        btnRow.className = "chips-row";
+        const stepBtn = document.createElement("button");
+        stepBtn.type = "button";
+        stepBtn.className = "btn btn-primary pulse-action";
+        stepBtn.textContent = stepState.bStep < 2 ? "Next" : "Continue";
+        stepBtn.addEventListener("click", () => {
+          if (stepState.bStep < 2) {
+            stepState.bStep++;
+            renderStep4(false);
+          } else {
+            stepState.bDone = true;
+            stepState.beat = "4c";
+            renderStep4(true);
+          }
+          updateNav();
+        });
+        btnRow.appendChild(stepBtn);
+        full.appendChild(btnRow);
+
+        activeCard = card;
+      }
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 4c: Fix (one pulsing button "Add hashCode()")
+    if (curIdx >= 2) {
+      const isDone = curIdx > 2;
+      const isActive = curIdx === 2;
+      const { card, full } = makeBeatShell("beat-4c", "✓ With hashCode(): both → slot 2 → ✓ found (true)", isDone, isActive);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Fix it by making equal ids give equal hash codes:";
+      full.appendChild(q);
+
+      if (isActive && !stepState.cDone) {
+        const btnRow = document.createElement("div");
+        btnRow.className = "chips-row";
+        const fixBtn = document.createElement("button");
+        fixBtn.type = "button";
+        fixBtn.className = "btn btn-primary" + (!isAnimating ? " pulse-action" : "");
+        fixBtn.textContent = "Add hashCode()";
+        fixBtn.disabled = isAnimating;
+        fixBtn.addEventListener("click", runBeat4cFix);
+        btnRow.appendChild(fixBtn);
+        full.appendChild(btnRow);
+      }
+
+      if (stepState.cPhase > 0 || isDone) {
+        const grid = document.createElement("div");
+        grid.className = "step4-grid";
+        grid.appendChild(buildStep4TableSvg({ mode: "B", phase: stepState.cPhase }));
+        grid.appendChild(buildStudentClassCode(true, stepState.cPhase >= 2 ? 4 : 6));
+        full.appendChild(grid);
+
+        full.appendChild(makeFeedback(
+          stepState.cPhase >= 2
+            ? "Both → 42 mod 10 = 2 → same slot → equals() checks id == 42 → true (✓ found)."
+            : "hashCode() gives 42 for both objects → slot 2…",
+          stepState.cPhase >= 2 ? "ok" : "neutral"
+        ));
+      }
+
+      if (isActive) activeCard = card;
+      elBeatsList.appendChild(card);
+    }
+
+    // Beat 4d: Rule card
+    if (curIdx >= 3) {
+      const { card, full } = makeBeatShell("beat-4d", "", false, true);
+
+      const q = document.createElement("div");
+      q.className = "beat-question";
+      q.textContent = "Remember this rule whenever you write equals():";
+      full.appendChild(q);
+
+      const rule = document.createElement("div");
+      rule.className = "rule-card";
+      rule.innerHTML = `Override <span class="mono">equals</span> → also override <span class="mono">hashCode</span>, using the same fields. (Equal hash does <strong>not</strong> mean equal: that's just a collision.)`;
+      full.appendChild(rule);
+
+      elBeatsList.appendChild(card);
+      activeCard = card;
+    }
+
+    if (scrollNew && activeCard) {
+      scrollIntoViewCalm(activeCard);
+    }
+  }
+
+  function handleStep4aAnswer(ans, fbEl) {
+    if (stepState.beat !== "4a" || isAnimating) return;
+    if (ans === "false") {
+      stepState.aFeedback = "Right — without its own hashCode(), HashSet looks in the wrong slot and returns false.";
+      stepState.aTone = "ok";
+      stepState.beat = "4b";
+      stepState.bStep = 0;
+      renderStep4(true);
+      updateNav();
+    } else {
+      stepState.wrongCount++;
+      if (stepState.wrongCount === 1) {
+        stepState.aFeedback = "To find a slot, HashSet calls hashCode(), not equals(). Does Student write its own hashCode()?";
+        stepState.aTone = "warn";
+        fbEl.hidden = false;
+        updateFeedbackEl(fbEl, stepState.aFeedback, "warn");
+      } else {
+        stepState.aFeedback = "Answer: false — without its own hashCode(), HashSet checks a different slot.";
+        stepState.aTone = "warn";
+        stepState.beat = "4b";
+        stepState.bStep = 0;
+        renderStep4(true);
+        updateNav();
+      }
+    }
+  }
+
+  // =========================================================================
+  // Bottom Navigation: Back, Reset, Show me, Next / Done
+  // =========================================================================
+  elBtnBack.addEventListener("click", () => {
+    if (currentStep <= 0) return;
+    initStep(currentStep - 1);
+  });
+
+  elBtnReset.addEventListener("click", () => {
+    if (currentStep < 0) return;
+    completedSteps[currentStep] = false;
+    initStep(currentStep);
+  });
+
+  elBtnNext.addEventListener("click", () => {
+    if (currentStep < 0 || !completedSteps[currentStep]) return;
+    if (currentStep < STEPS_META.length - 1) {
+      initStep(currentStep + 1);
+    } else {
+      elTakeaway.hidden = false;
+      scrollIntoViewCalm(elTakeaway);
+      elTakeaway.focus({ preventScroll: true });
+      elTakeaway.classList.remove("takeaway-highlight");
+      void elTakeaway.offsetWidth;
+      elTakeaway.classList.add("takeaway-highlight");
+    }
+  });
+
+  elBtnShowMe.addEventListener("click", () => {
+    if (currentStep < 0) return;
+
+    if (currentStep === 0) {
+      if (stepState.beat === "1a") {
+        cancelAsyncWork();
+        if (stepState.watchStep < 2) {
+          stepState.watchStep = 2;
+          stepState.placed[0] = ["Antti"];
+          renderStep1(false);
+          updateNav();
+        } else {
+          stepState.beat = "1b";
+          stepState.index = 1;
+          stepState.wrongCount = 0;
+          stepState.erjaScaffoldFilled = false;
+          stepState.lastCalc = "";
+          stepState.lastTone = "neutral";
+          renderStep1(true);
+          updateNav();
+        }
+      } else if (stepState.beat === "1b" || stepState.beat === "1d") {
+        cancelAsyncWork();
+        if (stepState.beat === "1b" && stepState.erjaScaffoldFilled) {
+          stepState.index = 2;
+          stepState.erjaScaffoldFilled = false;
+          stepState.lastCalc = "E = 4 → 4 mod 10 = 4 → slot 4. Now place Heikki.";
+          stepState.lastTone = "ok";
+          renderStep1(false);
+          updateNav();
+        } else {
+          placeStep1Name(STEP1_NAMES[stepState.index], true);
+        }
+      } else if (stepState.beat === "1c") {
+        cancelAsyncWork();
+        if (!stepState.cPlaced) {
+          placeStep1Name(STEP1_NAMES[3], true);
+        } else {
+          stepState.beat = "1d";
+          stepState.index = 4;
+          stepState.wrongCount = 0;
+          stepState.lastCalc = "";
+          stepState.lastTone = "neutral";
+          renderStep1(true);
+          updateNav();
+        }
+      }
+    } else if (currentStep === 1) {
+      if (stepState.beat === "2a") {
+        cancelAsyncWork();
+        if (stepState.aDone) {
+          stepState.beat = "2b";
+          renderStep2(true);
+          updateNav();
+        } else if (stepState.subStep2a < 3) {
+          const item = STEP2_A_ITEMS[stepState.subStep2a];
+          placeStep2aSingle(item, firstLetterHash(item.name, 13), true);
+        } else {
+          // Complete A-group immediately if mid-drop or start the drop
+          for (let i = stepState.aDroppedGroupCount; i < STEP2_A_GROUP.length; i++) {
+            const n = STEP2_A_GROUP[i];
+            stepState.flSlots[firstLetterHash(n, 13)].push(n);
+          }
+          stepState.aDroppedGroupCount = STEP2_A_GROUP.length;
+          stepState.wrongCount = 0;
+          stepState.aDone = true;
+          stepState.aFeedback =
+            "All five A-names share slot 0. This hash only looks at the first letter, so names that start the same always collide.";
+          stepState.aTone = "warn";
+          renderStep2(false);
+          updateNav();
+        }
+      } else if (stepState.beat === "2b") {
+        cancelAsyncWork();
+        if (stepState.bDone) {
+          stepState.beat = "2c";
+          renderStep2(true);
+          updateNav();
+        } else if (stepState.dropped2bCount > 0) {
+          // Finish remaining drop immediately
+          for (let i = stepState.dropped2bCount; i < stepState.remainingNames.length; i++) {
+            const n = stepState.remainingNames[i];
+            stepState.flSlots[firstLetterHash(n, 13)].push(n);
+          }
+          stepState.dropped2bCount = stepState.remainingNames.length;
+          stepState.bDone = true;
+          stepState.flStats = computePileStats(stepState.flSlots);
+          renderStep2(false);
+          updateNav();
+        } else {
+          runStep2bDrop();
+        }
+      } else if (stepState.beat === "2c") {
+        cancelAsyncWork();
+        if (stepState.cDone) {
+          goToStep2d();
+        } else if (stepState.hcDroppedCount > 0) {
+          for (let i = stepState.hcDroppedCount; i < STEP2_NAMES.length; i++) {
+            const n = STEP2_NAMES[i];
+            stepState.hcSlots[floorMod(javaHashCode(n), 13)].push(n);
+          }
+          stepState.hcDroppedCount = STEP2_NAMES.length;
+          stepState.cDone = true;
+          stepState.hcStats = computePileStats(stepState.hcSlots);
+          renderStep2(false);
+          updateNav();
+        } else {
+          runStep2cDrop();
+        }
+      }
+    } else if (currentStep === 2) {
+      if (stepState.beat === "3a") {
+        cancelAsyncWork();
+        stepState.aFeedback = "Right — 23 people already make 253 pairs, giving a 50.7% chance.";
+        stepState.aTone = "ok";
+        stepState.beat = "3b";
+        renderStep3(true);
+        updateNav();
+      } else if (stepState.beat === "3b") {
+        if (stepState.autoRunning) {
+          cancelAsyncWork();
+          finishStep3MatchInstant();
+        } else {
+          cancelAsyncWork();
+          runStep3AutoAdd();
+        }
+      } else if (stepState.beat === "3c") {
+        cancelAsyncWork();
+        runStep3Sim200();
+      }
+    } else if (currentStep === 3) {
+      if (stepState.beat === "4a") {
+        cancelAsyncWork();
+        stepState.aFeedback = "Right — without its own hashCode(), HashSet looks in the wrong slot and returns false.";
+        stepState.aTone = "ok";
+        stepState.beat = "4b";
+        stepState.bStep = 0;
+        renderStep4(true);
+        updateNav();
+      } else if (stepState.beat === "4b") {
+        cancelAsyncWork();
+        if (stepState.bStep < 2) {
+          stepState.bStep++;
+          renderStep4(false);
+        } else {
+          stepState.bDone = true;
+          stepState.beat = "4c";
+          renderStep4(true);
+        }
+        updateNav();
+      } else if (stepState.beat === "4c") {
+        cancelAsyncWork();
+        runBeat4cFix();
+      }
+    }
+  });
+
+  // Boot on Intro screen
+  initStep(-1);
+})();
+</script>
+</body>
+</html>
