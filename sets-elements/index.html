@@ -1,0 +1,4055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Where do a set's elements go? — DSA I</title>
+  <style>
+    :root {
+      --bg: #FAF6EC;
+      --surface: #FFFDF7;
+      --ink: #3A2A1D;
+      --ink-muted: #665342;
+      --border: #D4C6AF;
+      --action: #3F7D3C;
+      --action-dark: #2E662B;
+      --highlight: #E5B83C;
+      --alert: #B93A32;
+      --neutral: #E9E1D1;
+      --focus: #2E662B;
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.4;
+      max-width: 100%;
+      overflow-x: hidden;
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .app {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 10px 12px 14px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 10px;
+      padding-bottom: 8px;
+      border-bottom: 1.5px solid var(--border);
+    }
+
+    .step-badge {
+      background: var(--ink);
+      color: var(--bg);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .step-title {
+      margin: 0;
+      font-size: clamp(1rem, 2.5vw, 1.25rem);
+      font-weight: 700;
+      color: var(--ink);
+      flex: 1 1 180px;
+      line-height: 1.25;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-ghost {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.875rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--neutral);
+    }
+
+    .btn-link {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1.5px dashed var(--action-dark);
+      background: transparent;
+      color: var(--action-dark);
+      font-size: 0.875rem;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-link:hover:not(:disabled) {
+      background: rgba(63, 125, 60, 0.08);
+    }
+
+    .btn-ghost:disabled,
+    .btn-link:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Main stage */
+    .stage {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .diagram-area {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+      min-width: 0;
+    }
+
+    .counter-pill {
+      font-size: 0.875rem;
+      font-weight: 700;
+      background: var(--neutral);
+      border: 1.5px solid var(--ink);
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .counter-pill.is-alert {
+      background: var(--alert);
+      color: var(--bg);
+      border-color: var(--alert);
+    }
+
+    .counter-pill.is-action {
+      background: var(--action);
+      color: #FFFFFF;
+      border-color: var(--action);
+    }
+
+    .short-def {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+
+    /* Feedback / Caption */
+    .feedback-bar {
+      min-height: 44px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: var(--neutral);
+      color: var(--ink);
+      font-size: 0.94rem;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .feedback-bar.is-empty {
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      margin-top: -10px;
+    }
+
+    .feedback-bar.is-ok {
+      border-color: var(--action);
+      background: #EDF5EC;
+    }
+
+    .feedback-bar.is-hint {
+      border-color: var(--alert);
+      background: #FAECEA;
+    }
+
+    .feedback-bar.is-info {
+      border-color: var(--highlight);
+      background: #FCF5DF;
+    }
+
+    .feedback-tag {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 2px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .feedback-bar.is-ok .feedback-tag {
+      background: var(--action);
+      color: #FFFFFF;
+    }
+
+    .feedback-bar.is-hint .feedback-tag {
+      background: var(--alert);
+      color: #FFFFFF;
+    }
+
+    .feedback-bar.is-info .feedback-tag {
+      background: var(--highlight);
+      color: var(--ink);
+    }
+
+    /* Sticky Task Bar */
+    .task-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      box-shadow: 0 3px 10px rgba(58, 42, 29, 0.16);
+    }
+
+    .task-main {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      flex: 1 1 210px;
+      min-width: 0;
+    }
+
+    .task-tag {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: var(--highlight);
+      color: var(--ink);
+      padding: 2px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .task-tag.is-done {
+      background: var(--action);
+      color: #FFFFFF;
+    }
+
+    .predict-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: #4C3828;
+      color: #E5DDD0;
+      padding: 2px 7px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .task-text {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--bg);
+    }
+
+    .task-workload {
+      width: 100%;
+      font-size: 0.85rem;
+      color: #F2E9D5;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 10px;
+      line-height: 1.35;
+    }
+
+    .task-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .task-step2-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .op-scroll-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scroll-snap-type: x proximity;
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 2px 0;
+      scrollbar-width: thin;
+    }
+
+    .op-scroll-row .task-btn {
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+    }
+
+    @media (min-width: 560px) and (min-height: 451px) {
+      .task-step2-row {
+        width: auto;
+        flex-wrap: wrap;
+      }
+
+      .op-scroll-row {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        white-space: normal;
+      }
+    }
+
+    @media (max-width: 559px) {
+      .task-bar {
+        padding: 7px 10px;
+        gap: 6px 8px;
+      }
+
+      .task-text {
+        font-size: 0.96rem;
+      }
+    }
+
+    .workload-card {
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: #F6F1E4;
+      font-size: 0.85rem;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+
+    .code-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .code-tab-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+
+    .code-tab-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+
+    .task-mission {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+    }
+
+    .task-btn {
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid #8A745E;
+      background: #4C3828;
+      color: var(--bg);
+      font-size: 0.86rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .task-btn:hover:not(:disabled) {
+      background: #5E4633;
+    }
+
+    .task-btn.is-selected {
+      background: var(--highlight);
+      color: var(--ink);
+      border-color: var(--highlight);
+    }
+
+    .task-btn.is-tried {
+      border-color: var(--highlight);
+    }
+
+    .task-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .task-run-btn {
+      min-height: 44px;
+      padding: 6px 16px;
+      border-radius: var(--radius-sm);
+      border: 2px solid #FFFFFF;
+      background: var(--action);
+      color: #FFFFFF;
+      font-size: 0.92rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .task-run-btn:hover:not(:disabled) {
+      background: var(--action-dark);
+    }
+
+    .task-run-btn.is-ready:not(:disabled) {
+      box-shadow: 0 0 0 3px rgba(229, 184, 60, 0.45);
+    }
+
+    .task-run-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      min-height: 44px;
+      min-width: 72px;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--action-dark);
+      background: var(--action);
+      color: #FFFFFF;
+      font-size: 0.95rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--action-dark);
+    }
+
+    .btn-primary:disabled {
+      background: var(--neutral);
+      border-color: var(--border);
+      color: var(--ink-muted);
+      cursor: not-allowed;
+    }
+
+    .btn-primary.is-ready:not(:disabled) {
+      box-shadow: 0 0 0 3px rgba(63, 125, 60, 0.28);
+    }
+
+    /* Pulsing next action cue (only before first action in a step) */
+    @keyframes pulseOutline {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(229, 184, 60, 0.8);
+      }
+      50% {
+        box-shadow: 0 0 0 6px rgba(229, 184, 60, 0);
+      }
+    }
+
+    .pulse-cue {
+      animation: pulseOutline 1.8s infinite;
+    }
+
+    /* Code box (short Java snippet synced with animation) */
+    .code-box {
+      background: #F3EDE0;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.45;
+      overflow-x: auto;
+    }
+
+    .code-title {
+      font-family: var(--font-sans);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .code-line {
+      display: block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: pre;
+      color: var(--ink);
+      border-left: 3px solid transparent;
+    }
+
+    .code-line.is-running {
+      background: var(--highlight);
+      border-left-color: var(--action-dark);
+      font-weight: 700;
+    }
+
+    /* Bit vector & SVG containers */
+    .svg-wrap {
+      width: 100%;
+      display: block;
+    }
+
+    .svg-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .bit-vector-frame {
+      padding: 4px;
+      border: 2px solid transparent;
+      border-radius: var(--radius-sm);
+    }
+
+    /* Beats 1 & 2: Two-row contrast (Plain list vs Bit vector) */
+    .compare-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .compare-row {
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .compare-row-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+    }
+
+    .row-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .row-out {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .row-out.is-alert {
+      color: var(--alert);
+    }
+
+    .list-boxes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .list-box {
+      min-width: 34px;
+      height: 34px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1.5px solid var(--ink);
+      background: var(--neutral);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .list-box.is-active {
+      background: #DCEFD9;
+      border-color: var(--action);
+      border-width: 2.5px;
+    }
+
+    .list-box.is-checked {
+      background: #F3E5E3;
+      border-color: var(--alert);
+    }
+
+    .list-box.is-new {
+      background: var(--highlight);
+    }
+
+    .set-line {
+      margin: 8px 0 0;
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    @keyframes stripAppear {
+      from { transform: scaleY(1.6); opacity: 0.6; }
+      to { transform: scaleY(1); opacity: 1; }
+    }
+
+    .million-strip-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .million-strip {
+      position: relative;
+      width: 100%;
+      height: 22px;
+      border-radius: 6px;
+      border: 1.5px solid var(--alert);
+      background: repeating-linear-gradient(90deg, #F8E2DF 0 6px, #F3D5D1 6px 8px);
+      overflow: hidden;
+      animation: stripAppear 0.4s ease-out;
+    }
+
+    .million-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--highlight);
+      border-left: 1px solid var(--ink);
+      border-right: 1px solid var(--ink);
+    }
+
+    .million-label {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--alert);
+    }
+
+    .scoreboard-caption {
+      margin: 10px 2px 4px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+
+    .panels-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    @media (min-width: 560px) {
+      .panels-grid {
+        gap: 10px;
+      }
+    }
+
+    .inside-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      text-align: left;
+      padding: 6px 7px;
+      border-radius: var(--radius);
+      border: 2px solid var(--border);
+      background: var(--bg);
+      min-height: 44px;
+      width: 100%;
+    }
+
+    @media (min-width: 560px) {
+      .inside-panel {
+        padding: 9px 10px;
+        gap: 6px;
+      }
+    }
+
+    .inside-panel:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .inside-panel.is-running {
+      border-color: var(--action);
+      box-shadow: 0 0 0 2px rgba(63, 125, 60, 0.25);
+      background: var(--surface);
+    }
+
+    .inside-panel.is-alert {
+      border-color: var(--alert);
+    }
+
+    .panel-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px 6px;
+      width: 100%;
+    }
+
+    .panel-name {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    @media (min-width: 560px) {
+      .panel-name {
+        font-size: 0.92rem;
+      }
+    }
+
+    .panel-counter {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--neutral);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    @media (min-width: 560px) {
+      .panel-counter {
+        font-size: 0.78rem;
+        padding: 2px 7px;
+      }
+    }
+
+    .panel-counter.has-moves {
+      background: var(--alert);
+      color: #FFFFFF;
+      border-color: var(--alert);
+    }
+
+    .panel-counter.is-fast {
+      background: var(--highlight);
+      color: var(--ink);
+      border-color: var(--ink);
+    }
+
+    .panel-out {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--ink);
+      background: #F3EDE0;
+      border-radius: 5px;
+      padding: 2px 6px;
+      width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .panels-grid .svg-wrap svg {
+      width: 100%;
+      height: auto;
+    }
+
+    @media (min-width: 560px) and (min-height: 451px) {
+      .panels-grid .svg-wrap svg {
+        max-height: 112px;
+      }
+    }
+
+    .scoreboard-wrap-box {
+      margin-top: 10px;
+    }
+
+    .scoreboard-wrap {
+      margin-top: 4px;
+      max-width: 100%;
+      overflow-x: auto;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+    }
+
+    .scoreboard-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.76rem;
+      text-align: left;
+    }
+
+    @media (min-width: 560px) {
+      .scoreboard-table {
+        font-size: 0.84rem;
+      }
+    }
+
+    .scoreboard-table th,
+    .scoreboard-table td {
+      padding: 6px 5px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .scoreboard-table th {
+      background: var(--neutral);
+      font-weight: 800;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .scoreboard-table td.is-best {
+      background: var(--highlight);
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .scoreboard-table td.is-empty {
+      color: var(--ink-muted);
+    }
+
+    .scoreboard-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .best-summary-grid {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    @media (min-width: 640px) {
+      .best-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .best-card {
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: #FCF5DF;
+      font-size: 0.82rem;
+    }
+
+    .code-toggle-btn {
+      min-height: 44px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    @media (min-width: 680px) {
+      .code-toggle-btn {
+        display: none;
+      }
+    }
+
+    .footnote {
+      margin: 6px 2px 0;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+
+    /* Step 3: Workload puzzles */
+    .scenario-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .scenario-count {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .scenario-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .s-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--neutral);
+      border: 1.5px solid var(--border);
+    }
+
+    .s-dot.is-done {
+      background: var(--highlight);
+      border-color: var(--ink);
+    }
+
+    .s-dot.is-current {
+      background: var(--action);
+      border-color: var(--action-dark);
+      transform: scale(1.2);
+    }
+
+    .insides-picker {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (min-width: 680px) {
+      .insides-picker {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+    }
+
+    .inside-option {
+      min-height: 54px;
+      padding: 8px 6px;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .inside-option.is-active:hover:not(:disabled) {
+      border-color: var(--action);
+      background: #EDF5EC;
+    }
+
+    .inside-option.is-picked {
+      outline: 2.5px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .inside-option.is-best {
+      border-color: var(--ink);
+      background: #FCF5DF;
+      box-shadow: 0 0 0 2px rgba(229, 184, 60, 0.5);
+    }
+
+    .bar-card.is-picked {
+      outline: 2.5px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .inside-option:disabled {
+      cursor: not-allowed;
+      opacity: 0.62;
+    }
+
+    .inside-option.is-picked:disabled,
+    .inside-option.is-best:disabled {
+      opacity: 1;
+      cursor: default;
+    }
+
+    .disable-reason {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.2;
+    }
+
+    .workload-bars {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bar-card {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .bar-card.is-winner {
+      border-color: var(--action);
+      background: #EDF5EC;
+    }
+
+    .bar-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      font-size: 0.86rem;
+      font-weight: 800;
+    }
+
+    .bar-track {
+      height: 14px;
+      border-radius: 999px;
+      background: var(--neutral);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--action);
+    }
+
+    .bar-fill.is-slow {
+      background: var(--alert);
+    }
+
+    .bar-fill.is-mid {
+      background: var(--highlight);
+    }
+
+    .bar-fill.is-mem {
+      background: var(--ink-muted);
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 52px 1fr auto;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .bar-val {
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .takeaway-card {
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      border: 2px solid var(--ink);
+      background: #FCF5DF;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .takeaway-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .takeaway-body {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* Footer nav */
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1.5px solid var(--border);
+    }
+
+    .nav-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .nav-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--neutral);
+      border: 1.5px solid var(--border);
+    }
+
+    .nav-dot.is-current {
+      background: var(--action);
+      border-color: var(--action-dark);
+    }
+
+    .nav-dot.is-done {
+      background: var(--highlight);
+      border-color: var(--ink);
+    }
+
+    .nav-next-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .nav-hint {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .code-slot:empty {
+      display: none;
+    }
+
+    .option-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--action);
+      color: #FFFFFF;
+    }
+
+    /* Phone landscape compact layout (e.g., 568x320, 844x390) */
+    @media (max-height: 450px) and (min-width: 500px) {
+      .app {
+        padding: 4px 10px 6px;
+        gap: 4px;
+      }
+
+      .topbar {
+        padding-bottom: 4px;
+        gap: 6px;
+      }
+
+      .step-title {
+        font-size: 0.9rem;
+      }
+
+      .btn-ghost, .btn-link {
+        min-height: 44px;
+        padding: 4px 10px;
+        font-size: 0.8rem;
+      }
+
+      .stage {
+        gap: 4px;
+      }
+
+      .task-bar {
+        flex-wrap: nowrap;
+        padding: 4px 8px;
+        gap: 6px;
+        min-height: 44px;
+      }
+
+      .task-main {
+        flex: 1 1 160px;
+        flex-wrap: wrap;
+        gap: 2px 6px;
+      }
+
+      .task-text {
+        font-size: 0.84rem;
+        line-height: 1.2;
+      }
+
+      .task-controls {
+        flex: 0 1 auto;
+        justify-content: flex-end;
+        flex-wrap: nowrap;
+        min-width: 0;
+      }
+
+      .task-step2-row {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .op-scroll-row {
+        padding: 0;
+      }
+
+      .task-workload {
+        display: none;
+      }
+
+      .task-btn, .task-run-btn {
+        min-height: 44px;
+        padding: 4px 8px;
+        font-size: 0.78rem;
+      }
+
+      .feedback-bar {
+        min-height: 36px;
+        padding: 4px 8px;
+        font-size: 0.8rem;
+      }
+
+      .feedback-bar.is-empty {
+        min-height: 0;
+        padding: 0;
+        margin-top: -4px;
+      }
+
+      .diagram-area {
+        padding: 5px 8px;
+      }
+
+      .short-def {
+        margin-bottom: 4px;
+        font-size: 0.78rem;
+      }
+
+      .stage.is-bit-landscape .short-def {
+        display: none;
+      }
+
+      .stage.is-bit-landscape .compare-rows {
+        gap: 5px;
+      }
+
+      .stage.is-bit-landscape .compare-row {
+        padding: 5px 8px;
+        gap: 4px;
+      }
+
+      .stage.is-bit-landscape .svg-wrap {
+        max-width: 496px;
+        margin: 0 auto;
+      }
+
+      .stage.is-bit-landscape .svg-wrap svg {
+        max-height: 92px;
+      }
+
+      .stage.is-race-landscape .short-def {
+        display: none;
+      }
+
+      .stage.is-race-landscape .task-bar {
+        flex-wrap: wrap;
+        gap: 2px 6px;
+        padding: 3px 8px;
+      }
+
+      .stage.is-race-landscape .task-mission {
+        gap: 4px 6px;
+      }
+
+      .stage.is-race-landscape .inside-panel {
+        padding: 3px 5px;
+      }
+
+      .panels-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+      }
+
+      .panels-grid .svg-wrap svg {
+        width: 100%;
+        height: auto;
+        max-height: 92px;
+      }
+
+      .inside-panel {
+        padding: 4px 6px;
+        gap: 2px;
+      }
+
+      .panel-head {
+        gap: 2px 4px;
+      }
+
+      .panel-name {
+        font-size: 0.72rem;
+        line-height: 1.15;
+      }
+
+      .panel-counter {
+        font-size: 0.68rem;
+        padding: 1px 5px;
+      }
+
+      .panel-out {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 0.68rem;
+        line-height: 1.2;
+        padding: 1px 4px;
+      }
+
+      .insides-picker {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 5px;
+      }
+
+      .inside-option {
+        min-height: 44px;
+        flex-direction: row;
+        padding: 4px 6px;
+        font-size: 0.74rem;
+      }
+
+      .nav-bar {
+        padding-top: 4px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-cue,
+      .million-strip {
+        animation: none !important;
+      }
+      * {
+        transition: none !important;
+      }
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <span class="step-badge" id="step-badge">1 / 4</span>
+      <h1 class="step-title" id="step-title">The bit vector trick</h1>
+      <div class="topbar-actions">
+        <button type="button" class="btn-link" id="btn-show-me">Show me</button>
+        <button type="button" class="btn-ghost" id="btn-reset">Reset this step</button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <section class="task-bar" id="task-bar" aria-label="Current task"></section>
+
+      <div class="feedback-bar is-empty" id="feedback-bar" aria-live="polite" aria-atomic="true">
+        <span class="feedback-tag" id="feedback-tag"></span>
+        <span id="feedback-text"></span>
+      </div>
+
+      <section class="diagram-area" id="diagram-area" aria-label="Interactive diagram"></section>
+
+      <section class="code-slot" id="code-slot" aria-label="Java code view"></section>
+    </main>
+
+    <footer class="nav-bar">
+      <button type="button" class="btn-ghost" id="btn-back">← Back</button>
+      <div class="nav-dots" id="nav-dots" aria-hidden="true"></div>
+      <div class="nav-next-wrap">
+        <span class="nav-hint" id="nav-hint" aria-live="polite">Finish this step to continue</span>
+        <button type="button" class="btn-primary" id="btn-next" disabled>Next →</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const COLORS = {
+        bg: '#FAF6EC',
+        surface: '#FFFDF7',
+        ink: '#3A2A1D',
+        inkMuted: '#665342',
+        action: '#3F7D3C',
+        actionDark: '#2E662B',
+        highlight: '#E5B83C',
+        alert: '#B93A32',
+        neutral: '#E9E1D1',
+        border: '#D4C6AF'
+      };
+
+      const STEP_TITLES = [
+        'The bit vector trick',
+        'The catch',
+        "Find each inside's weakness",
+        'Pick the inside for the job'
+      ];
+
+      const COST_ROWS = [
+        {
+          id: 'bitvector',
+          name: 'Bit vector',
+          generalCost: 'O(1) single; O(|U|) list/two sets',
+          bestWhen: 'elements are small integers in a known range'
+        },
+        {
+          id: 'list',
+          name: 'Linked list',
+          generalCost: 'O(n) search; O(1) link',
+          bestWhen: 'very small sets only'
+        },
+        {
+          id: 'array',
+          name: 'Sorted array',
+          generalCost: 'O(log n) search; O(n) add/remove',
+          bestWhen: 'many searches, few changes'
+        },
+        {
+          id: 'hash',
+          name: 'Hash table',
+          generalCost: 'O(1) avg single; O(n) order',
+          bestWhen: 'fast lookups; order not needed'
+        },
+        {
+          id: 'tree',
+          name: 'Balanced tree',
+          generalCost: 'O(log n) all ops; O(n) print',
+          bestWhen: 'you also need order (min, max, next larger)'
+        }
+      ];
+
+      const RACE_OPS = [
+        { id: 'contains27', label: 'contains(27)', shortCol: 'has 27' },
+        { id: 'add10',      label: 'add(10)',      shortCol: 'add 10' },
+        { id: 'remove8',    label: 'remove(8)',    shortCol: 'del 8' },
+        { id: 'printOrder', label: 'print in order', shortCol: 'in order' },
+        { id: 'nextLarger', label: 'next larger than 22', shortCol: '> 22' }
+      ];
+
+      const MISSIONS = [
+        {
+          id: 'list',
+          prompt: 'Make the <strong>linked list</strong> the slowest.',
+          landscapePrompt: 'Make the <strong>linked list</strong> slowest.',
+          reason: 'it has to walk from the front, one by one',
+          hint: 'Pick an operation that has to search.',
+          winningOps: ['contains27', 'add10'],
+          check: (spec) => spec.slowest.indexOf('list') !== -1
+        },
+        {
+          id: 'array',
+          prompt: 'Make the <strong>sorted array</strong> shove elements around.',
+          landscapePrompt: 'Make <strong>sorted array</strong> shift elements.',
+          reason: 'to keep order, it shifts every later element',
+          hint: 'What happens when a number must squeeze in, or leave?',
+          winningOps: ['add10', 'remove8'],
+          check: (spec, panels) => panels.array.moves > 0
+        },
+        {
+          id: 'hash',
+          prompt: 'Make the <strong>hash table</strong> the slowest.',
+          landscapePrompt: 'Make the <strong>hash table</strong> slowest.',
+          reason: 'slots scatter the numbers, so anything about order means checking every slot',
+          hint: 'What needs the numbers in order?',
+          winningOps: ['printOrder', 'nextLarger'],
+          check: (spec) => spec.slowest.indexOf('hash') !== -1
+        },
+        {
+          id: 'tree',
+          prompt: 'Can you make the <strong>balanced tree</strong> the slowest?',
+          landscapePrompt: 'Make <strong>balanced tree</strong> slowest?',
+          reason: '',
+          hint: '',
+          winningOps: [],
+          check: () => false
+        }
+      ];
+
+      const WEAKNESS_LABELS = {
+        list: 'slow search',
+        array: 'moves on add/remove',
+        hash: 'no order',
+        tree: 'never the worst'
+      };
+
+      // Per-operation cost model: ≈ steps for a set of 1 000 elements
+      const OP_COST = {
+        bitvector: { contains: () => 1,   add: () => 1,    remove: () => 1,   printOrder: (u) => u,     nextLarger: (u) => u },
+        list:      { contains: () => 500, add: () => 1000, remove: () => 500, printOrder: () => 10000,  nextLarger: () => 1000 },
+        array:     { contains: () => 10,  add: () => 510,  remove: () => 510, printOrder: () => 1000,   nextLarger: () => 10 },
+        hash:      { contains: () => 1,   add: () => 1,    remove: () => 1,   printOrder: () => 11000,  nextLarger: () => 1000 },
+        tree:      { contains: () => 10,  add: () => 10,   remove: () => 10,  printOrder: () => 1000,   nextLarger: () => 10 }
+      };
+
+      const MEM_MODEL = {
+        bitvector: { factor: 0.05, labelFor: (u) => `${u} bits` },
+        array:     { factor: 1,    labelFor: () => '1×' },
+        list:      { factor: 2,    labelFor: () => '2×' },
+        hash:      { factor: 2,    labelFor: () => '2×' },
+        tree:      { factor: 3,    labelFor: () => '3×' }
+      };
+
+      const WORKLOAD_SCENARIOS = [
+        {
+          title: 'Lecture hall seats',
+          summary: 'Values 1–200 (|U| = 200): 🔍 5 000 checks · ➕ 300 taken · ➖ 300 freed',
+          uSize: 200,
+          counts: { contains: 5000, add: 300, remove: 300, printOrder: 0, nextLarger: 0 },
+          bitDisabledReason: null,
+          explanation: 'Small numbers in a fixed range: the bit vector trick from Beat 1. It ties the hash table on steps but uses only 200 bits.'
+        },
+        {
+          title: 'Usernames',
+          summary: '➕ 2 000 sign-ups · 🔍 20 000 logins',
+          uSize: 0,
+          counts: { contains: 20000, add: 2000, remove: 0, printOrder: 0, nextLarger: 0 },
+          bitDisabledReason: 'Words have no cell number',
+          explanation: "Lots of lookups and adds, order never needed: the hash table's weakness is never hit."
+        },
+        {
+          title: 'Student IDs',
+          summary: 'IDs up to 1 000 000: ➕ 300 enrol · ➖ 200 drop · 🔍 2 000 lookups · 📋 50 ordered prints · ⏭ 500 next-larger',
+          uSize: 1000000,
+          counts: { contains: 2000, add: 300, remove: 200, printOrder: 50, nextLarger: 500 },
+          bitDisabledReason: 'IDs go up to 1 000 000',
+          explanation: "50 ordered prints and 500 next-larger queries hit the hash table's weakness (no order). The all-rounder tree wins."
+        }
+      ];
+
+      const SMALL_SET_BITS = [2, 5, 11];
+      const SMALL_LIST_ORDER = [11, 2, 5];
+      const BIG_LIST_EXTRAS = [13, 0, 8, 15, 4, 1, 12, 7];
+      const BIG_LIST_ORDER = [11, 2, 5, 13, 0, 8, 15, 4, 1, 12, 7];
+
+      const state = {
+        step: 0,
+        animating: false,
+        animToken: 0,
+        completedSteps: [false, false, false, false],
+        initializedSteps: [false, false, false, false],
+        stepFeedbacks: [null, null, null, null],
+        beat1: null,
+        beat2: null,
+        beat3: null,
+        beat4: null,
+        feedback: null
+      };
+
+      function bitsFromList(vals) {
+        const arr = new Array(16).fill(0);
+        vals.forEach((v) => { arr[v] = 1; });
+        return arr;
+      }
+
+      function formatSetFromBits(bits) {
+        const els = [];
+        for (let i = 0; i < bits.length; i++) {
+          if (bits[i] === 1) els.push(i);
+        }
+        return '{ ' + els.join(', ') + ' }';
+      }
+
+      function prefersReducedMotion() {
+        try {
+          return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function isLandscapePhone() {
+        return window.innerHeight <= 450 && window.innerWidth >= 500;
+      }
+
+      // Used by Beat 4 workload card and task-bar layout thresholds (< 560 px or phone landscape)
+      function isNarrowTaskLayout() {
+        return window.innerWidth < 560 || isLandscapePhone();
+      }
+
+      // Short task-bar texts: phone landscape or narrow portrait phones (< 400 px wide)
+      function useShortTaskText() {
+        return isLandscapePhone() || window.innerWidth < 400;
+      }
+
+      // Panel drawing mode measured from .panels-grid column width (< 320 px per panel => compact)
+      let panelCompactMode = null;
+      let panelsGridObserver = null;
+      let observingDiagram = false;
+      let lastRenderedStep = -1;
+
+      function measurePanelWidth() {
+        const grid = document.querySelector('#diagram-area .panels-grid');
+        if (!grid) return null;
+        const rect = grid.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return null;
+        const landscape = isLandscapePhone();
+        const cols = landscape ? 4 : 2;
+        const style = window.getComputedStyle ? window.getComputedStyle(grid) : null;
+        const parsedGap = style ? parseFloat(style.columnGap || style.gap) : NaN;
+        const gap = Number.isFinite(parsedGap) ? parsedGap : (landscape ? 4 : (window.innerWidth >= 560 ? 10 : 6));
+        return (rect.width - gap * (cols - 1)) / cols;
+      }
+
+      function computeCompactPanelDrawing() {
+        const panelW = measurePanelWidth();
+        if (panelW !== null) {
+          return panelW < 320;
+        }
+        return isLandscapePhone() || window.innerWidth < 780;
+      }
+
+      function isCompactPanelDrawing() {
+        if (panelCompactMode === null) {
+          panelCompactMode = isLandscapePhone() || window.innerWidth < 780;
+        }
+        return panelCompactMode;
+      }
+
+      function syncPanelsGridObserver(active) {
+        if (typeof ResizeObserver !== 'function') return;
+        const diag = document.getElementById('diagram-area');
+        if (!active || !diag) {
+          if (panelsGridObserver && observingDiagram) {
+            panelsGridObserver.disconnect();
+            observingDiagram = false;
+          }
+          return;
+        }
+        if (observingDiagram) return;
+        if (!panelsGridObserver) {
+          panelsGridObserver = new ResizeObserver(() => {
+            if (state.step !== 2) return;
+            const nextMode = computeCompactPanelDrawing();
+            if (nextMode !== panelCompactMode) {
+              panelCompactMode = nextMode;
+              render();
+            }
+          });
+        }
+        panelsGridObserver.observe(diag);
+        observingDiagram = true;
+      }
+
+      function wait(ms, token) {
+        if (prefersReducedMotion() || ms <= 0) {
+          return Promise.resolve(token === state.animToken);
+        }
+        return new Promise((resolve) => {
+          setTimeout(() => resolve(token === state.animToken), ms);
+        });
+      }
+
+      function makeFreshPanels() {
+        return {
+          list:  { items: [21, 3, 42, 8, 35, 27, 14], activeIdx: -1, foundIdx: -1, addedIdx: -1, steps: 0, links: 0, done: false, chunkNote: '', output: '' },
+          array: { items: [3, 8, 14, 21, 27, 35, 42, null], activeIdx: -1, foundIdx: -1, shiftedIdxs: [], shiftDir: null, addedIdx: -1, steps: 0, moves: 0, done: false, chunkNote: '', output: '' },
+          hash:  { slots: { 1: 21, 2: 42, 3: 3, 4: 14, 5: 35, 7: 27, 8: 8 }, activeSlot: -1, foundSlot: -1, addedSlot: -1, steps: 0, done: false, chunkNote: '', output: '' },
+          tree:  { activeVal: null, foundVal: null, has10: false, replaced8With14: false, steps: 0, links: 0, done: false, chunkNote: '', output: '' }
+        };
+      }
+
+      function resetStepData(stepIdx) {
+        state.animToken += 1;
+        state.animating = false;
+        state.initializedSteps[stepIdx] = true;
+
+        if (stepIdx === 0) {
+          state.beat1 = {
+            phase: 'q1_ask', // 'q1_ask' | 'q1_running' | 'q1_result' | 'growing' | 'q2_ask' | 'q2_running' | 'done'
+            pendingChoice: null,
+            listItems: SMALL_LIST_ORDER.slice(),
+            bits: bitsFromList(SMALL_SET_BITS),
+            activeListIdx: -1,
+            checkedListIdxs: [],
+            newListIdxs: [],
+            listLooks: 0,
+            listOut: '',
+            activeCell: -1,
+            bitLooks: 0,
+            bitOut: ''
+          };
+          setFeedback(null, 0);
+        } else if (stepIdx === 1) {
+          state.beat2 = {
+            phase: 'q3_ask', // 'q3_ask' | 'q3_running' | 'q3_result' | 'q4_ask' | 'done'
+            pendingChoice: null,
+            listItems: SMALL_LIST_ORDER.slice(),
+            bits: bitsFromList(SMALL_SET_BITS),
+            activeListIdx: -1,
+            checkedListIdxs: [],
+            listLooks: 0,
+            listOut: '',
+            activeCell: -1,
+            scannedCells: [],
+            bitLooks: 0,
+            bitOut: '',
+            bitAlert: false,
+            millionStrip: false
+          };
+          setFeedback(null, 1);
+        } else if (stepIdx === 2) {
+          state.beat3 = {
+            selectedOp: 'contains27',
+            firstActionTaken: false,
+            phase: 'ask', // 'ask' | 'running' | 'result' | 'done'
+            hasRaceOutput: false,
+            lastRunOp: null,
+            selectedCodePanel: 'list',
+            codeOpen: false,
+            scoreboard: {},
+            panels: makeFreshPanels(),
+            missionIdx: 0,
+            missedOnce: [false, false, false],
+            mission4Tries: 0,
+            pendingSpec: null,
+            pendingOpId: null,
+            pendingOpts: null,
+            currentTick: 0
+          };
+          setFeedback(null, 2);
+        } else if (stepIdx === 3) {
+          state.beat4 = {
+            idx: 0,
+            phase: 'ask', // 'ask' | 'result' | 'done'
+            firstPick: null
+          };
+          setFeedback(null, 3);
+        }
+      }
+
+      function setFeedback(kind, tag, text, stepIdx) {
+        if (kind === null) {
+          const idx = typeof tag === 'number' ? tag : (typeof stepIdx === 'number' ? stepIdx : state.step);
+          state.stepFeedbacks[idx] = null;
+          if (idx === state.step) {
+            state.feedback = null;
+          }
+          return;
+        }
+        const fb = { kind, tag, text };
+        const idx = typeof stepIdx === 'number' ? stepIdx : state.step;
+        state.stepFeedbacks[idx] = fb;
+        if (idx === state.step) {
+          state.feedback = fb;
+        }
+      }
+
+      function renderFeedbackOnly() {
+        const bar = document.getElementById('feedback-bar');
+        const tag = document.getElementById('feedback-tag');
+        const txt = document.getElementById('feedback-text');
+        if (!state.feedback) {
+          bar.className = 'feedback-bar is-empty';
+          tag.textContent = '';
+          txt.textContent = '';
+          return;
+        }
+        bar.className = 'feedback-bar is-' + state.feedback.kind;
+        tag.textContent = state.feedback.tag;
+        txt.textContent = state.feedback.text;
+      }
+
+      function formatNum(n) {
+        return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      }
+
+      function formatRatio(ratio) {
+        return ratio >= 10 ? String(Math.round(ratio)) : ratio.toFixed(1);
+      }
+
+      function insideIconSvg(id, size) {
+        const s = size || 22;
+        const stroke = COLORS.ink;
+        if (id === 'bitvector') {
+          return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="7" width="6" height="10" rx="1.5" fill="${COLORS.highlight}" stroke="${stroke}" stroke-width="1.6"/>
+            <rect x="9" y="7" width="6" height="10" rx="1.5" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.6"/>
+            <rect x="16" y="7" width="6" height="10" rx="1.5" fill="${COLORS.highlight}" stroke="${stroke}" stroke-width="1.6"/>
+          </svg>`;
+        }
+        if (id === 'list') {
+          return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="3.2" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="13" cy="12" r="3.2" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="20.5" cy="12" r="2.5" fill="${COLORS.highlight}" stroke="${stroke}" stroke-width="1.6"/>
+            <line x1="8.2" y1="12" x2="9.8" y2="12" stroke="${stroke}" stroke-width="1.6"/>
+            <line x1="16.2" y1="12" x2="18" y2="12" stroke="${stroke}" stroke-width="1.6"/>
+          </svg>`;
+        }
+        if (id === 'array') {
+          return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="7" width="20" height="10" rx="1.5" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.6"/>
+            <line x1="8.6" y1="7" x2="8.6" y2="17" stroke="${stroke}" stroke-width="1.5"/>
+            <line x1="15.3" y1="7" x2="15.3" y2="17" stroke="${stroke}" stroke-width="1.5"/>
+          </svg>`;
+        }
+        if (id === 'hash') {
+          return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="4.5" rx="1.2" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.5"/>
+            <rect x="3" y="10" width="18" height="4.5" rx="1.2" fill="${COLORS.highlight}" stroke="${stroke}" stroke-width="1.5"/>
+            <rect x="3" y="16" width="18" height="4.5" rx="1.2" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.5"/>
+          </svg>`;
+        }
+        return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="5.5" r="2.8" fill="${COLORS.highlight}" stroke="${stroke}" stroke-width="1.5"/>
+          <circle cx="6.5" cy="16.5" r="2.8" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.5"/>
+          <circle cx="17.5" cy="16.5" r="2.8" fill="${COLORS.neutral}" stroke="${stroke}" stroke-width="1.5"/>
+          <line x1="10.4" y1="7.8" x2="7.8" y2="13.9" stroke="${stroke}" stroke-width="1.5"/>
+          <line x1="13.6" y1="7.8" x2="16.2" y2="13.9" stroke="${stroke}" stroke-width="1.5"/>
+        </svg>`;
+      }
+
+      /* ---------------- SHARED BIT GRID RENDERER (BEATS 1 & 2) ---------------- */
+
+      function getBitGridCols() {
+        const w = window.innerWidth;
+        if (isLandscapePhone()) return 8;
+        if (w >= 920) return 16;
+        if (w >= 540) return 8;
+        return 4;
+      }
+
+      function renderBitVectorSvg(bits, activeCell, scannedCells) {
+        const cols = getBitGridCols();
+        const rows = 16 / cols;
+
+        let cellW = 70;
+        let cellH = 56;
+        let gapX = 8;
+        let gapY = 8;
+        if (cols === 8) {
+          cellW = 60;
+          cellH = 52;
+          gapX = 6;
+          gapY = 6;
+        } else if (cols === 16) {
+          cellW = 46;
+          cellH = 58;
+          gapX = 6;
+        }
+
+        const pad = 6;
+        const vbW = pad * 2 + cols * cellW + (cols - 1) * gapX;
+        const vbH = pad * 2 + rows * cellH + (rows - 1) * gapY;
+
+        let cellsSvg = '';
+        for (let i = 0; i < 16; i++) {
+          const r = Math.floor(i / cols);
+          const c = i % cols;
+          const x = pad + c * (cellW + gapX);
+          const y = pad + r * (cellH + gapY);
+
+          const isOn = bits[i] === 1;
+          const isActive = activeCell === i;
+          const isScanned = scannedCells && scannedCells.indexOf(i) !== -1;
+
+          let fill = isOn ? COLORS.highlight : COLORS.neutral;
+          let stroke = COLORS.ink;
+          let strokeW = isOn ? 2 : 1.4;
+
+          if (isScanned && !isActive) {
+            fill = isOn ? COLORS.highlight : 'url(#alert-hatch)';
+            stroke = COLORS.alert;
+            strokeW = 2;
+          }
+
+          if (isActive) {
+            stroke = COLORS.action;
+            strokeW = 3.5;
+            if (!isOn) {
+              fill = '#FCEAE8';
+            }
+          }
+
+          const valText = isOn ? '1' : '0';
+          const activeRing = isActive
+            ? `<rect x="${x - 3}" y="${y - 3}" width="${cellW + 6}" height="${cellH + 6}" rx="9" fill="none" stroke="${COLORS.action}" stroke-width="2" stroke-dasharray="4 3"/>`
+            : '';
+
+          cellsSvg += `
+            <g>
+              ${activeRing}
+              <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="7"
+                    fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>
+              <text x="${x + cellW / 2}" y="${y + 14}" text-anchor="middle" font-size="11" font-weight="700" fill="${COLORS.inkMuted}">${i}</text>
+              <text x="${x + cellW / 2}" y="${y + cellH - 11}" text-anchor="middle" font-size="17" font-weight="800" fill="${COLORS.ink}">${valText}</text>
+            </g>`;
+        }
+
+        return `
+          <div class="svg-wrap">
+            <svg viewBox="0 0 ${vbW} ${vbH}" role="img" aria-label="16-cell bit vector from 0 to 15">
+              <defs>
+                <pattern id="alert-hatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                  <rect width="8" height="8" fill="#F8E2DF"/>
+                  <line x1="0" y1="0" x2="0" y2="8" stroke="${COLORS.alert}" stroke-width="2" stroke-opacity="0.35"/>
+                </pattern>
+              </defs>
+              ${cellsSvg}
+            </svg>
+          </div>
+        `;
+      }
+
+      function renderListRowHtml(items, opts) {
+        const boxesHtml = items.map((val, idx) => {
+          const isAct = opts.activeIdx === idx;
+          const isChk = opts.checkedIdxs && opts.checkedIdxs.indexOf(idx) !== -1;
+          const isNew = opts.newIdxs && opts.newIdxs.indexOf(idx) !== -1;
+          const cls = [
+            'list-box',
+            isAct ? 'is-active' : '',
+            isChk && !isAct ? 'is-checked' : '',
+            isNew ? 'is-new' : ''
+          ].filter(Boolean).join(' ');
+          return `<span class="${cls}">${val}</span>`;
+        }).join('');
+
+        const counterHtml = opts.showCounter
+          ? `<span class="counter-pill ${opts.counterCls || ''}">looks: ${opts.looks}</span>`
+          : '';
+
+        return `
+          <div class="compare-row">
+            <div class="compare-row-head">
+              <span class="row-title">Plain list</span>
+              ${counterHtml}
+            </div>
+            <div class="list-boxes" aria-label="Plain list storage order">${boxesHtml}</div>
+            ${opts.outText ? `<div class="row-out ${opts.outAlert ? 'is-alert' : ''}">${escapeHtml(opts.outText)}</div>` : ''}
+          </div>
+        `;
+      }
+
+      /* ---------------- BEAT 1: THE BIT VECTOR TRICK ---------------- */
+
+      function renderBeat1TaskBar() {
+        const b1 = state.beat1;
+        const landscape = useShortTaskText();
+        let tag = 'Question 1 of 2';
+        let tagDone = false;
+        let prompt = '';
+        let controlsHtml = '';
+        const controlsCue = b1.phase === 'q1_ask' ? 'pulse-cue' : '';
+
+        if (b1.phase === 'q1_ask' || b1.phase === 'q1_running') {
+          const disabled = b1.phase === 'q1_running' ? 'disabled' : '';
+          prompt = landscape
+            ? 'Is 9 in S? Which needs fewer looks?'
+            : 'Is 9 in S? Which needs fewer looks to find out?';
+          const btns = [
+            { id: 'list', label: 'Plain list' },
+            { id: 'bitvector', label: 'Bit vector' },
+            { id: 'same', label: 'Same' }
+          ];
+          controlsHtml = `<span class="predict-label">Predict:</span>` + btns.map((b) => `
+            <button type="button"
+                    class="task-btn"
+                    data-b1-q1="${b.id}"
+                    ${disabled}>${b.label}</button>
+          `).join('');
+        } else if (b1.phase === 'q1_result') {
+          tag = 'Result';
+          prompt = 'List: 3 looks · Bit vector: 1 look';
+          controlsHtml = `<button type="button" class="task-run-btn" id="btn-b1-next-q">Next question →</button>`;
+        } else if (b1.phase === 'growing') {
+          tag = 'Result';
+          prompt = 'Growing S to 11 numbers…';
+          controlsHtml = `<button type="button" class="task-run-btn" disabled>Next question →</button>`;
+        } else if (b1.phase === 'q2_ask' || b1.phase === 'q2_running') {
+          tag = 'Question 2 of 2';
+          const disabled = b1.phase === 'q2_running' ? 'disabled' : '';
+          prompt = landscape
+            ? 'S has 11 numbers now. Bit vector looks?'
+            : 'S now has 11 numbers. Is 9 in S? How many looks for the bit vector now?';
+          controlsHtml = `<span class="predict-label">Predict:</span>` + [1, 11, 16].map((n) => `
+            <button type="button"
+                    class="task-btn"
+                    data-b1-q2="${n}"
+                    ${disabled}>${n}</button>
+          `).join('');
+        } else {
+          tag = 'Done ✓';
+          tagDone = true;
+          prompt = 'List: 11 looks · Bit vector: still 1';
+          controlsHtml = `<button type="button" class="task-run-btn is-ready" data-next-beat="1">Next: ${STEP_TITLES[1]} →</button>`;
+        }
+
+        return `
+          <div class="task-main">
+            <span class="task-tag ${tagDone ? 'is-done' : ''}">${tag}</span>
+            <p class="task-text">${prompt}</p>
+          </div>
+          ${controlsHtml ? `<div class="task-controls ${controlsCue}">${controlsHtml}</div>` : ''}
+        `;
+      }
+
+      function renderBeat1Diagram() {
+        const b1 = state.beat1;
+        const showCounters = b1.phase === 'q1_running' || b1.phase === 'q1_result' || b1.phase === 'q2_running' || b1.phase === 'done';
+
+        const rowA = renderListRowHtml(b1.listItems, {
+          activeIdx: b1.activeListIdx,
+          checkedIdxs: b1.checkedListIdxs,
+          newIdxs: b1.newListIdxs,
+          showCounter: showCounters,
+          counterCls: b1.activeListIdx !== -1 ? 'is-action' : '',
+          looks: b1.listLooks,
+          outText: b1.listOut
+        });
+
+        const bitCounterHtml = showCounters
+          ? `<span class="counter-pill ${b1.activeCell !== -1 ? 'is-action' : ''}">looks: ${b1.bitLooks}</span>`
+          : '';
+
+        const rowB = `
+          <div class="compare-row">
+            <div class="compare-row-head">
+              <span class="row-title">Bit vector</span>
+              ${bitCounterHtml}
+            </div>
+            <div class="bit-vector-frame">
+              ${renderBitVectorSvg(b1.bits, b1.activeCell, null)}
+            </div>
+            ${b1.bitOut ? `<div class="row-out">${escapeHtml(b1.bitOut)}</div>` : ''}
+          </div>
+        `;
+
+        return `
+          <p class="short-def">Bit vector: cell x holds 1 if x is in the set.</p>
+          <div class="compare-rows">
+            ${rowA}
+            ${rowB}
+          </div>
+          <p class="set-line" id="b1-set-line">S = ${formatSetFromBits(b1.bits)}</p>
+        `;
+      }
+
+      function renderBeat1Code() {
+        if (state.beat1.phase !== 'done') return '';
+        return `
+          <div class="code-box">
+            <div class="code-title">Java snippet</div>
+            <span class="code-line">boolean contains(int x) { return bits[x]; }</span>
+            <span class="code-line">void add(int x)         { bits[x] = true; }</span>
+            <span class="code-line">void remove(int x)      { bits[x] = false; }</span>
+          </div>
+        `;
+      }
+
+      function finishBeat1Q1(choice) {
+        const b1 = state.beat1;
+        b1.listItems = SMALL_LIST_ORDER.slice();
+        b1.bits = bitsFromList(SMALL_SET_BITS);
+        b1.activeListIdx = -1;
+        b1.checkedListIdxs = [0, 1, 2];
+        b1.newListIdxs = [];
+        b1.listLooks = 3;
+        b1.listOut = 'not found';
+        b1.activeCell = 9;
+        b1.bitLooks = 1;
+        b1.bitOut = '0 (not in S)';
+        b1.phase = 'q1_result';
+        b1.pendingChoice = null;
+
+        const labels = { list: 'Plain list', bitvector: 'Bit vector', same: 'Same' };
+        const right = choice === 'bitvector';
+        setFeedback(
+          right ? 'ok' : 'info',
+          right ? 'Right' : 'Not quite',
+          `You said ${labels[choice]} — ${right ? 'right' : 'not quite'}. List: 3 looks (it checked every element). Bit vector: 1 look (it went straight to cell 9).`,
+          0
+        );
+      }
+
+      function finishBeat1Growth() {
+        const b1 = state.beat1;
+        b1.listItems = BIG_LIST_ORDER.slice();
+        b1.bits = bitsFromList(BIG_LIST_ORDER);
+        b1.activeListIdx = -1;
+        b1.checkedListIdxs = [];
+        b1.newListIdxs = [];
+        b1.listLooks = 0;
+        b1.bitLooks = 0;
+        b1.listOut = '';
+        b1.bitOut = '';
+        b1.activeCell = -1;
+        b1.phase = 'q2_ask';
+        b1.pendingChoice = null;
+        setFeedback(null, 0);
+      }
+
+      function finishBeat1Q2(guess) {
+        const b1 = state.beat1;
+        b1.listItems = BIG_LIST_ORDER.slice();
+        b1.bits = bitsFromList(BIG_LIST_ORDER);
+        b1.activeListIdx = -1;
+        b1.checkedListIdxs = BIG_LIST_ORDER.map((_, idx) => idx);
+        b1.newListIdxs = [];
+        b1.listLooks = 11;
+        b1.listOut = 'not found';
+        b1.activeCell = 9;
+        b1.bitLooks = 1;
+        b1.bitOut = '0 (not in S)';
+        b1.phase = 'done';
+        b1.pendingChoice = null;
+        state.completedSteps[0] = true;
+
+        const right = guess === 1;
+        setFeedback(
+          right ? 'ok' : 'info',
+          right ? 'Right' : 'Not quite',
+          `You said ${guess} — ${right ? 'right' : 'not quite'}. The list grew, so it needs 11 looks. The bit vector still needs 1: it jumps to the cell. add and remove are one jump too. That's O(1). Next: when does the bit vector lose?`,
+          0
+        );
+      }
+
+      async function runBeat1Q1(choice) {
+        const b1 = state.beat1;
+        if (state.animating || b1.phase !== 'q1_ask') return;
+        const token = state.animToken;
+        state.animating = true;
+        b1.phase = 'q1_running';
+        b1.pendingChoice = choice;
+        b1.activeListIdx = -1;
+        b1.checkedListIdxs = [];
+        b1.listLooks = 0;
+        b1.bitLooks = 0;
+        b1.listOut = '';
+        b1.bitOut = '';
+        b1.activeCell = -1;
+        render();
+
+        for (let i = 0; i < b1.listItems.length; i++) {
+          b1.activeListIdx = i;
+          b1.listLooks = i + 1;
+          if (i === 0) {
+            b1.activeCell = 9;
+            b1.bitLooks = 1;
+            b1.bitOut = '0 (not in S)';
+          }
+          render();
+          if (!(await wait(250, token))) return;
+          b1.checkedListIdxs.push(i);
+        }
+
+        state.animating = false;
+        finishBeat1Q1(choice);
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      async function advanceBeat1ToQ2() {
+        const b1 = state.beat1;
+        if (state.animating || b1.phase !== 'q1_result') return;
+        const token = state.animToken;
+        b1.checkedListIdxs = [];
+        b1.listOut = '';
+        b1.bitOut = '';
+        b1.activeCell = -1;
+        setFeedback(null, 0);
+
+        if (!prefersReducedMotion()) {
+          state.animating = true;
+          b1.phase = 'growing';
+          render();
+          for (let k = 0; k < BIG_LIST_EXTRAS.length; k++) {
+            const val = BIG_LIST_EXTRAS[k];
+            b1.listItems.push(val);
+            b1.bits[val] = 1;
+            b1.activeCell = val;
+            b1.newListIdxs.push(b1.listItems.length - 1);
+            render();
+            if (!(await wait(85, token))) return;
+          }
+          state.animating = false;
+        }
+
+        finishBeat1Growth();
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      async function runBeat1Q2(guess) {
+        const b1 = state.beat1;
+        if (state.animating || b1.phase !== 'q2_ask') return;
+        const token = state.animToken;
+        state.animating = true;
+        b1.phase = 'q2_running';
+        b1.pendingChoice = guess;
+        b1.activeListIdx = -1;
+        b1.checkedListIdxs = [];
+        b1.listLooks = 0;
+        b1.bitLooks = 0;
+        b1.listOut = '';
+        b1.bitOut = '';
+        b1.activeCell = -1;
+        render();
+
+        for (let i = 0; i < b1.listItems.length; i++) {
+          b1.activeListIdx = i;
+          b1.listLooks = i + 1;
+          if (i === 0) {
+            b1.activeCell = 9;
+            b1.bitLooks = 1;
+            b1.bitOut = '0 (not in S)';
+          }
+          render();
+          if (!(await wait(160, token))) return;
+          b1.checkedListIdxs.push(i);
+        }
+
+        state.animating = false;
+        finishBeat1Q2(guess);
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      /* ---------------- BEAT 2: THE CATCH ---------------- */
+
+      function renderBeat2TaskBar() {
+        const b2 = state.beat2;
+        const landscape = useShortTaskText();
+        let tag = 'Question 1 of 2';
+        let tagDone = false;
+        let prompt = '';
+        let controlsHtml = '';
+        const controlsCue = b2.phase === 'q3_ask' ? 'pulse-cue' : '';
+
+        if (b2.phase === 'q3_ask' || b2.phase === 'q3_running') {
+          const disabled = b2.phase === 'q3_running' ? 'disabled' : '';
+          prompt = landscape
+            ? 'Print every element. Bit vector looks?'
+            : 'Print every element. How many looks for the bit vector?';
+          controlsHtml = `<span class="predict-label">Predict:</span>` + [3, 16].map((n) => `
+            <button type="button"
+                    class="task-btn"
+                    data-b2-q3="${n}"
+                    ${disabled}>${n}</button>
+          `).join('');
+        } else if (b2.phase === 'q3_result') {
+          tag = 'Result';
+          prompt = 'List: 3 looks · Bit vector: 16';
+          controlsHtml = `<button type="button" class="task-run-btn" id="btn-b2-next-q">Next question →</button>`;
+        } else if (b2.phase === 'q4_ask') {
+          tag = 'Question 2 of 2';
+          prompt = landscape
+            ? 'IDs up to 1 000 000. Cells needed?'
+            : 'Now the elements are student IDs up to 1 000 000. How many cells does the bit vector need?';
+          const opts = [
+            { val: 3, label: '3' },
+            { val: 16, label: '16' },
+            { val: 1000001, label: '1 000 001' }
+          ];
+          controlsHtml = `<span class="predict-label">Predict:</span>` + opts.map((o) => `
+            <button type="button"
+                    class="task-btn"
+                    data-b2-q4="${o.val}">${o.label}</button>
+          `).join('');
+        } else {
+          tag = 'Done ✓';
+          tagDone = true;
+          prompt = '1 000 001 cells for 3 IDs';
+          controlsHtml = `<button type="button" class="task-run-btn is-ready" data-next-beat="2">Next: ${STEP_TITLES[2]} →</button>`;
+        }
+
+        return `
+          <div class="task-main">
+            <span class="task-tag ${tagDone ? 'is-done' : ''}">${tag}</span>
+            <p class="task-text">${prompt}</p>
+          </div>
+          ${controlsHtml ? `<div class="task-controls ${controlsCue}">${controlsHtml}</div>` : ''}
+        `;
+      }
+
+      function renderBeat2Diagram() {
+        const b2 = state.beat2;
+        const showCounters = b2.phase === 'q3_running' || b2.phase === 'q3_result';
+
+        const rowA = renderListRowHtml(b2.listItems, {
+          activeIdx: b2.activeListIdx,
+          checkedIdxs: b2.checkedListIdxs,
+          showCounter: showCounters,
+          counterCls: b2.activeListIdx !== -1 ? 'is-action' : '',
+          looks: b2.listLooks,
+          outText: b2.listOut
+        });
+
+        const bitCounterHtml = showCounters
+          ? `<span class="counter-pill ${b2.bitAlert ? 'is-alert' : (b2.activeCell !== -1 ? 'is-action' : '')}">looks: ${b2.bitLooks}</span>`
+          : '';
+
+        const rowBBody = b2.millionStrip
+          ? `
+            <div class="million-strip-wrap">
+              <div class="million-strip" role="img" aria-label="1 000 001 cells with 3 used">
+                <span class="million-mark" style="left: 1%;"></span>
+                <span class="million-mark" style="left: 28%;"></span>
+                <span class="million-mark" style="left: 64%;"></span>
+              </div>
+              <div class="million-label">1 000 001 cells · 3 used</div>
+            </div>
+          `
+          : `
+            <div class="bit-vector-frame">
+              ${renderBitVectorSvg(b2.bits, b2.activeCell, b2.scannedCells)}
+            </div>
+            ${b2.bitOut ? `<div class="row-out">${escapeHtml(b2.bitOut)}</div>` : ''}
+          `;
+
+        const rowB = `
+          <div class="compare-row">
+            <div class="compare-row-head">
+              <span class="row-title">Bit vector</span>
+              ${bitCounterHtml}
+            </div>
+            ${rowBBody}
+          </div>
+        `;
+
+        return `
+          <p class="short-def">Back to S = {2, 5, 11}.</p>
+          <div class="compare-rows">
+            ${rowA}
+            ${rowB}
+          </div>
+        `;
+      }
+
+      function finishBeat2Q3(guess) {
+        const b2 = state.beat2;
+        b2.activeListIdx = -1;
+        b2.checkedListIdxs = [0, 1, 2];
+        b2.listLooks = 3;
+        b2.listOut = 'Printed: 11, 2, 5';
+        b2.activeCell = -1;
+        b2.scannedCells = Array.from({ length: 16 }, (_, idx) => idx);
+        b2.bitLooks = 16;
+        b2.bitAlert = true;
+        b2.bitOut = 'Printed: 2, 5, 11';
+        b2.phase = 'q3_result';
+        b2.pendingChoice = null;
+
+        const right = guess === 16;
+        setFeedback(
+          right ? 'ok' : 'info',
+          right ? 'Right' : 'Not quite',
+          `You said ${guess} — ${right ? 'right' : 'not quite'}. List: 3 looks. Bit vector: 16 — it must check every cell, even the empty ones. Its cost depends on the range U (all possible values, here 0–15), not on how many elements S has: O(|U|).`,
+          1
+        );
+      }
+
+      async function runBeat2Q3(guess) {
+        const b2 = state.beat2;
+        if (state.animating || b2.phase !== 'q3_ask') return;
+        const token = state.animToken;
+        const elemCount = b2.listItems.length;
+        state.animating = true;
+        b2.phase = 'q3_running';
+        b2.pendingChoice = guess;
+        b2.listLooks = 0;
+        b2.bitLooks = 0;
+        b2.listOut = '';
+        b2.bitOut = '';
+        b2.scannedCells = [];
+        b2.checkedListIdxs = [];
+        b2.bitAlert = false;
+        const bitPrinted = [];
+        render();
+
+        for (let i = 0; i < 16; i++) {
+          if (i < elemCount) {
+            b2.activeListIdx = i;
+            b2.listLooks = i + 1;
+            b2.listOut = 'Printed: ' + b2.listItems.slice(0, i + 1).join(', ');
+          } else {
+            b2.activeListIdx = -1;
+          }
+
+          b2.activeCell = i;
+          b2.bitLooks = i + 1;
+          if (b2.bitLooks > elemCount) b2.bitAlert = true;
+          if (b2.bits[i] === 1) {
+            bitPrinted.push(i);
+            b2.bitOut = 'Printed: ' + bitPrinted.join(', ');
+          }
+          render();
+          if (!(await wait(110, token))) return;
+
+          if (i < elemCount) b2.checkedListIdxs.push(i);
+          b2.scannedCells.push(i);
+        }
+
+        state.animating = false;
+        finishBeat2Q3(guess);
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      function advanceBeat2ToQ4() {
+        const b2 = state.beat2;
+        if (state.animating || b2.phase !== 'q3_result') return;
+        b2.phase = 'q4_ask';
+        b2.activeListIdx = -1;
+        b2.checkedListIdxs = [];
+        b2.listLooks = 0;
+        b2.listOut = '';
+        b2.activeCell = -1;
+        b2.scannedCells = [];
+        b2.bitLooks = 0;
+        b2.bitOut = '';
+        b2.bitAlert = false;
+        setFeedback(null, 1);
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      function runBeat2Q4(guess) {
+        const b2 = state.beat2;
+        if (state.animating || b2.phase !== 'q4_ask') return;
+        b2.activeListIdx = -1;
+        b2.activeCell = -1;
+        b2.checkedListIdxs = [];
+        b2.scannedCells = [];
+        b2.listOut = '3 boxes';
+        b2.bitOut = '';
+        b2.millionStrip = true;
+        b2.phase = 'done';
+        state.completedSteps[1] = true;
+
+        const right = guess === 1000001;
+        const guessLabel = guess === 1000001 ? '1 000 001' : String(guess);
+        setFeedback(
+          right ? 'ok' : 'info',
+          right ? 'Right' : 'Not quite',
+          `You said ${guessLabel} — ${right ? 'right' : 'not quite'}. The list needs 3 boxes; the bit vector needs a cell for every possible ID, almost all empty. And names like "Ada" have no cell number at all. → We must store the elements themselves, like the list does — but a plain list is slow. Next: four smarter ways.`,
+          1
+        );
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      /* ---------------- BEAT 3: FIND EACH INSIDE'S WEAKNESS ---------------- */
+
+      function renderListSvg() {
+        const l = state.beat3.panels.list;
+        const items = l.items;
+        const compact = isCompactPanelDrawing();
+        const boxW = compact ? 32 : 66;
+        const boxH = compact ? 28 : 34;
+        const gapX = compact ? 8 : 20;
+        const padX = compact ? 4 : 10;
+        const rowStep = compact ? 48 : 50;
+        const startY = 10;
+        const vbW = compact ? 160 : 356;
+        const vbH = compact ? 100 : 104;
+        const valFont = compact ? 16.5 : 14;
+        const textYOff = compact ? 20 : 22;
+        let svg = '';
+
+        for (let i = 0; i < items.length; i++) {
+          const row = i < 4 ? 0 : 1;
+          const col = i < 4 ? i : i - 4;
+          const x = padX + col * (boxW + gapX);
+          const y = startY + row * rowStep;
+
+          let fill = COLORS.neutral;
+          let stroke = COLORS.ink;
+          let sw = 1.5;
+
+          if (l.foundIdx === i || l.addedIdx === i) {
+            fill = COLORS.highlight;
+            sw = 2.5;
+          } else if (l.activeIdx === i) {
+            fill = '#DCEFD9';
+            stroke = COLORS.action;
+            sw = 3;
+          }
+
+          svg += `
+            <rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="${compact ? 5 : 7}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+            <text x="${x + boxW / 2}" y="${y + textYOff}" text-anchor="middle" font-size="${valFont}" font-weight="800" fill="${COLORS.ink}">${items[i]}</text>
+          `;
+
+          if (i < items.length - 1) {
+            if (i === 3) {
+              const x1 = x + boxW / 2;
+              const y1 = y + boxH;
+              const x2 = padX + boxW / 2;
+              const y2 = startY + rowStep;
+              const midY = Math.round((y1 + y2) / 2);
+              svg += `<path d="M ${x1} ${y1} L ${x1} ${midY} L ${x2} ${midY} L ${x2} ${y2 - 2}" fill="none" stroke="${COLORS.inkMuted}" stroke-width="1.6" marker-end="url(#arrow-ink)"/>`;
+            } else {
+              const x1 = x + boxW;
+              const x2 = x + boxW + gapX - 2;
+              const cy = y + boxH / 2;
+              svg += `<line x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" stroke="${COLORS.inkMuted}" stroke-width="1.6" marker-end="url(#arrow-ink)"/>`;
+            }
+          }
+        }
+
+        return `
+          <svg viewBox="0 0 ${vbW} ${vbH}" aria-label="Unsorted linked list">
+            <defs>
+              <marker id="arrow-ink" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="${COLORS.inkMuted}"/>
+              </marker>
+            </defs>
+            ${svg}
+          </svg>
+        `;
+      }
+
+      function renderArraySvg() {
+        const a = state.beat3.panels.array;
+        const compact = isCompactPanelDrawing();
+        const cellW = compact ? 36 : 40;
+        const cellH = compact ? 30 : 38;
+        const gap = compact ? 4 : 3;
+        const vbW = compact ? 160 : 356;
+        const vbH = compact ? 118 : 90;
+        const valFont = compact ? 16.5 : 14;
+        const idxFont = compact ? 13.5 : 11;
+        let svg = '';
+
+        for (let i = 0; i < 8; i++) {
+          const row = compact ? (i < 4 ? 0 : 1) : 0;
+          const col = compact ? (i % 4) : i;
+          const x = (compact ? 2 : 7) + col * (cellW + gap);
+          const y = compact ? (14 + row * 56) : 20;
+          const val = a.items[i];
+          const isShifted = a.shiftedIdxs.indexOf(i) !== -1;
+
+          let fill = val === null ? '#F3EDE0' : COLORS.neutral;
+          let stroke = COLORS.ink;
+          let sw = 1.5;
+          let dash = val === null ? '3 3' : '';
+
+          if (a.foundIdx === i || a.addedIdx === i) {
+            fill = COLORS.highlight;
+            sw = 2.5;
+            dash = '';
+          } else if (isShifted) {
+            fill = '#F9D6D2';
+            stroke = COLORS.alert;
+            sw = 2.4;
+          } else if (a.activeIdx === i) {
+            fill = '#DCEFD9';
+            stroke = COLORS.action;
+            sw = 3;
+          }
+
+          svg += `
+            <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>
+            <text x="${x + cellW / 2}" y="${y + (compact ? 21 : 24)}" text-anchor="middle" font-size="${valFont}" font-weight="800" fill="${val === null ? COLORS.inkMuted : COLORS.ink}">${val === null ? '—' : val}</text>
+            <text x="${x + cellW / 2}" y="${y + cellH + (compact ? 13 : 15)}" text-anchor="middle" font-size="${idxFont}" font-weight="700" fill="${COLORS.inkMuted}">${i}</text>
+          `;
+
+          if (isShifted) {
+            if (compact) {
+              const glyph = a.shiftDir === 'left' ? '←' : '→';
+              svg += `<text x="${x + cellW / 2}" y="${y - 3}" text-anchor="middle" font-size="13" font-weight="800" fill="${COLORS.alert}">${glyph}</text>`;
+            } else {
+              const cx = x + cellW / 2;
+              if (a.shiftDir === 'left') {
+                const nx = x + cellW + gap + cellW / 2;
+                svg += `<path d="M ${nx} 16 Q ${(nx + cx) / 2} 3 ${cx + 2} 15" fill="none" stroke="${COLORS.alert}" stroke-width="2" marker-end="url(#arrow-alert)"/>`;
+              } else {
+                const px = x - (cellW + gap) / 2;
+                svg += `<path d="M ${px} 16 Q ${(px + cx) / 2} 3 ${cx - 2} 15" fill="none" stroke="${COLORS.alert}" stroke-width="2" marker-end="url(#arrow-alert)"/>`;
+              }
+            }
+          }
+        }
+
+        return `
+          <svg viewBox="0 0 ${vbW} ${vbH}" aria-label="Sorted array">
+            <defs>
+              <marker id="arrow-alert" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 8 5 L 0 9 z" fill="${COLORS.alert}"/>
+              </marker>
+            </defs>
+            ${svg}
+          </svg>
+        `;
+      }
+
+      function renderHashSvg() {
+        const h = state.beat3.panels.hash;
+        const compact = isCompactPanelDrawing();
+        const cellW = compact ? 30 : 63;
+        const cellH = compact ? 42 : 38;
+        const gapX = compact ? 2 : 6;
+        const padX = compact ? 1 : 8;
+        const vbW = compact ? 160 : 356;
+        const vbH = compact ? 104 : 100;
+        let svg = '';
+
+        for (let i = 0; i < 10; i++) {
+          const r = i < 5 ? 0 : 1;
+          const c = i % 5;
+          const x = padX + c * (cellW + gapX);
+          const y = (compact ? 6 : 8) + r * (compact ? 48 : 46);
+          const val = h.slots[i];
+
+          let fill = val === undefined ? '#F3EDE0' : COLORS.neutral;
+          let stroke = COLORS.ink;
+          let sw = 1.4;
+
+          if (h.foundSlot === i || h.addedSlot === i) {
+            fill = COLORS.highlight;
+            sw = 2.5;
+          } else if (h.activeSlot === i) {
+            fill = '#DCEFD9';
+            stroke = COLORS.action;
+            sw = 3;
+          }
+
+          if (compact) {
+            svg += `
+              <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+              <text x="${x + cellW / 2}" y="${y + 14}" text-anchor="middle" font-size="13.5" font-weight="700" fill="${COLORS.inkMuted}">${i}</text>
+              <text x="${x + cellW / 2}" y="${y + 34}" text-anchor="middle" font-size="16.5" font-weight="800" fill="${val === undefined ? COLORS.inkMuted : COLORS.ink}">${val === undefined ? '—' : val}</text>
+            `;
+          } else {
+            svg += `
+              <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+              <text x="${x + 6}" y="${y + 13}" font-size="11" font-weight="700" fill="${COLORS.inkMuted}">${i}:</text>
+              <text x="${x + cellW / 2 + 5}" y="${y + 27}" text-anchor="middle" font-size="14" font-weight="800" fill="${val === undefined ? COLORS.inkMuted : COLORS.ink}">${val === undefined ? '—' : val}</text>
+            `;
+          }
+        }
+
+        return `<svg viewBox="0 0 ${vbW} ${vbH}" aria-label="Hash table with 10 slots">${svg}</svg>`;
+      }
+
+      function renderTreeSvg() {
+        const t = state.beat3.panels.tree;
+        const compact = isCompactPanelDrawing();
+        const vbW = compact ? 160 : 356;
+        const vbH = compact ? 122 : 134;
+        const r = compact ? 13 : 14;
+        const valFont = compact ? 16.5 : 14;
+
+        const nodes = compact ? [
+          { val: 21, x: 80,  y: 14, parent: null },
+          { val: t.replaced8With14 ? 14 : 8, x: 40, y: 46, parent: 21 },
+          { val: 35, x: 120, y: 46, parent: 21 },
+          { val: 3,  x: 20,  y: 80, parent: t.replaced8With14 ? 14 : 8 },
+          ...(t.replaced8With14 ? [] : [{ val: 14, x: 60, y: 80, parent: 8 }]),
+          { val: 27, x: 100, y: 80, parent: 35 },
+          { val: 42, x: 140, y: 80, parent: 35 },
+          ...(t.has10 ? [{ val: 10, x: 48, y: 106, parent: 14, isNew: true }] : [])
+        ] : [
+          { val: 21, x: 178, y: 20, parent: null },
+          { val: t.replaced8With14 ? 14 : 8, x: 96, y: 52, parent: 21 },
+          { val: 35, x: 260, y: 52, parent: 21 },
+          { val: 3,  x: 48,  y: 86, parent: t.replaced8With14 ? 14 : 8 },
+          ...(t.replaced8With14 ? [] : [{ val: 14, x: 144, y: 86, parent: 8 }]),
+          { val: 27, x: 214, y: 86, parent: 35 },
+          { val: 42, x: 308, y: 86, parent: 35 },
+          ...(t.has10 ? [{ val: 10, x: 112, y: 116, parent: 14, isNew: true }] : [])
+        ];
+
+        const byVal = {};
+        nodes.forEach((n) => { byVal[n.val] = n; });
+
+        let edges = '';
+        nodes.forEach((n) => {
+          if (n.parent !== null && byVal[n.parent]) {
+            const p = byVal[n.parent];
+            const stroke = n.isNew ? COLORS.action : COLORS.inkMuted;
+            edges += `<line x1="${p.x}" y1="${p.y}" x2="${n.x}" y2="${n.y}" stroke="${stroke}" stroke-width="2"/>`;
+          }
+        });
+
+        let circles = '';
+        nodes.forEach((n) => {
+          let fill = COLORS.neutral;
+          let stroke = COLORS.ink;
+          let sw = 1.6;
+          if (t.foundVal === n.val || (n.isNew && t.has10) || (t.replaced8With14 && n.val === 14)) {
+            fill = COLORS.highlight;
+            sw = 2.5;
+          } else if (t.activeVal === n.val) {
+            fill = '#DCEFD9';
+            stroke = COLORS.action;
+            sw = 3;
+          }
+          circles += `
+            <circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+            <text x="${n.x}" y="${n.y + 5}" text-anchor="middle" font-size="${valFont}" font-weight="800" fill="${COLORS.ink}">${n.val}</text>
+          `;
+        });
+
+        return `<svg viewBox="0 0 ${vbW} ${vbH}" aria-label="Balanced binary search tree">${edges}${circles}</svg>`;
+      }
+
+      function panelCounterText(id) {
+        const p = state.beat3.panels[id];
+        let parts = [`steps: ${p.steps}`];
+        if (p.moves > 0) parts.push(`${p.moves} moves`);
+        if (p.links > 0) parts.push(`${p.links} link`);
+        let text = parts.join(' + ');
+        if (p.done) text += ' · done';
+        return text;
+      }
+
+      function renderBeat3TaskBar() {
+        const b3 = state.beat3;
+        const mIdx = b3.missionIdx;
+        const curMission = MISSIONS[mIdx];
+        const landscape = useShortTaskText();
+
+        if (b3.phase === 'result') {
+          return `
+            <div class="task-main">
+              <span class="task-tag">Result</span>
+              <p class="task-text">Mission ${mIdx + 1} done ✓</p>
+            </div>
+            <div class="task-controls">
+              <button type="button" class="task-run-btn" id="btn-b3-next-m">Next mission →</button>
+            </div>
+          `;
+        }
+
+        if (b3.phase === 'done') {
+          const doneText = landscape
+            ? "Tree can't lose: the all-rounder"
+            : "The tree can't lose: it's the all-rounder";
+          return `
+            <div class="task-main">
+              <span class="task-tag is-done">Done ✓</span>
+              <p class="task-text">${doneText}</p>
+            </div>
+            <div class="task-controls">
+              <button type="button" class="task-run-btn is-ready" data-next-beat="3">Next: ${STEP_TITLES[3]} →</button>
+            </div>
+          `;
+        }
+
+        const isRunning = b3.phase === 'running';
+        const controlsCue = mIdx === 0 && !b3.firstActionTaken && !isRunning ? 'pulse-cue' : '';
+        const prompt = landscape ? curMission.landscapePrompt : curMission.prompt;
+
+        const opsHtml = RACE_OPS.map((op) => {
+          const sel = b3.selectedOp === op.id;
+          const ran = !!b3.scoreboard[op.id];
+          return `
+            <button type="button"
+                    class="task-btn ${sel ? 'is-selected' : ''} ${ran && !sel ? 'is-tried' : ''}"
+                    data-race-op="${op.id}"
+                    aria-pressed="${sel ? 'true' : 'false'}"
+                    ${isRunning ? 'disabled' : ''}>${op.label}${ran ? ' ✓' : ''}</button>
+          `;
+        }).join('');
+
+        return `
+          <div class="task-mission">
+            <span class="task-tag">Mission ${mIdx + 1} of 4</span>
+            <p class="task-text">${prompt}</p>
+          </div>
+          <div class="task-step2-row ${controlsCue}">
+            <div class="op-scroll-row" role="group" aria-label="Choose race operation">
+              ${opsHtml}
+            </div>
+            <button type="button"
+                    class="task-run-btn"
+                    id="btn-b3-run"
+                    ${isRunning ? 'disabled' : ''}>Run</button>
+          </div>
+        `;
+      }
+
+      function renderScoreboardHtml() {
+        const b3 = state.beat3;
+        if (Object.keys(b3.scoreboard).length === 0) {
+          return '';
+        }
+        const isDone = b3.phase === 'done';
+        const insiders = [
+          { id: 'list', label: 'Linked list' },
+          { id: 'array', label: 'Sorted array' },
+          { id: 'hash', label: 'Hash table' },
+          { id: 'tree', label: 'Balanced tree' }
+        ];
+
+        const headCells = RACE_OPS.map((op) =>
+          `<th scope="col" title="${op.label}" aria-label="${op.label}">${op.shortCol}</th>`
+        ).join('');
+        const weaknessHead = isDone ? '<th scope="col">Weakness</th>' : '';
+
+        const bodyRows = insiders.map((ins) => {
+          const cells = RACE_OPS.map((op) => {
+            const rec = b3.scoreboard[op.id];
+            if (!rec) return '<td class="is-empty">—</td>';
+            const isBest = rec.best.indexOf(ins.id) !== -1;
+            return `<td class="${isBest ? 'is-best' : ''}">${rec[ins.id]}</td>`;
+          }).join('');
+          const weakCell = isDone ? `<td>${WEAKNESS_LABELS[ins.id]}</td>` : '';
+          return `<tr><th scope="row">${ins.label}</th>${cells}${weakCell}</tr>`;
+        }).join('');
+
+        const bestSummaryHtml = isDone ? `
+          <p class="footnote">n = number of elements</p>
+          <div class="best-summary-grid" aria-label="General cost and best use">
+            ${COST_ROWS.filter((r) => r.id !== 'bitvector').map((r) => `
+              <div class="best-card">
+                <strong>${r.name}</strong> (${r.generalCost}) — <em>Best when…</em> ${r.bestWhen}.
+              </div>
+            `).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="scoreboard-wrap-box">
+            <div class="scoreboard-caption">What you've found</div>
+            <div class="scoreboard-wrap">
+              <table class="scoreboard-table" aria-label="Scoreboard of race results">
+                <thead>
+                  <tr>
+                    <th scope="col">Inside</th>
+                    ${headCells}
+                    ${weaknessHead}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${bodyRows}
+                </tbody>
+              </table>
+            </div>
+            ${bestSummaryHtml}
+          </div>
+        `;
+      }
+
+      function renderBeat3Diagram() {
+        const b3 = state.beat3;
+        const compact = isCompactPanelDrawing();
+        const showCounters = b3.hasRaceOutput || b3.phase === 'running';
+
+        const panels = [
+          { id: 'list',  title: 'Unsorted linked list', svg: renderListSvg() },
+          { id: 'array', title: 'Sorted array',         svg: renderArraySvg() },
+          { id: 'hash',  title: 'Hash table (k % 10)',  svg: renderHashSvg() },
+          { id: 'tree',  title: 'Balanced tree',        svg: renderTreeSvg() }
+        ];
+
+        const panelsHtml = panels.map((p) => {
+          const ps = b3.panels[p.id];
+          const isRunning = b3.phase === 'running' && !ps.done;
+          const isAlert = ps.moves > 0;
+          const cls = [
+            'inside-panel',
+            isRunning ? 'is-running' : '',
+            isAlert ? 'is-alert' : ''
+          ].filter(Boolean).join(' ');
+
+          const cntCls = isAlert
+            ? 'panel-counter has-moves'
+            : (ps.done && p.id === 'hash' && ps.steps === 1 ? 'panel-counter is-fast' : 'panel-counter');
+
+          const fullOutText = ps.chunkNote ? `${ps.chunkNote}${ps.output ? ' · ' + ps.output : ''}` : ps.output;
+
+          let displayOutText = fullOutText;
+          if (compact && fullOutText) {
+            const displayChunk = ps.chunkNote === 'sort: +21 steps' ? 'sort: +21' : ps.chunkNote;
+            let displayOutput = ps.output;
+            if (ps.output && ps.output.length > 14) {
+              const parts = ps.output.split(', ');
+              if (parts.length > 3) {
+                displayOutput = '… ' + parts.slice(-3).join(', ');
+              }
+            }
+            displayOutText = displayChunk ? `${displayChunk}${displayOutput ? ' · ' + displayOutput : ''}` : displayOutput;
+          }
+
+          const counterHtml = showCounters
+            ? `<span class="panel-badges"><span class="${cntCls}">${panelCounterText(p.id)}</span></span>`
+            : '';
+
+          const ariaParts = [p.title];
+          if (showCounters) ariaParts.push(panelCounterText(p.id));
+          if (fullOutText) ariaParts.push(fullOutText);
+
+          return `
+            <div class="${cls}"
+                 role="group"
+                 aria-label="${escapeHtml(ariaParts.join(', '))}"
+                 ${fullOutText ? `title="${escapeHtml(fullOutText)}"` : ''}>
+              <div class="panel-head">
+                <span class="panel-name">${p.title}</span>
+                ${counterHtml}
+              </div>
+              <div class="svg-wrap">${p.svg}</div>
+              ${displayOutText ? `<div class="panel-out">${escapeHtml(displayOutText)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <p class="short-def">The same 7 IDs stored four ways. Each race starts from this set.</p>
+          <div class="panels-grid">${panelsHtml}</div>
+          ${renderScoreboardHtml()}
+        `;
+      }
+
+      function renderBeat3Code() {
+        const b3 = state.beat3;
+        if (!b3.hasRaceOutput || !b3.lastRunOp || b3.phase === 'running') {
+          return '';
+        }
+
+        const snippets = {
+          contains27: {
+            list:  ['// Linked list: contains(27)', 'for (Node p = head; p != null; p = p.next)', '  if (p.val == 27) return true; // 6 steps'],
+            array: ['// Sorted array: binary search', 'while (lo <= hi) {', '  int mid = (lo + hi) / 2; // 3 steps', '}'],
+            hash:  ['// Hash table: contains(27)', 'int slot = hash(27) % 10; // slot 7', 'return table[slot] == 27; // 1 step'],
+            tree:  ['// Balanced tree: contains(27)', 'while (p != null) {', '  p = (27 < p.val) ? p.left : p.right; // 3 steps', '}']
+          },
+          add10: {
+            list:  ['// Linked list: add(10)', 'if (!contains(10)) // 7 steps', '  head = new Node(10, head); // +1 link'],
+            array: ['// Sorted array: add(10)', 'int pos = findSpot(10); // 3 steps', 'shiftRightFrom(pos);    // +5 moves', 'a[pos] = 10;'],
+            hash:  ['// Hash table: add(10)', 'int slot = hash(10) % 10; // slot 0', 'if (table[slot] == empty) table[slot] = 10; // 1 step'],
+            tree:  ['// Balanced tree: add(10)', 'Node parent = findLeafParent(10); // 3 steps', 'parent.left = new Node(10);       // +1 link']
+          },
+          remove8: {
+            list:  ['// Linked list: remove(8)', 'Node prev = findPrev(8); // 4 steps', 'prev.next = prev.next.next; // +1 link'],
+            array: ['// Sorted array: remove(8)', 'int pos = binarySearch(8); // 2 steps', 'shiftLeftFrom(pos);        // +5 moves'],
+            hash:  ['// Hash table: remove(8)', 'int slot = hash(8) % 10; // slot 8', 'table[slot] = REMOVED;   // 1 step'],
+            tree:  ['// Balanced tree: remove(8)', 'Node succ = findMin(node8.right); // 3 steps', 'node8.val = succ.val; unlink(succ); // +1 link']
+          },
+          printOrder: {
+            list:  ['// Linked list: print in order', 'int[] arr = toArray(); // 7 steps', 'Arrays.sort(arr);      // +21 steps = 28'],
+            array: ['// Sorted array: print in order', 'for (int x : a) print(x); // 7 steps (already sorted)'],
+            hash:  ['// Hash table: print in order', 'int[] arr = collectAllSlots(); // 10 steps (scrambled)', 'Arrays.sort(arr);              // +21 steps = 31'],
+            tree:  ['// Balanced tree: print in order', 'void inOrder(Node p) {', '  inOrder(p.left); print(p.val); inOrder(p.right); // 7 steps', '}']
+          },
+          nextLarger: {
+            list:  ['// Linked list: next larger than 22', 'for (Node p = head; p != null; p = p.next)', '  if (p.val > 22 && p.val < best) best = p.val; // 7 steps'],
+            array: ['// Sorted array: next larger than 22', 'int pos = upperBoundBinarySearch(22); // 3 steps', 'return a[pos]; // 27'],
+            hash:  ['// Hash table: next larger than 22', 'for (int i = 0; i < 10; i++)', '  checkSlotForBestAbove(22); // 10 steps'],
+            tree:  ['// Balanced tree: next larger than 22', 'while (p != null) {', '  if (p.val > 22) { best = p.val; p = p.left; }', '  else p = p.right; // 3 steps -> 27', '}']
+          }
+        };
+
+        const tabs = [
+          { id: 'list', label: 'List' },
+          { id: 'array', label: 'Array' },
+          { id: 'hash', label: 'Hash' },
+          { id: 'tree', label: 'Tree' }
+        ];
+        const tabsHtml = `
+          <div class="code-tabs" role="group" aria-label="Choose inside code snippet">
+            ${tabs.map((tb) => `
+              <button type="button"
+                      class="code-tab-btn"
+                      data-code-tab="${tb.id}"
+                      aria-pressed="${b3.selectedCodePanel === tb.id ? 'true' : 'false'}">${tb.label}</button>
+            `).join('')}
+          </div>
+        `;
+
+        const lines = snippets[b3.lastRunOp][b3.selectedCodePanel];
+        const codeHtml = lines.map((ln) => `<span class="code-line">${escapeHtml(ln)}</span>`).join('');
+        const isDesktop = window.innerWidth >= 680 && !isLandscapePhone();
+        const showBody = isDesktop || b3.codeOpen;
+
+        return `
+          <button type="button"
+                  class="code-toggle-btn"
+                  id="btn-b3-code-toggle"
+                  aria-expanded="${b3.codeOpen ? 'true' : 'false'}">${b3.codeOpen ? 'Hide code' : 'Show code'}</button>
+          ${showBody ? `
+            <div class="code-box">
+              ${tabsHtml}
+              ${codeHtml}
+            </div>
+          ` : ''}
+        `;
+      }
+
+      function scrollSelectedOpChipIntoRow(instant) {
+        const row = document.querySelector('#task-bar .op-scroll-row');
+        if (!row) return;
+        const chip = row.querySelector('[data-race-op].is-selected');
+        if (!chip || row.scrollWidth <= row.clientWidth) return;
+
+        const rowRect = row.getBoundingClientRect();
+        const chipRect = chip.getBoundingClientRect();
+        let targetLeft = null;
+        if (chipRect.left < rowRect.left) {
+          targetLeft = row.scrollLeft - (rowRect.left - chipRect.left);
+        } else if (chipRect.right > rowRect.right) {
+          targetLeft = row.scrollLeft + (chipRect.right - rowRect.right);
+        }
+        if (targetLeft !== null) {
+          targetLeft = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, targetLeft));
+          const behavior = (instant || prefersReducedMotion()) ? 'auto' : 'smooth';
+          if (typeof row.scrollTo === 'function') {
+            row.scrollTo({ left: targetLeft, behavior });
+          } else {
+            row.scrollLeft = targetLeft;
+          }
+        }
+      }
+
+      function selectBeat3Op(opId) {
+        if (state.animating || state.beat3.phase !== 'ask') return;
+        const b3 = state.beat3;
+        const changed = b3.selectedOp !== opId;
+        b3.firstActionTaken = true;
+        b3.selectedOp = opId;
+        b3.hasRaceOutput = false;
+        b3.lastRunOp = null;
+        b3.panels = makeFreshPanels();
+        setFeedback(null, 2);
+        if (changed) {
+          render(true);
+          scrollSelectedOpChipIntoRow(false);
+        } else {
+          render();
+        }
+      }
+
+      function buildRaceFrames(opId) {
+        if (opId === 'contains27') {
+          return {
+            maxTicks: 6,
+            tick(t, p) {
+              if (t <= 6) {
+                p.list.activeIdx = t - 1;
+                p.list.steps = t;
+                if (t === 6) { p.list.foundIdx = 5; p.list.activeIdx = -1; p.list.done = true; }
+              }
+              const arrPath = [3, 5, 4];
+              if (t <= 3) {
+                p.array.activeIdx = arrPath[t - 1];
+                p.array.steps = t;
+                if (t === 3) { p.array.foundIdx = 4; p.array.activeIdx = -1; p.array.done = true; }
+              }
+              if (t === 1) {
+                p.hash.foundSlot = 7;
+                p.hash.steps = 1;
+                p.hash.done = true;
+              }
+              const treePath = [21, 35, 27];
+              if (t <= 3) {
+                p.tree.activeVal = treePath[t - 1];
+                p.tree.steps = t;
+                if (t === 3) { p.tree.foundVal = 27; p.tree.activeVal = null; p.tree.done = true; }
+              }
+            },
+            summary: 'Fastest: Hash table (1 step). Slowest: Linked list (6 steps).',
+            slowest: ['list'],
+            record: { list: '6', array: '3', hash: '1', tree: '3', best: ['hash'] }
+          };
+        }
+
+        if (opId === 'add10') {
+          return {
+            maxTicks: 9,
+            tick(t, p) {
+              if (t <= 7) {
+                p.list.activeIdx = t - 1;
+                p.list.steps = t;
+              } else if (t === 8) {
+                p.list.activeIdx = -1;
+                p.list.items.unshift(10);
+                p.list.addedIdx = 0;
+                p.list.links = 1;
+                p.list.done = true;
+              }
+              const arrSearch = [3, 1, 2];
+              if (t <= 3) {
+                p.array.activeIdx = arrSearch[t - 1];
+                p.array.steps = t;
+              } else if (t >= 4 && t <= 8) {
+                p.array.activeIdx = -1;
+                p.array.shiftDir = 'right';
+                const from = 10 - t;
+                p.array.items[from + 1] = p.array.items[from];
+                p.array.items[from] = null;
+                p.array.shiftedIdxs.push(from + 1);
+                p.array.moves += 1;
+              } else if (t === 9) {
+                p.array.items[2] = 10;
+                p.array.addedIdx = 2;
+                p.array.done = true;
+              }
+              if (t === 1) {
+                p.hash.slots[0] = 10;
+                p.hash.addedSlot = 0;
+                p.hash.steps = 1;
+                p.hash.done = true;
+              }
+              const treeSearch = [21, 8, 14];
+              if (t <= 3) {
+                p.tree.activeVal = treeSearch[t - 1];
+                p.tree.steps = t;
+              } else if (t === 4) {
+                p.tree.activeVal = null;
+                p.tree.has10 = true;
+                p.tree.links = 1;
+                p.tree.done = true;
+              }
+            },
+            summary: 'Fastest: Hash table (1 step). Slowest: Sorted array (3 steps + 5 moves) and Linked list (7 steps + 1 link).',
+            slowest: ['array', 'list'],
+            record: { list: '7 + 1 link', array: '3 + 5 moves', hash: '1', tree: '3 + 1 link', best: ['hash'] }
+          };
+        }
+
+        if (opId === 'remove8') {
+          return {
+            maxTicks: 7,
+            tick(t, p) {
+              if (t <= 4) {
+                p.list.activeIdx = t - 1;
+                p.list.steps = t;
+              } else if (t === 5) {
+                p.list.activeIdx = -1;
+                p.list.items = [21, 3, 42, 35, 27, 14];
+                p.list.links = 1;
+                p.list.done = true;
+              }
+              if (t === 1) {
+                p.array.activeIdx = 3;
+                p.array.steps = 1;
+              } else if (t === 2) {
+                p.array.activeIdx = 1;
+                p.array.steps = 2;
+                p.array.items[1] = null;
+              } else if (t >= 3 && t <= 7) {
+                p.array.activeIdx = -1;
+                p.array.shiftDir = 'left';
+                const dest = t - 2;
+                p.array.items[dest] = p.array.items[dest + 1];
+                p.array.items[dest + 1] = null;
+                p.array.shiftedIdxs.push(dest);
+                p.array.moves += 1;
+                if (t === 7) p.array.done = true;
+              }
+              if (t === 1) {
+                delete p.hash.slots[8];
+                p.hash.activeSlot = 8;
+                p.hash.steps = 1;
+                p.hash.done = true;
+              }
+              const tPath = [21, 8, 14];
+              if (t <= 3) {
+                p.tree.activeVal = tPath[t - 1];
+                p.tree.steps = t;
+              } else if (t === 4) {
+                p.tree.activeVal = null;
+                p.tree.replaced8With14 = true;
+                p.tree.links = 1;
+                p.tree.done = true;
+              }
+            },
+            summary: 'Fastest: Hash table (1 step). Slowest: Sorted array (2 steps + 5 moves).',
+            slowest: ['array'],
+            record: { list: '4 + 1 link', array: '2 + 5 moves', hash: '1', tree: '3 + 1 link', best: ['hash'] }
+          };
+        }
+
+        if (opId === 'printOrder') {
+          const listSeq = [21, 3, 42, 8, 35, 27, 14];
+          const sortedSeq = [3, 8, 14, 21, 27, 35, 42];
+          const hashSlots = [1, 2, 3, 4, 5, 7, 8];
+          return {
+            maxTicks: 11,
+            tick(t, p) {
+              if (t <= 7) {
+                p.list.activeIdx = t - 1;
+                p.list.steps = t;
+                p.list.output = listSeq.slice(0, t).join(', ');
+              } else if (t === 8) {
+                p.list.activeIdx = -1;
+                p.list.steps = 28;
+                p.list.chunkNote = 'sort: +21 steps';
+                p.list.output = sortedSeq.join(', ');
+                p.list.done = true;
+              }
+              if (t <= 7) {
+                p.array.activeIdx = t - 1;
+                p.array.steps = t;
+                p.array.output = sortedSeq.slice(0, t).join(', ');
+                if (t === 7) { p.array.activeIdx = -1; p.array.done = true; }
+              }
+              if (t <= 10) {
+                const slot = t - 1;
+                p.hash.activeSlot = slot;
+                p.hash.steps = t;
+                const collected = hashSlots.filter((s) => s <= slot).map((s) => p.hash.slots[s]);
+                p.hash.output = collected.join(', ');
+              } else if (t === 11) {
+                p.hash.activeSlot = -1;
+                p.hash.steps = 31;
+                p.hash.chunkNote = 'sort: +21 steps';
+                p.hash.output = sortedSeq.join(', ');
+                p.hash.done = true;
+              }
+              if (t <= 7) {
+                p.tree.activeVal = sortedSeq[t - 1];
+                p.tree.steps = t;
+                p.tree.output = sortedSeq.slice(0, t).join(', ');
+                if (t === 7) { p.tree.activeVal = null; p.tree.done = true; }
+              }
+            },
+            summary: 'Fastest: Sorted array and Balanced tree (7 steps). Slowest: Hash table (10 + 21 = 31 steps).',
+            slowest: ['hash'],
+            record: { list: '28 (7+21)', array: '7', hash: '31 (10+21)', tree: '7', best: ['array', 'tree'] }
+          };
+        }
+
+        return {
+          maxTicks: 10,
+          tick(t, p) {
+            if (t <= 7) {
+              p.list.activeIdx = t - 1;
+              p.list.steps = t;
+              if (t === 7) {
+                p.list.activeIdx = -1;
+                p.list.foundIdx = 5;
+                p.list.output = '→ 27';
+                p.list.done = true;
+              }
+            }
+            const arrPath = [3, 5, 4];
+            if (t <= 3) {
+              p.array.activeIdx = arrPath[t - 1];
+              p.array.steps = t;
+              if (t === 3) {
+                p.array.activeIdx = -1;
+                p.array.foundIdx = 4;
+                p.array.output = '→ 27';
+                p.array.done = true;
+              }
+            }
+            if (t <= 10) {
+              p.hash.activeSlot = t - 1;
+              p.hash.steps = t;
+              if (t === 10) {
+                p.hash.activeSlot = -1;
+                p.hash.foundSlot = 7;
+                p.hash.output = '→ 27';
+                p.hash.done = true;
+              }
+            }
+            const tPath = [21, 35, 27];
+            if (t <= 3) {
+              p.tree.activeVal = tPath[t - 1];
+              p.tree.steps = t;
+              if (t === 3) {
+                p.tree.activeVal = null;
+                p.tree.foundVal = 27;
+                p.tree.output = '→ 27';
+                p.tree.done = true;
+              }
+            }
+          },
+          summary: 'Fastest: Sorted array and Balanced tree (3 steps). Slowest: Hash table (10 steps).',
+          slowest: ['hash'],
+          record: { list: '7', array: '3', hash: '10', tree: '3', best: ['array', 'tree'] }
+        };
+      }
+
+      function applyBeat3MissionOutcome(opId, spec, opts) {
+        const b3 = state.beat3;
+        b3.lastRunOp = opId;
+        b3.selectedCodePanel = spec.slowest[0];
+        b3.scoreboard[opId] = spec.record;
+        b3.hasRaceOutput = true;
+        b3.pendingSpec = null;
+        b3.pendingOpId = null;
+        b3.pendingOpts = null;
+        b3.currentTick = 0;
+
+        const curMission = MISSIONS[b3.missionIdx];
+        if (b3.missionIdx < 3) {
+          if (curMission.check(spec, b3.panels)) {
+            b3.phase = 'result';
+            setFeedback('ok', 'Mission done', `Mission done: ${curMission.reason}.`, 2);
+          } else {
+            b3.phase = 'ask';
+            let hintText = '';
+            if (!b3.missedOnce[b3.missionIdx]) {
+              b3.missedOnce[b3.missionIdx] = true;
+              hintText = ' Hint: ' + curMission.hint;
+            }
+            setFeedback('info', 'Result', spec.summary + hintText, 2);
+          }
+        } else {
+          b3.mission4Tries += 1;
+          const allRun = Object.keys(b3.scoreboard).length === RACE_OPS.length;
+          if ((opts && opts.forceReveal) || b3.mission4Tries >= 2 || allRun) {
+            b3.phase = 'done';
+            state.completedSteps[2] = true;
+            setFeedback(
+              'ok',
+              'Impossible',
+              "It can't be done: the tree is never the slowest. Every operation is about log n steps, and it keeps the numbers in order — the all-rounder. Next: picking the right inside for a real job.",
+              2
+            );
+          } else {
+            b3.phase = 'ask';
+            setFeedback('info', 'Result', spec.summary, 2);
+          }
+        }
+      }
+
+      function finishBeat3Race() {
+        const b3 = state.beat3;
+        const spec = b3.pendingSpec;
+        const opId = b3.pendingOpId;
+        const opts = b3.pendingOpts;
+        if (!spec || !opId) return;
+        for (let t = b3.currentTick + 1; t <= spec.maxTicks; t++) {
+          spec.tick(t, b3.panels);
+        }
+        applyBeat3MissionOutcome(opId, spec, opts);
+      }
+
+      function advanceBeat3Mission() {
+        const b3 = state.beat3;
+        if (state.animating || b3.phase !== 'result') return;
+        b3.missionIdx += 1;
+        b3.phase = 'ask';
+        b3.hasRaceOutput = false;
+        b3.lastRunOp = null;
+        b3.panels = makeFreshPanels();
+        setFeedback(null, 2);
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      async function runBeat3Race(opts) {
+        const b3 = state.beat3;
+        if (state.animating || b3.phase !== 'ask') return;
+        const token = state.animToken;
+        const opId = b3.selectedOp;
+        const spec = buildRaceFrames(opId);
+
+        b3.firstActionTaken = true;
+        b3.phase = 'running';
+        b3.hasRaceOutput = true;
+        b3.panels = makeFreshPanels();
+        b3.pendingSpec = spec;
+        b3.pendingOpId = opId;
+        b3.pendingOpts = opts || null;
+        b3.currentTick = 0;
+        state.animating = true;
+        setFeedback('info', 'Racing', `Running ${RACE_OPS.find((o) => o.id === opId).label} on all four insides…`, 2);
+        render();
+
+        for (let t = 1; t <= spec.maxTicks; t++) {
+          b3.currentTick = t;
+          spec.tick(t, b3.panels);
+          render();
+          if (!(await wait(180, token))) return;
+        }
+
+        state.animating = false;
+        applyBeat3MissionOutcome(opId, spec, opts);
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      /* ---------------- BEAT 4: PICK THE INSIDE FOR THE JOB ---------------- */
+
+      function computeWorkloadSteps(insideId, scenario) {
+        const cost = OP_COST[insideId];
+        const c = scenario.counts;
+        const u = scenario.uSize;
+        return (
+          (c.contains || 0) * cost.contains(u) +
+          (c.add || 0) * cost.add(u) +
+          (c.remove || 0) * cost.remove(u) +
+          (c.printOrder || 0) * cost.printOrder(u) +
+          (c.nextLarger || 0) * cost.nextLarger(u)
+        );
+      }
+
+      function getScenarioAllowedAndMin(sc) {
+        const allowed = COST_ROWS.filter((r) => !(r.id === 'bitvector' && sc.bitDisabledReason));
+        const totals = {};
+        let minSteps = Infinity;
+        allowed.forEach((r) => {
+          const steps = computeWorkloadSteps(r.id, sc);
+          totals[r.id] = steps;
+          if (steps < minSteps) minSteps = steps;
+        });
+        const bestIds = allowed.filter((r) => totals[r.id] === minSteps).map((r) => r.id);
+        return { allowed, totals, minSteps, bestIds };
+      }
+
+      function renderBeat4TaskBar() {
+        const b4 = state.beat4;
+        const sc = WORKLOAD_SCENARIOS[b4.idx];
+        const compact = isNarrowTaskLayout();
+        const landscape = useShortTaskText();
+
+        if (b4.phase === 'result') {
+          const { bestIds } = getScenarioAllowedAndMin(sc);
+          const cheapestNames = bestIds
+            .map((id) => COST_ROWS.find((r) => r.id === id).name)
+            .join(', ');
+          return `
+            <div class="task-main">
+              <span class="task-tag">Result</span>
+              <p class="task-text">Cheapest: ${cheapestNames}</p>
+            </div>
+            <div class="task-controls">
+              <button type="button" class="task-run-btn" id="btn-b4-next-sc">Next scenario →</button>
+            </div>
+          `;
+        }
+
+        if (b4.phase === 'done') {
+          return `
+            <div class="task-main">
+              <span class="task-tag is-done">Done ✓</span>
+              <p class="task-text">Page complete</p>
+            </div>
+          `;
+        }
+
+        const prompt = landscape
+          ? `${sc.title}: pick an inside`
+          : `${sc.title}: which inside would you pick?`;
+
+        return `
+          <div class="task-main">
+            <span class="task-tag">Scenario ${b4.idx + 1} of ${WORKLOAD_SCENARIOS.length}</span>
+            <p class="task-text">${prompt}</p>
+            ${compact ? '' : `<div class="task-workload"><span>${sc.summary}</span></div>`}
+          </div>
+        `;
+      }
+
+      function renderBeat4Diagram() {
+        const b4 = state.beat4;
+        const sc = WORKLOAD_SCENARIOS[b4.idx];
+        const { allowed, totals, minSteps, bestIds } = getScenarioAllowedAndMin(sc);
+        const compact = isNarrowTaskLayout();
+        const isResolved = b4.phase !== 'ask';
+
+        const workloadCardHtml = compact ? `
+          <div class="workload-card">
+            <strong>${sc.title}:</strong> ${sc.summary}
+          </div>
+        ` : '';
+
+        const dotsHtml = WORKLOAD_SCENARIOS.map((_, i) => {
+          const cls = i < b4.idx || (i === b4.idx && isResolved)
+            ? 's-dot is-done'
+            : (i === b4.idx ? 's-dot is-current' : 's-dot');
+          return `<span class="${cls}"></span>`;
+        }).join('');
+
+        const pickerCue = (b4.idx === 0 && b4.phase === 'ask') ? 'pulse-cue' : '';
+        const cardsHtml = COST_ROWS.map((row) => {
+          const isBitDisabled = row.id === 'bitvector' && !!sc.bitDisabledReason;
+          const isPicked = isResolved && b4.firstPick === row.id;
+          const isBest = isResolved && bestIds.indexOf(row.id) !== -1;
+          const disabled = isBitDisabled || isResolved;
+          const cls = [
+            'inside-option',
+            !disabled ? 'is-active' : '',
+            isPicked ? 'is-picked' : '',
+            isBest ? 'is-best' : ''
+          ].filter(Boolean).join(' ');
+
+          let badgeHtml = '';
+          if (isPicked && isBest) {
+            badgeHtml = '<span class="option-badge">Your pick · Fewest steps</span>';
+          } else if (isPicked) {
+            badgeHtml = '<span class="option-badge">Your pick</span>';
+          } else if (isBest) {
+            badgeHtml = '<span class="option-badge">Fewest steps</span>';
+          }
+
+          return `
+            <button type="button"
+                    class="${cls}"
+                    data-workload-inside="${row.id}"
+                    ${disabled ? 'disabled' : ''}>
+              ${insideIconSvg(row.id, 22)}
+              <span>${row.name}</span>
+              ${isBitDisabled ? `<span class="disable-reason">${sc.bitDisabledReason}</span>` : ''}
+              ${badgeHtml}
+            </button>
+          `;
+        }).join('');
+
+        let barsHtml = '';
+        if (isResolved) {
+          const sortedRows = allowed.slice().sort((a, b) => totals[a.id] - totals[b.id]);
+          const maxSteps = Math.max(...sortedRows.map((r) => totals[r.id]));
+          const minLog = Math.log10(Math.max(10, minSteps)) - 0.5;
+          const maxLog = Math.max(minLog + 1, Math.log10(Math.max(10, maxSteps)));
+
+          barsHtml = `
+            <div class="workload-bars" aria-label="Comparison of insides sorted from cheapest">
+              ${sortedRows.map((row) => {
+                const id = row.id;
+                const steps = totals[id];
+                const pct = Math.max(14, Math.min(100, Math.round(((Math.log10(Math.max(10, steps)) - minLog) / (maxLog - minLog)) * 100)));
+                const ratio = steps / minSteps;
+                const multBadge = ratio <= 1.01
+                  ? 'cheapest steps'
+                  : `×${formatRatio(ratio)} longer`;
+                const stepFillCls = ratio <= 1.01 ? '' : (ratio >= 20 ? 'is-slow' : 'is-mid');
+
+                const mem = MEM_MODEL[id];
+                const memPct = id === 'bitvector' ? 6 : Math.round((mem.factor / 3) * 100);
+                const memLabel = mem.labelFor(sc.uSize);
+                const isPicked = b4.firstPick === id;
+
+                return `
+                  <div class="bar-card ${ratio <= 1.01 ? 'is-winner' : ''} ${isPicked ? 'is-picked' : ''}">
+                    <div class="bar-card-head">
+                      <span>${row.name}${isPicked ? ' (Your pick)' : ''}</span>
+                      <span>${multBadge}</span>
+                    </div>
+                    <div class="bar-row">
+                      <span>Steps</span>
+                      <div class="bar-track"><div class="bar-fill ${stepFillCls}" style="width: ${pct}%"></div></div>
+                      <span class="bar-val">${formatNum(steps)}</span>
+                    </div>
+                    <div class="bar-row">
+                      <span>Memory</span>
+                      <div class="bar-track"><div class="bar-fill is-mem" style="width: ${memPct}%"></div></div>
+                      <span class="bar-val">${memLabel}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }
+
+        const showTakeaway = b4.phase === 'done';
+        const takeawayHtml = showTakeaway ? `
+          <div class="takeaway-card" role="note" aria-label="Take-away">
+            <span class="takeaway-title">★ Take-away</span>
+            <p class="takeaway-body">
+              In real Java code you pick <code>HashSet</code> or <code>TreeSet</code>. The skill is knowing <em>why</em>.
+            </p>
+            <div class="code-box">
+              <span class="code-line">Set&lt;String&gt; users = new HashSet&lt;&gt;(); // fast, unordered</span>
+              <span class="code-line">Set&lt;Integer&gt; ids  = new TreeSet&lt;&gt;(); // ordered, next larger</span>
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          ${workloadCardHtml}
+          <div class="scenario-header">
+            <span class="scenario-count">Scenario ${b4.idx + 1} of ${WORKLOAD_SCENARIOS.length}</span>
+            <div class="scenario-dots" aria-hidden="true">${dotsHtml}</div>
+          </div>
+          <div class="insides-picker ${pickerCue}">
+            ${cardsHtml}
+          </div>
+          ${barsHtml}
+          ${takeawayHtml}
+        `;
+      }
+
+      function handleBeat4Pick(id) {
+        const b4 = state.beat4;
+        const sc = WORKLOAD_SCENARIOS[b4.idx];
+        if (b4.phase !== 'ask' || (id === 'bitvector' && sc.bitDisabledReason)) return;
+
+        b4.firstPick = id;
+        const isLast = b4.idx === WORKLOAD_SCENARIOS.length - 1;
+        b4.phase = isLast ? 'done' : 'result';
+
+        const { totals, minSteps, bestIds } = getScenarioAllowedAndMin(sc);
+        let prefix = '';
+        if (bestIds.indexOf(id) !== -1) {
+          prefix = 'Your pick was the cheapest! ';
+        } else {
+          const ratio = totals[id] / minSteps;
+          const cheapestName = COST_ROWS.find((r) => r.id === bestIds[0]).name;
+          prefix = `Your pick needed ×${formatRatio(ratio)} more steps than ${cheapestName}. `;
+        }
+
+        setFeedback('ok', 'Trade-off', prefix + sc.explanation, 3);
+        if (isLast) {
+          state.completedSteps[3] = true;
+        }
+        render();
+        focusFirstTaskBarControl();
+      }
+
+      function nextBeat4Scenario() {
+        const b4 = state.beat4;
+        if (b4.phase !== 'result' || b4.idx >= WORKLOAD_SCENARIOS.length - 1) return;
+        b4.idx += 1;
+        b4.firstPick = null;
+        b4.phase = 'ask';
+        setFeedback(null, 3);
+        render();
+        const firstCard = document.querySelector('#diagram-area [data-workload-inside]:not(:disabled)');
+        if (firstCard && typeof firstCard.focus === 'function') {
+          firstCard.focus({ preventScroll: true });
+        }
+      }
+
+      /* ---------------- SHOW ME HANDLER ---------------- */
+
+      async function handleShowMe() {
+        if (state.animating) return;
+        const step = state.step;
+
+        if (step === 0) {
+          const b1 = state.beat1;
+          if (b1.phase === 'q1_ask') await runBeat1Q1('bitvector');
+          else if (b1.phase === 'q1_result') await advanceBeat1ToQ2();
+          else if (b1.phase === 'q2_ask') await runBeat1Q2(1);
+        } else if (step === 1) {
+          const b2 = state.beat2;
+          if (b2.phase === 'q3_ask') await runBeat2Q3(16);
+          else if (b2.phase === 'q3_result') advanceBeat2ToQ4();
+          else if (b2.phase === 'q4_ask') runBeat2Q4(1000001);
+        } else if (step === 2) {
+          const b3 = state.beat3;
+          if (b3.phase === 'result') {
+            advanceBeat3Mission();
+            return;
+          }
+          if (b3.phase !== 'ask') return;
+
+          const curMission = MISSIONS[b3.missionIdx];
+          let targetOp = null;
+          let forceReveal = false;
+
+          if (b3.missionIdx < 3) {
+            const unrunWin = curMission.winningOps.find((opId) => !b3.scoreboard[opId]);
+            targetOp = unrunWin || curMission.winningOps[0];
+          } else {
+            const unrunAny = RACE_OPS.find((o) => !b3.scoreboard[o.id]);
+            targetOp = unrunAny ? unrunAny.id : b3.selectedOp;
+            forceReveal = true;
+          }
+
+          let opChanged = false;
+          if (targetOp && targetOp !== b3.selectedOp) {
+            b3.selectedOp = targetOp;
+            b3.hasRaceOutput = false;
+            b3.lastRunOp = null;
+            b3.panels = makeFreshPanels();
+            setFeedback(null, 2);
+            opChanged = true;
+          }
+          if (opChanged) {
+            render(true);
+            scrollSelectedOpChipIntoRow(false);
+          }
+          await runBeat3Race({ forceReveal });
+        } else if (step === 3) {
+          const b4 = state.beat4;
+          const sc = WORKLOAD_SCENARIOS[b4.idx];
+          if (b4.phase === 'ask') {
+            const { bestIds } = getScenarioAllowedAndMin(sc);
+            handleBeat4Pick(bestIds[0]);
+          } else if (b4.phase === 'result') {
+            nextBeat4Scenario();
+          }
+        }
+      }
+
+      function isShowMeAvailable() {
+        if (state.animating) return false;
+        if (state.step === 0) {
+          const p = state.beat1.phase;
+          return p === 'q1_ask' || p === 'q1_result' || p === 'q2_ask';
+        }
+        if (state.step === 1) {
+          const p = state.beat2.phase;
+          return p === 'q3_ask' || p === 'q3_result' || p === 'q4_ask';
+        }
+        if (state.step === 2) {
+          const p = state.beat3.phase;
+          return p === 'ask' || p === 'result';
+        }
+        if (state.step === 3) {
+          const p = state.beat4.phase;
+          return p === 'ask' || p === 'result';
+        }
+        return false;
+      }
+
+      function settleAnimationOnLeave(stepIdx) {
+        if (!state.animating) return;
+        state.animating = false;
+        if (stepIdx === 0) {
+          const b1 = state.beat1;
+          if (b1.phase === 'q1_running') finishBeat1Q1(b1.pendingChoice || 'bitvector');
+          else if (b1.phase === 'growing') finishBeat1Growth();
+          else if (b1.phase === 'q2_running') finishBeat1Q2(b1.pendingChoice !== null ? b1.pendingChoice : 1);
+        } else if (stepIdx === 1) {
+          const b2 = state.beat2;
+          if (b2.phase === 'q3_running') finishBeat2Q3(b2.pendingChoice !== null ? b2.pendingChoice : 16);
+        } else if (stepIdx === 2) {
+          const b3 = state.beat3;
+          if (b3.phase === 'running') finishBeat3Race();
+        }
+      }
+
+      function goToStep(nextStep) {
+        state.animToken += 1;
+        settleAnimationOnLeave(state.step);
+        state.step = nextStep;
+        if (!state.initializedSteps[nextStep]) {
+          resetStepData(nextStep);
+        } else {
+          state.feedback = state.stepFeedbacks[nextStep] ? { ...state.stepFeedbacks[nextStep] } : null;
+        }
+        render();
+      }
+
+      /* ---------------- MAIN RENDER & EVENTS ---------------- */
+
+      function focusFirstTaskBarControl() {
+        const taskBar = document.getElementById('task-bar');
+        if (!taskBar) return;
+        const first = taskBar.querySelector('button:not(:disabled)');
+        if (first && typeof first.focus === 'function') {
+          first.focus({ preventScroll: true });
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function render(skipInstantChipScroll) {
+        const badge = document.getElementById('step-badge');
+        const title = document.getElementById('step-title');
+        const taskBar = document.getElementById('task-bar');
+        const diag = document.getElementById('diagram-area');
+        const codeSlot = document.getElementById('code-slot');
+        const btnBack = document.getElementById('btn-back');
+        const btnNext = document.getElementById('btn-next');
+        const navHint = document.getElementById('nav-hint');
+        const btnShowMe = document.getElementById('btn-show-me');
+        const dots = document.getElementById('nav-dots');
+        const stage = document.getElementById('stage');
+
+        const wasBeat3 = lastRenderedStep === 2;
+        let savedRowScroll = 0;
+        if (state.step === 2 && wasBeat3) {
+          const prevRow = taskBar.querySelector('.op-scroll-row');
+          if (prevRow) savedRowScroll = prevRow.scrollLeft;
+        }
+
+        badge.textContent = `${state.step + 1} / 4`;
+        title.textContent = STEP_TITLES[state.step];
+        stage.classList.toggle('is-bit-landscape', state.step === 0 || state.step === 1);
+        stage.classList.toggle('is-race-landscape', state.step === 2);
+
+        if (state.step === 0) {
+          syncPanelsGridObserver(false);
+          taskBar.innerHTML = renderBeat1TaskBar();
+          diag.innerHTML = renderBeat1Diagram();
+          codeSlot.innerHTML = renderBeat1Code();
+        } else if (state.step === 1) {
+          syncPanelsGridObserver(false);
+          taskBar.innerHTML = renderBeat2TaskBar();
+          diag.innerHTML = renderBeat2Diagram();
+          codeSlot.innerHTML = '';
+        } else if (state.step === 2) {
+          taskBar.innerHTML = renderBeat3TaskBar();
+          const newRow = taskBar.querySelector('.op-scroll-row');
+          if (newRow && wasBeat3) {
+            newRow.scrollLeft = savedRowScroll;
+          }
+          diag.innerHTML = renderBeat3Diagram();
+          const measuredCompact = computeCompactPanelDrawing();
+          if (measuredCompact !== panelCompactMode) {
+            panelCompactMode = measuredCompact;
+            diag.innerHTML = renderBeat3Diagram();
+          }
+          syncPanelsGridObserver(true);
+          codeSlot.innerHTML = renderBeat3Code();
+          if (!skipInstantChipScroll) {
+            scrollSelectedOpChipIntoRow(true);
+          }
+        } else {
+          syncPanelsGridObserver(false);
+          taskBar.innerHTML = renderBeat4TaskBar();
+          diag.innerHTML = renderBeat4Diagram();
+          codeSlot.innerHTML = '';
+        }
+
+        lastRenderedStep = state.step;
+
+        renderFeedbackOnly();
+
+        btnBack.disabled = state.step === 0;
+        const canNext = state.step < 3 && state.completedSteps[state.step] && !state.animating;
+        btnNext.disabled = !canNext;
+        btnNext.style.visibility = state.step === 3 ? 'hidden' : 'visible';
+        btnNext.classList.toggle('is-ready', canNext);
+        btnNext.classList.remove('pulse-cue');
+        navHint.hidden = !(state.step < 3 && !canNext);
+
+        btnShowMe.disabled = !isShowMeAvailable();
+
+        dots.innerHTML = STEP_TITLES.map((_, i) => {
+          const cls = i === state.step
+            ? 'nav-dot is-current'
+            : (state.completedSteps[i] ? 'nav-dot is-done' : 'nav-dot');
+          return `<span class="${cls}"></span>`;
+        }).join('');
+      }
+
+      // Event delegation
+      document.getElementById('stage').addEventListener('click', (e) => {
+        const nextBeatBtn = e.target.closest('[data-next-beat]');
+        if (nextBeatBtn) {
+          const targetStep = Number(nextBeatBtn.getAttribute('data-next-beat'));
+          if (targetStep > state.step && targetStep <= 3 && state.completedSteps[state.step] && !state.animating) {
+            goToStep(targetStep);
+            focusFirstTaskBarControl();
+          }
+          return;
+        }
+
+        const b1q1 = e.target.closest('[data-b1-q1]');
+        if (b1q1) {
+          runBeat1Q1(b1q1.getAttribute('data-b1-q1'));
+          return;
+        }
+        if (e.target.closest('#btn-b1-next-q')) {
+          advanceBeat1ToQ2();
+          return;
+        }
+        const b1q2 = e.target.closest('[data-b1-q2]');
+        if (b1q2) {
+          runBeat1Q2(Number(b1q2.getAttribute('data-b1-q2')));
+          return;
+        }
+
+        const b2q3 = e.target.closest('[data-b2-q3]');
+        if (b2q3) {
+          runBeat2Q3(Number(b2q3.getAttribute('data-b2-q3')));
+          return;
+        }
+        if (e.target.closest('#btn-b2-next-q')) {
+          advanceBeat2ToQ4();
+          return;
+        }
+        const b2q4 = e.target.closest('[data-b2-q4]');
+        if (b2q4) {
+          runBeat2Q4(Number(b2q4.getAttribute('data-b2-q4')));
+          return;
+        }
+
+        const raceOp = e.target.closest('[data-race-op]');
+        if (raceOp) {
+          selectBeat3Op(raceOp.getAttribute('data-race-op'));
+          return;
+        }
+        if (e.target.closest('#btn-b3-run')) {
+          runBeat3Race();
+          return;
+        }
+        if (e.target.closest('#btn-b3-next-m')) {
+          advanceBeat3Mission();
+          return;
+        }
+        if (e.target.closest('#btn-b3-code-toggle')) {
+          state.beat3.codeOpen = !state.beat3.codeOpen;
+          render();
+          return;
+        }
+        const codeTab = e.target.closest('[data-code-tab]');
+        if (codeTab) {
+          state.beat3.selectedCodePanel = codeTab.getAttribute('data-code-tab');
+          render();
+          return;
+        }
+
+        const wInside = e.target.closest('[data-workload-inside]');
+        if (wInside) {
+          handleBeat4Pick(wInside.getAttribute('data-workload-inside'));
+          return;
+        }
+        if (e.target.closest('#btn-b4-next-sc')) {
+          nextBeat4Scenario();
+        }
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        state.completedSteps[state.step] = false;
+        resetStepData(state.step);
+        render();
+      });
+
+      document.getElementById('btn-show-me').addEventListener('click', () => {
+        handleShowMe();
+      });
+
+      document.getElementById('btn-back').addEventListener('click', () => {
+        if (state.step === 0) return;
+        goToStep(state.step - 1);
+      });
+
+      document.getElementById('btn-next').addEventListener('click', () => {
+        if (state.step >= 3 || !state.completedSteps[state.step] || state.animating) return;
+        goToStep(state.step + 1);
+      });
+
+      let lastCols = getBitGridCols();
+      let lastDesktop = window.innerWidth >= 680 && !isLandscapePhone();
+      let lastNarrow = isNarrowTaskLayout();
+      let lastShort = useShortTaskText();
+      window.addEventListener('resize', () => {
+        const cols = getBitGridCols();
+        const isDesktop = window.innerWidth >= 680 && !isLandscapePhone();
+        const isNarrow = isNarrowTaskLayout();
+        const isShort = useShortTaskText();
+        const nextPanelCompact = state.step === 2 ? computeCompactPanelDrawing() : panelCompactMode;
+        if (
+          cols !== lastCols ||
+          isDesktop !== lastDesktop ||
+          isNarrow !== lastNarrow ||
+          isShort !== lastShort ||
+          (state.step === 2 && nextPanelCompact !== panelCompactMode)
+        ) {
+          lastCols = cols;
+          lastDesktop = isDesktop;
+          lastNarrow = isNarrow;
+          lastShort = isShort;
+          if (state.step === 2) panelCompactMode = nextPanelCompact;
+          render();
+        }
+      });
+
+      resetStepData(0);
+      render();
+    })();
+  </script>
+</body>
+</html>
