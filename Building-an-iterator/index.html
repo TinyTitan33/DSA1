@@ -1,0 +1,4141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Building an iterator</title>
+<style>
+  :root {
+    --bg: #FCF1E8;
+    --panel: #FFFFFF;
+    --ink: #0F4C5C;
+    --muted: #6A8A93;
+    --border: #E5D4C6;
+    --soft: #F7E8DB;
+    --accent: #E36414;
+    --accent-soft: #FDEAE0;
+    --gold: #F2C14E;
+    --gold-soft: #FDF3D6;
+    --ok: #2E8B57;
+    --ok-soft: #E4F3EA;
+    --err: #B3261E;
+    --err-soft: #FBE9E7;
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --anim-ms: 480ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --anim-ms: 0ms;
+    }
+    *, *::before, *::after {
+      transition-duration: 0.001ms !important;
+      animation-duration: 0.001ms !important;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.42;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  button {
+    font-family: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--panel);
+  }
+
+  .app {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 8px 10px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  /* Top bar */
+  .topbar {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .nav-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .step-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .step-pill {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-weight: 800;
+    font-size: 0.94rem;
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+  }
+
+  .step-pill.done:not([aria-current="step"]) {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .step-pill[aria-current="step"] {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+
+  .btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.92rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+
+  .btn-primary {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #145E71;
+  }
+
+  .btn-accent {
+    background: var(--accent);
+    color: #FFFFFF;
+    border-color: var(--accent);
+  }
+
+  .btn-accent:hover:not(:disabled) {
+    background: #C9540F;
+  }
+
+  .btn-muted {
+    border-color: var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    margin-left: 10px;
+  }
+
+  .btn-muted:hover:not(:disabled) {
+    color: var(--ink);
+  }
+
+  .btn-danger {
+    border-color: var(--err);
+    color: var(--err);
+    background: var(--panel);
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: var(--err-soft);
+  }
+
+  /* Step Header */
+  .step-head {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .step-head-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 1.06rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .step-inst {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  /* Main workspace layout */
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+    min-width: 0;
+  }
+
+  .workspace.single-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .visual-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .card-label {
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+
+  .progress-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    background: var(--soft);
+    color: var(--ink);
+    border: 1.5px solid var(--border);
+  }
+
+  .progress-pill.done {
+    background: var(--ok-soft);
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+
+  .task-sentence {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: var(--soft);
+    color: var(--ink);
+    border: 1px solid var(--border);
+  }
+
+  .chip.ok {
+    background: var(--ok-soft);
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+
+  .chip.err {
+    background: var(--err);
+    color: #FFFFFF;
+    border-color: var(--err);
+  }
+
+  .chip.warn {
+    background: var(--gold-soft);
+    color: var(--ink);
+    border-color: #C99A27;
+  }
+
+  .chip.gold {
+    background: var(--gold);
+    color: var(--ink);
+    border-color: #D2A12E;
+  }
+
+  .svg-wrap {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .svg-wrap svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Step 2 interactive HTML User View */
+  .step2-strip-wrap {
+    background: #FBF7F3;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .step2-inline-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .step2-stagger {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .step2-tiles-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .step2-gaps-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .u-tile-btn {
+    min-width: 50px;
+    min-height: 48px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 2px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 1.15rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+  }
+
+  .u-tile-btn:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  .u-tile-btn.selected {
+    background: var(--gold-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .u-tile-btn.last-ret {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .u-tile-btn.right {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .u-tile-btn.wrong {
+    background: var(--err-soft);
+    border-color: var(--err);
+    color: var(--err);
+  }
+
+  .u-gap-btn {
+    min-width: 44px;
+    min-height: 48px;
+    padding: 2px 4px;
+    border-radius: 9px;
+    border: 1.5px dashed var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 800;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+  }
+
+  .u-gap-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .u-gap-btn.active-gap {
+    border: 2px solid var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .u-gap-btn.selected {
+    border: 2px solid var(--ink);
+    background: var(--gold-soft);
+    color: var(--ink);
+  }
+
+  .u-gap-btn.right {
+    border: 2px solid var(--ok);
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+
+  .u-gap-btn.wrong {
+    border: 2px solid var(--err);
+    background: var(--err-soft);
+    color: var(--err);
+  }
+
+  .u-caret-bar {
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+
+  .u-gap-tag {
+    font-size: 0.72rem;
+    line-height: 1;
+    font-weight: 800;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+
+  .u-gap-tick {
+    display: none;
+  }
+
+  @media (max-width: 539px) {
+    .step2-strip-wrap {
+      padding: 10px 3px;
+    }
+    .step2-inline-row {
+      display: none;
+    }
+    .step2-stagger {
+      display: flex;
+    }
+    .step2-stagger .u-tile-btn {
+      width: 46px;
+      min-width: 46px;
+      min-height: 46px;
+      padding: 0;
+    }
+    .step2-stagger .u-gap-btn {
+      width: 44px;
+      min-width: 44px;
+      min-height: 46px;
+      padding: 2px;
+    }
+    .step2-stagger .u-gap-tick {
+      display: block;
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2px;
+      height: 8px;
+      background: var(--muted);
+      border-radius: 1px;
+      pointer-events: none;
+    }
+    .step2-stagger .u-gap-btn.active-gap .u-gap-tick {
+      background: var(--accent);
+      width: 3px;
+    }
+  }
+
+  /* Step 3 dual inside views */
+  .dual-inside-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-width: 0;
+  }
+
+  @media (max-width: 767px), (max-height: 460px) {
+    .dual-inside-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Controls, action bar, PREDICT box */
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .action-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .action-prompt {
+    margin: 0;
+    font-size: 0.93rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .bar-status {
+    display: none;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar-status.ok {
+    color: var(--ok);
+  }
+
+  .bar-status.err {
+    color: var(--err);
+  }
+
+  .task-prompt {
+    display: none;
+    margin: 0;
+    font-size: 0.91rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .task-inline-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .state-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: #FDFBF8;
+    border: 1.5px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    min-width: 0;
+  }
+
+  .state-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 700;
+    background: var(--soft);
+    color: var(--ink);
+    border: 1px solid var(--border);
+  }
+
+  .state-chip.ok {
+    background: var(--ok-soft);
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+
+  .state-chip.err {
+    background: var(--err);
+    color: #FFFFFF;
+    border-color: var(--err);
+  }
+
+  .state-chip.warn {
+    background: var(--gold-soft);
+    color: var(--ink);
+    border-color: #C99A27;
+  }
+
+  .state-chip.changed {
+    animation: stripFlash 600ms ease;
+  }
+
+  @keyframes stripFlash {
+    0% { background: var(--gold); color: var(--ink); border-color: var(--accent); transform: scale(1.04); }
+    100% { transform: scale(1); }
+  }
+
+  .code-line.rem-just-fixed {
+    background: var(--ok-soft);
+    border-left-color: var(--ok);
+    font-weight: 700;
+    animation: stripFlash 650ms ease;
+  }
+
+  /* Phone / landscape fixed bottom action bar */
+  @media (max-width: 599px), (max-height: 460px) {
+    .task-prompt:not([hidden]) {
+      display: block;
+    }
+    .action-bar.fixed-mobile {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: var(--panel);
+      border-top: 2px solid var(--border);
+      box-shadow: 0 -4px 16px rgba(15, 76, 92, 0.14);
+      padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+      gap: 4px;
+    }
+    .action-bar.fixed-mobile .action-prompt {
+      display: none !important;
+    }
+    .action-bar.fixed-mobile .bar-status {
+      display: block;
+    }
+    .action-bar.fixed-mobile .controls-bar {
+      gap: 6px;
+    }
+    .action-bar.fixed-mobile .btn,
+    .action-bar.fixed-mobile .choice-btn {
+      min-height: 44px;
+      padding: 0 9px;
+      font-size: 0.86rem;
+    }
+  }
+
+  .seg-toggle {
+    display: inline-flex;
+    background: var(--soft);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 3px;
+    gap: 3px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .seg-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1.5px solid transparent;
+    background: transparent;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+
+  .seg-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .seg-btn.prog-done:not([aria-pressed="true"]) {
+    background: var(--ok-soft);
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+
+  /* PREDICT box (Step 1 + shared) */
+  .predict-box {
+    background: var(--gold-soft);
+    border: 1.5px solid var(--gold);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .predict-tag {
+    display: inline-block;
+    align-self: flex-start;
+    background: var(--gold);
+    color: var(--ink);
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  .predict-q {
+    margin: 0;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--ink);
+  }
+
+  .predict-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .predict-row-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink);
+    min-width: 92px;
+  }
+
+  .choice-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .choice-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .choice-btn.right {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #FFFFFF;
+  }
+
+  .choice-btn.wrong {
+    background: var(--err-soft);
+    border-color: var(--err);
+    color: var(--err);
+    text-decoration: line-through;
+  }
+
+  /* Step 4 & Step 5 inline task code blocks */
+  .snippet-box {
+    background: #FDFBF8;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.48;
+    overflow-x: auto;
+    min-width: 0;
+    white-space: pre;
+    color: var(--ink);
+  }
+
+  .blank-slot {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 5px;
+    background: var(--gold-soft);
+    border: 1.5px solid var(--gold);
+    color: var(--ink);
+    font-weight: 800;
+  }
+
+  .blank-slot.filled-ok {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .prog-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .prog-grid.dual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: 680px) {
+    .prog-grid.dual {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .prog-box {
+    background: #FDFBF8;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 0;
+    font-family: var(--font-mono);
+    font-size: 0.81rem;
+    line-height: 1.48;
+    overflow-x: auto;
+    min-width: 0;
+  }
+
+  .prog-box-title {
+    font-family: var(--font-sans);
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    padding: 0 10px 4px;
+  }
+
+  .prog-line {
+    display: flex;
+    gap: 8px;
+    padding: 1px 10px;
+    border-left: 4px solid transparent;
+    white-space: pre;
+    min-width: max-content;
+  }
+
+  .prog-line.active {
+    background: var(--gold-soft);
+    border-left-color: var(--accent);
+    font-weight: 700;
+  }
+
+  .prog-line.done {
+    color: var(--muted);
+  }
+
+  .prog-line.err {
+    background: var(--err-soft);
+    border-left-color: var(--err);
+    color: var(--err);
+    font-weight: 700;
+  }
+
+  /* Feedback and Exception Banners */
+  .feedback-box {
+    border-radius: 12px;
+    padding: 9px 12px;
+    border: 1.5px solid var(--border);
+    background: var(--soft);
+    color: var(--ink);
+    font-size: 0.92rem;
+    font-weight: 600;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .feedback-box.ok {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ink);
+  }
+
+  .feedback-box.exception {
+    background: var(--err);
+    border-color: var(--err);
+    color: #FFFFFF;
+  }
+
+  .feedback-sub {
+    font-size: 0.87rem;
+    font-weight: 500;
+  }
+
+  .takeaway-line {
+    margin: 0;
+    padding: 8px 12px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 10px 10px 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .note-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Step 1 specific */
+  .translate-box {
+    background: #FBF7F3;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    overflow-x: auto;
+    min-width: 0;
+    transition: opacity var(--anim-ms) ease, transform var(--anim-ms) ease;
+  }
+
+  .translate-box.morphing {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+
+  .translate-pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--ink);
+    white-space: pre;
+  }
+
+  .contract-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .contract-card {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .contract-title {
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: var(--ink);
+  }
+
+  .contract-body {
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+
+  /* Code Panel */
+  .code-panel {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .code-toggle {
+    display: none;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--soft);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .code-scroll {
+    max-height: 312px;
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #FDFBF8;
+    padding: 6px 0;
+    font-family: var(--font-mono);
+    font-size: 0.83rem;
+    line-height: 1.52;
+    min-width: 0;
+  }
+
+  .code-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 1px 10px;
+    min-width: max-content;
+    border-left: 4px solid transparent;
+    transition: background-color 220ms ease, border-color 220ms ease, opacity 450ms ease;
+  }
+
+  .code-line.step5-new {
+    background: var(--gold-soft);
+    border-left-color: var(--gold);
+    animation: fadeInLine 500ms ease;
+  }
+
+  .code-line.active {
+    background: var(--accent-soft);
+    border-left-color: var(--accent);
+    font-weight: 700;
+  }
+
+  .code-line.err-line {
+    background: var(--err-soft);
+    border-left-color: var(--err);
+    font-weight: 700;
+  }
+
+  .code-note {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--soft);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+
+  @keyframes fadeInLine {
+    from { opacity: 0; transform: translateX(-6px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .ln {
+    color: var(--muted);
+    user-select: none;
+    min-width: 2ch;
+    text-align: right;
+    font-size: 0.78rem;
+  }
+
+  .code-text {
+    white-space: pre;
+    color: var(--ink);
+  }
+
+  /* Responsive stacking & collapsible code on phones/tablets/landscape phones */
+  @media (max-width: 1023px), (max-height: 460px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .code-toggle {
+      display: flex;
+    }
+    .code-scroll.collapsed {
+      display: none;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .app {
+      padding: 6px 8px 14px;
+      gap: 6px;
+    }
+    .visual-col {
+      gap: 6px;
+    }
+    .contract-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .topbar {
+      padding: 6px 8px;
+      gap: 5px;
+    }
+    .step-head {
+      padding: 6px 10px;
+    }
+    .step-inst {
+      display: none;
+    }
+    .card {
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .feedback-box {
+      padding: 7px 10px;
+      min-height: 38px;
+      font-size: 0.87rem;
+    }
+    .btn {
+      padding: 0 11px;
+      font-size: 0.88rem;
+    }
+    .btn-muted {
+      margin-left: 6px;
+    }
+  }
+
+  .caret-move {
+    transition: transform var(--anim-ms) cubic-bezier(0.22, 1, 0.36, 1);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Building an iterator</h1>
+    </div>
+    <nav class="nav-group" aria-label="Step navigation">
+      <div class="step-pills" id="stepPills"></div>
+      <button type="button" class="btn" id="backBtn">Back</button>
+      <button type="button" class="btn btn-primary" id="nextBtn">Next</button>
+      <button type="button" class="btn btn-muted" id="resetBtn" aria-label="Reset this step">Reset</button>
+    </nav>
+  </header>
+
+  <section class="step-head" aria-labelledby="stepTitle">
+    <div class="step-head-text">
+      <h2 class="step-title" id="stepTitle"></h2>
+      <p class="step-inst" id="stepInst"></p>
+    </div>
+  </section>
+
+  <!-- Step 1 layout (kept unchanged) -->
+  <main id="step1View" class="workspace single-col" hidden>
+    <div class="card">
+      <div class="card-head">
+        <span class="card-label">For-each translation</span>
+        <button type="button" class="btn btn-accent" id="translateBtn">Translate</button>
+      </div>
+      <div class="translate-box" id="translateBox">
+        <pre class="translate-pre" id="translateCode"></pre>
+      </div>
+      <div class="feedback-box" id="step1Feedback" aria-live="polite" hidden></div>
+      <div class="predict-box" id="step1PredictBox" hidden></div>
+    </div>
+    <div class="contract-grid">
+      <div class="contract-card">
+        <div class="contract-title">Iterable&lt;E&gt;</div>
+        <div class="contract-body">Asks for <code>iterator()</code>, which returns a fresh iterator at the start.</div>
+      </div>
+      <div class="contract-card">
+        <div class="contract-title">Iterator&lt;E&gt;</div>
+        <div class="contract-body">Asks for <code>hasNext()</code>, <code>next()</code>, and <code>remove()</code> (<code>remove()</code> may refuse to work).</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Steps 2-5 layout: Task card -> User view -> Inside view(s) (+ right code panel) -->
+  <main id="mainWorkspace" class="workspace" hidden>
+    <div class="visual-col">
+      <!-- 1. Task Card (top) -->
+      <section class="card" id="taskCard" aria-label="Current task">
+        <div class="card-head">
+          <p class="task-sentence" id="taskSentence"></p>
+          <span class="progress-pill" id="progressPill">0 / 4</span>
+        </div>
+        <p class="task-prompt" id="taskPrompt" hidden></p>
+        <div id="taskExtra"></div>
+        <div class="task-inline-controls" id="taskInlineControls" hidden></div>
+        <div class="action-bar fixed-mobile" id="actionBar">
+          <div class="bar-status" id="barStatus"></div>
+          <p class="action-prompt" id="actionPrompt" hidden></p>
+          <div id="actionControls"></div>
+        </div>
+        <div class="feedback-box" id="feedbackBox" aria-live="polite"></div>
+        <div class="state-strip" id="stateStrip" hidden></div>
+        <div class="note-list" id="stepNotes"></div>
+      </section>
+
+      <!-- 2. User View Card -->
+      <section class="card" aria-label="User view">
+        <div class="card-head">
+          <span class="card-label">User view (gap cursor)</span>
+          <span class="chip" id="lastReturnChip">last returned: none</span>
+        </div>
+        <div id="userHtmlWrap" hidden></div>
+        <div class="svg-wrap" id="userSvgWrap"></div>
+      </section>
+
+      <!-- 3. Inside View Card(s) -->
+      <section class="card" id="singleInsideCard" aria-label="Inside view">
+        <div class="card-head">
+          <span class="card-label" id="insideLabel">Inside view</span>
+          <div class="controls-bar" id="insideBadges"></div>
+        </div>
+        <div class="svg-wrap" id="insideSvgWrap"></div>
+      </section>
+
+      <div class="dual-inside-grid" id="dualInsideWrap" hidden>
+        <section class="card" aria-label="Array inside view">
+          <div class="card-head">
+            <span class="card-label">ArrayList2 + Itr</span>
+          </div>
+          <div class="svg-wrap" id="dualArraySvgWrap"></div>
+        </section>
+        <section class="card" aria-label="Linked inside view">
+          <div class="card-head">
+            <span class="card-label">LinkedList + Itr</span>
+          </div>
+          <div class="svg-wrap" id="dualLinkedSvgWrap"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Code Panel -->
+    <aside class="code-panel" aria-label="Java implementation">
+      <div class="card-head">
+        <span class="card-label" id="codeTitle">ArrayList2.Itr (Java 21)</span>
+        <div class="seg-toggle" id="codeTabToggle" role="tablist" aria-label="Iterator implementation" hidden>
+          <button type="button" class="seg-btn" id="tabArrayCode" role="tab" aria-selected="true">ArrayList2.Itr</button>
+          <button type="button" class="seg-btn" id="tabLinkedCode" role="tab" aria-selected="false">LinkedList.Itr</button>
+        </div>
+      </div>
+      <button type="button" class="code-toggle" id="codeToggleBtn" aria-expanded="false">
+        <span id="codeToggleLabel">Show Java code</span>
+        <span aria-hidden="true">+</span>
+      </button>
+      <div class="code-scroll" id="codeScroll"></div>
+      <p class="code-note" id="codeNote" hidden>ArrayList2.this.remove(...) calls the list's own remove(), not the iterator's.</p>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const PAL = {
+    bg: "#FCF1E8",
+    panel: "#FFFFFF",
+    ink: "#0F4C5C",
+    muted: "#6A8A93",
+    border: "#E5D4C6",
+    soft: "#F7E8DB",
+    accent: "#E36414",
+    accentSoft: "#FDEAE0",
+    gold: "#F2C14E",
+    goldSoft: "#FDF3D6",
+    ok: "#2E8B57",
+    okSoft: "#E4F3EA",
+    err: "#B3261E",
+    errSoft: "#FBE9E7"
+  };
+
+  const STEPS = [
+    {
+      num: 1,
+      title: "1. What for-each really does",
+      inst: "Press Translate to see the iterator loop Java runs behind a for-each.",
+      task: ""
+    },
+    {
+      num: 2,
+      title: "2. Array list iterator",
+      inst: "Trace how cursor and lastRet mirror the user's gap.",
+      task: "The program calls next(). Show what the iterator does."
+    },
+    {
+      num: 3,
+      title: "3. Same calls, different insides",
+      inst: "Compare the array index and the linked node pointer side by side.",
+      task: "Both lists get the same calls. Predict where each one's inside ends up."
+    },
+    {
+      num: 4,
+      title: "4. remove() and the last returned element",
+      inst: "Discover why remove() must move cursor back and reset lastRet.",
+      task: "remove() is missing one line. Pick it, then test it."
+    },
+    {
+      num: 5,
+      title: "5. Fail-fast with modCount",
+      inst: "Test how modCount and expectedModCount catch structural changes.",
+      task: "Step through each program. Before each line runs, predict: fine or exception?"
+    }
+  ];
+
+  // Exact handout code lines (unchanged)
+  const ARRAY_CODE_LINES = [
+    { id: "hdr", text: "private class Itr implements Iterator<E> {", step5: false },
+    { id: "cur", text: "    private int cursor = 0;", step5: false },
+    { id: "lret", text: "    private int lastRet = -1;", step5: false },
+    { id: "expInit", text: "    private int expectedModCount = modCount;", step5: true },
+    { id: "hasNext", text: "    public boolean hasNext() { return cursor < n; }", step5: false },
+    { id: "nextSig", text: "    public E next() {", step5: false },
+    { id: "nextChk", text: "        checkForChange();", step5: true },
+    { id: "nextNse", text: "        if (cursor >= n) throw new NoSuchElementException();", step5: false },
+    { id: "nextLret", text: "        lastRet = cursor;", step5: false },
+    { id: "nextInc", text: "        cursor++;", step5: false },
+    { id: "nextRet", text: "        return data[lastRet];", step5: false },
+    { id: "nextEnd", text: "    }", step5: false },
+    { id: "remSig", text: "    public void remove() {", step5: false },
+    { id: "remIse", text: "        if (lastRet == -1) throw new IllegalStateException();", step5: false },
+    { id: "remChk", text: "        checkForChange();", step5: true },
+    { id: "remCall", text: "        ArrayList2.this.remove(lastRet);", step5: false },
+    { id: "remBack", text: "        cursor = lastRet;", step5: false },
+    { id: "remReset", text: "        lastRet = -1;", step5: false },
+    { id: "remSync", text: "        expectedModCount = modCount;", step5: true },
+    { id: "remEnd", text: "    }", step5: false },
+    { id: "chkSig", text: "    private void checkForChange() {", step5: true },
+    { id: "chkIf", text: "        if (modCount != expectedModCount)", step5: true },
+    { id: "chkThrow", text: "            throw new ConcurrentModificationException();", step5: true },
+    { id: "chkEnd", text: "    }", step5: true },
+    { id: "clsEnd", text: "}", step5: false }
+  ];
+
+  const LINKED_CODE_LINES = [
+    { id: "lhdr", text: "private class Itr implements Iterator<E> {" },
+    { id: "lnode", text: "    private Node<E> nextNode = first;" },
+    { id: "lhas", text: "    public boolean hasNext() { return nextNode != null; }" },
+    { id: "lnxt", text: "    public E next() {" },
+    { id: "lnse", text: "        if (nextNode == null) throw new NoSuchElementException();" },
+    { id: "lx", text: "        E x = nextNode.element;" },
+    { id: "ladv", text: "        nextNode = nextNode.next;" },
+    { id: "lret", text: "        return x;" },
+    { id: "lend", text: "    }" },
+    { id: "lcls", text: "}" }
+  ];
+
+  const FOREACH_SHORT = "for (String s : L) System.out.println(s);";
+  const FOREACH_FULL = [
+    "Iterator<String> it = L.iterator();",
+    "while (it.hasNext()) {",
+    "    String s = it.next();",
+    "    System.out.println(s);",
+    "}"
+  ].join("\n");
+
+  const STEP5_PROGRAMS = [
+    {
+      id: "p1",
+      tab: "1. Own remove",
+      title: "Program 1: Iterator's own remove",
+      takeaway: "Done \u2713 it.remove() updates expectedModCount to match modCount, and set() does not change modCount.",
+      lines: [
+        { code: "Iterator<String> it = L.iterator();", kind: "setup", op: "init" },
+        { code: "it.next();", kind: "predict", expect: "fine", op: "next" },
+        { code: 'L.set(1, "Z");', kind: "predict", expect: "fine", op: "set1Z" },
+        { code: "it.next();", kind: "predict", expect: "fine", op: "next" },
+        { code: "it.remove();", kind: "predict", expect: "fine", op: "itRemove" },
+        { code: "it.next();", kind: "predict", expect: "fine", op: "next" }
+      ]
+    },
+    {
+      id: "p2",
+      tab: "2. Outside insert",
+      title: "Program 2: Change from outside",
+      takeaway: "Done \u2713 insert() bumps modCount without telling the iterator, so the next iterator call fails fast.",
+      lines: [
+        { code: "Iterator<String> it = L.iterator();", kind: "setup", op: "init" },
+        { code: "it.next();", kind: "predict", expect: "fine", op: "next" },
+        { code: 'L.insert(2, "X");', kind: "predict", expect: "fine", op: "insert2X" },
+        { code: "it.next();", kind: "predict", expect: "exception", op: "next" }
+      ]
+    },
+    {
+      id: "p3",
+      tab: "3. Change, then stop",
+      title: "Program 3: Change, then stop",
+      takeaway: "Done \u2713 A change is only noticed if the iterator is used after it.",
+      lines: [
+        { code: "Iterator<String> it = L.iterator();", kind: "setup", op: "init" },
+        { code: "it.next();", kind: "predict", expect: "fine", op: "next" },
+        { code: 'L.insert(2, "X");', kind: "predict", expect: "fine", op: "insert2X" },
+        { code: "System.out.println(L.size());", kind: "predict", expect: "fine", op: "printSize" }
+      ]
+    },
+    {
+      id: "p4",
+      tab: "4. For-each bug",
+      title: "Program 4: The classic bug",
+      originalCode: [
+        "for (String s : L)",
+        '    if (s.equals("B")) L.remove(1);'
+      ],
+      takeaway: "Done \u2713 Changing the list with L.remove(1) inside a for-each breaks the hidden iterator; use an explicit iterator and it.remove() instead.",
+      lines: [
+        { code: "Iterator<String> it = L.iterator();", kind: "setup", op: "init", origIdx: 0 },
+        { code: "String s;", kind: "setup", op: "declS", origIdx: 0 },
+        { code: 's = it.next();       // round 1: s = A, not "B"', kind: "predict", expect: "fine", op: "next", origIdx: 0 },
+        { code: "s = it.next();       // round 2: s = B", kind: "predict", expect: "fine", op: "next", origIdx: 0 },
+        { code: "L.remove(1);         // remove B", kind: "predict", expect: "fine", op: "listRemove1", origIdx: 1 },
+        { code: "it.hasNext();        // true: cursor 2 < n 3", kind: "predict", expect: "fine", op: "hasNext", origIdx: 0 },
+        { code: "s = it.next();       // round 3", kind: "predict", expect: "exception", op: "next", origIdx: 0 }
+      ]
+    }
+  ];
+
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function animDuration(ms) {
+    return reducedMotionQuery.matches ? 0 : ms;
+  }
+
+  let currentStep = 1;
+  let pendingTimers = [];
+  let pendingFinish = null;
+  let isAnimating = false;
+  let codeExpandedManual = null;
+  let lastViewportPhone = window.innerWidth < 600;
+  let state = {};
+
+  function makeStep1Predict() {
+    return {
+      question: "For a list of 4 elements, how many times is hasNext() called?",
+      selected: [null],
+      revealed: false,
+      reason: "4 times it returns true, and once more it returns false to end the loop.",
+      rows: [
+        {
+          label: "Calls:",
+          correct: "5",
+          options: ["3", "4", "5"].map((v) => ({ label: v, value: v }))
+        }
+      ],
+      onReveal: () => {}
+    };
+  }
+
+  function makeStep5RunState(progIdx) {
+    return {
+      progIdx,
+      lineIdx: 0,
+      data: ["A", "B", "C", "D"],
+      cursor: 0,
+      lastRet: -1,
+      modCount: 4,
+      expectedModCount: null,
+      lastReturnedVal: null,
+      activeLine: "expInit",
+      errLine: null,
+      lineStatuses: [],
+      progDone: false,
+      unusedMode: false,
+      lastPredict: null,
+      barResult: null,
+      prevStrip: null,
+      feedback: {
+        kind: "info",
+        main: "modCount is 4 because 4 add() calls built the list. Every add or remove increases it; set() does not.",
+        sub: ""
+      }
+    };
+  }
+
+  function makeInitialState(step) {
+    if (step === 1) {
+      return {
+        translated: false,
+        predict: null,
+        done: false
+      };
+    }
+    if (step === 2) {
+      return {
+        data: ["A", "B", "C", "D"],
+        cursor: 0,
+        lastRet: -1,
+        lastReturnedVal: null,
+        round: 1, // 1..3 tap tile+gap, 4 final round, 5 done free-play
+        doneRounds: 0,
+        finalPhase: "hasNext", // "hasNext" | "next"
+        pickedTile: null,
+        pickedGap: null,
+        checkedResult: null,
+        endChecked: null,
+        barResult: null,
+        activeLine: "cur",
+        errLine: null,
+        done: false,
+        feedback: {
+          kind: "info",
+          main: "Tap the tile next() returns, then tap the gap where the cursor ends up.",
+          sub: ""
+        }
+      };
+    }
+    if (step === 3) {
+      return {
+        data: ["A", "B", "C", "D"],
+        cursor: 0,
+        lastRet: -1,
+        lastReturnedVal: null,
+        predictCount: 0,
+        progressCount: 0,
+        codeTab: "array",
+        activeLineArray: "cur",
+        errLineArray: null,
+        activeLineLinked: "lnode",
+        errLineLinked: null,
+        pendingPredict: null,
+        lastReveal: null,
+        barResult: null,
+        done: false,
+        feedback: {
+          kind: "info",
+          main: "Press next() to predict where both cursor and nextNode end up.",
+          sub: ""
+        }
+      };
+    }
+    if (step === 4) {
+      return {
+        phase: "bug", // "bug" | "part2" | "done"
+        selectedLine: null,
+        fixedCorrect: false,
+        remBackJustRevealed: false,
+        part2Done: false,
+        done: false,
+        data: ["A", "B", "C", "D"],
+        displayItems: [
+          { val: "A", status: "active" },
+          { val: "B", status: "active" },
+          { val: "C", status: "active" },
+          { val: "D", status: "active" }
+        ],
+        cursor: 0,
+        lastRet: -1,
+        lastReturnedVal: null,
+        testRunning: false,
+        simState: null,
+        part2Answered: null,
+        barResult: null,
+        prevStrip: null,
+        activeLine: "remSig",
+        errLine: null,
+        feedback: {
+          kind: "info",
+          main: "Pick the missing line inside remove(), then press Run test or Step.",
+          sub: ""
+        }
+      };
+    }
+    return {
+      completedProgs: {},
+      done: false,
+      ...makeStep5RunState(0)
+    };
+  }
+
+  const allStates = {
+    1: makeInitialState(1),
+    2: makeInitialState(2),
+    3: makeInitialState(3),
+    4: makeInitialState(4),
+    5: makeInitialState(5)
+  };
+
+  function clearPendingAnim() {
+    while (pendingTimers.length > 0) {
+      clearTimeout(pendingTimers.pop());
+    }
+    pendingFinish = null;
+    isAnimating = false;
+  }
+
+  function finishPendingAnim() {
+    const fn = pendingFinish;
+    clearPendingAnim();
+    if (fn) {
+      fn();
+    }
+  }
+
+  function schedule(fn, ms) {
+    const d = animDuration(ms);
+    if (d === 0) {
+      fn();
+      return;
+    }
+    const id = setTimeout(() => {
+      const idx = pendingTimers.indexOf(id);
+      if (idx !== -1) pendingTimers.splice(idx, 1);
+      fn();
+    }, d);
+    pendingTimers.push(id);
+  }
+
+  // DOM refs
+  const stepPillsEl = document.getElementById("stepPills");
+  const backBtn = document.getElementById("backBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const stepTitleEl = document.getElementById("stepTitle");
+  const stepInstEl = document.getElementById("stepInst");
+
+  const step1View = document.getElementById("step1View");
+  const translateBtn = document.getElementById("translateBtn");
+  const translateBox = document.getElementById("translateBox");
+  const translateCode = document.getElementById("translateCode");
+  const step1Feedback = document.getElementById("step1Feedback");
+  const step1PredictBox = document.getElementById("step1PredictBox");
+
+  const mainWorkspace = document.getElementById("mainWorkspace");
+  const taskSentence = document.getElementById("taskSentence");
+  const progressPill = document.getElementById("progressPill");
+  const taskPrompt = document.getElementById("taskPrompt");
+  const taskExtra = document.getElementById("taskExtra");
+  const taskInlineControls = document.getElementById("taskInlineControls");
+  const actionBar = document.getElementById("actionBar");
+  const barStatus = document.getElementById("barStatus");
+  const actionPrompt = document.getElementById("actionPrompt");
+  const actionControls = document.getElementById("actionControls");
+  const feedbackBox = document.getElementById("feedbackBox");
+  const stateStrip = document.getElementById("stateStrip");
+  const stepNotes = document.getElementById("stepNotes");
+
+  const lastReturnChip = document.getElementById("lastReturnChip");
+  const userHtmlWrap = document.getElementById("userHtmlWrap");
+  const userSvgWrap = document.getElementById("userSvgWrap");
+
+  const singleInsideCard = document.getElementById("singleInsideCard");
+  const insideLabel = document.getElementById("insideLabel");
+  const insideBadges = document.getElementById("insideBadges");
+  const insideSvgWrap = document.getElementById("insideSvgWrap");
+
+  const dualInsideWrap = document.getElementById("dualInsideWrap");
+  const dualArraySvgWrap = document.getElementById("dualArraySvgWrap");
+  const dualLinkedSvgWrap = document.getElementById("dualLinkedSvgWrap");
+
+  const codeTitle = document.getElementById("codeTitle");
+  const codeTabToggle = document.getElementById("codeTabToggle");
+  const tabArrayCode = document.getElementById("tabArrayCode");
+  const tabLinkedCode = document.getElementById("tabLinkedCode");
+  const codeToggleBtn = document.getElementById("codeToggleBtn");
+  const codeToggleLabel = document.getElementById("codeToggleLabel");
+  const codeScroll = document.getElementById("codeScroll");
+  const codeNote = document.getElementById("codeNote");
+
+  function isNarrowScreen() {
+    return window.innerWidth < 1024 || window.innerHeight <= 460;
+  }
+
+  function isPhoneWidth() {
+    return window.innerWidth < 600;
+  }
+
+  function isFixedBarActive() {
+    return currentStep >= 2 && (window.innerWidth < 600 || window.innerHeight <= 460);
+  }
+
+  function syncBottomBarPadding() {
+    if (!isFixedBarActive() || mainWorkspace.hidden) {
+      document.body.style.paddingBottom = "0px";
+      return;
+    }
+    const h = actionBar.offsetHeight;
+    document.body.style.paddingBottom = `${h + 6}px`;
+  }
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(syncBottomBarPadding);
+    ro.observe(actionBar);
+  }
+
+  function syncCodeCollapse() {
+    if (!isNarrowScreen()) {
+      codeScroll.classList.remove("collapsed");
+      codeToggleBtn.setAttribute("aria-expanded", "true");
+      codeNote.hidden = currentStep < 4;
+      return;
+    }
+    const expanded = codeExpandedManual === null ? false : codeExpandedManual;
+    codeScroll.classList.toggle("collapsed", !expanded);
+    codeToggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    codeToggleLabel.textContent = expanded ? "Hide Java code" : "Show Java code";
+    codeToggleBtn.lastElementChild.textContent = expanded ? "-" : "+";
+    codeNote.hidden = currentStep < 4 || !expanded;
+  }
+
+  codeToggleBtn.addEventListener("click", () => {
+    codeExpandedManual = codeScroll.classList.contains("collapsed");
+    syncCodeCollapse();
+  });
+
+  window.addEventListener("resize", () => {
+    syncCodeCollapse();
+    syncBottomBarPadding();
+    const nowPhone = isPhoneWidth();
+    if (nowPhone !== lastViewportPhone) {
+      lastViewportPhone = nowPhone;
+      if (currentStep >= 2) {
+        render();
+      }
+    } else if (currentStep >= 3) {
+      render();
+    }
+  });
+
+  function buildPills() {
+    stepPillsEl.innerHTML = "";
+    STEPS.forEach((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "step-pill";
+      const isDone = Boolean(allStates[s.num] && allStates[s.num].done);
+      b.textContent = isDone ? `${s.num} \u2713` : String(s.num);
+      b.setAttribute("aria-label", isDone ? `Step ${s.num} completed` : `Step ${s.num}`);
+      if (isDone) b.classList.add("done");
+      if (s.num === currentStep) {
+        b.setAttribute("aria-current", "step");
+      }
+      b.addEventListener("click", () => goToStep(s.num));
+      stepPillsEl.appendChild(b);
+    });
+  }
+
+  function goToStep(step) {
+    finishPendingAnim();
+    translateBox.classList.remove("morphing");
+    currentStep = step;
+    state = allStates[step];
+    render();
+  }
+
+  backBtn.addEventListener("click", () => {
+    if (currentStep > 1) goToStep(currentStep - 1);
+  });
+
+  nextBtn.addEventListener("click", () => {
+    if (currentStep < 5) goToStep(currentStep + 1);
+  });
+
+  resetBtn.addEventListener("click", () => {
+    clearPendingAnim();
+    translateBox.classList.remove("morphing");
+    allStates[currentStep] = makeInitialState(currentStep);
+    state = allStates[currentStep];
+    render();
+  });
+
+  // Step 1 (kept unchanged)
+  translateBtn.addEventListener("click", () => {
+    clearPendingAnim();
+    const s1 = allStates[1];
+    s1.translated = !s1.translated;
+    if (s1.translated && !s1.predict) {
+      s1.predict = makeStep1Predict();
+    } else if (!s1.translated) {
+      s1.predict = null;
+    }
+    const finishMorph = () => {
+      translateBox.classList.remove("morphing");
+      pendingFinish = null;
+      if (currentStep === 1) renderStep1();
+    };
+    const d = animDuration(240);
+    if (d > 0) {
+      pendingFinish = finishMorph;
+      translateBox.classList.add("morphing");
+      schedule(finishMorph, d);
+    } else {
+      finishMorph();
+    }
+  });
+
+  function renderPredictInto(containerEl, cfg) {
+    if (!cfg) {
+      containerEl.hidden = true;
+      containerEl.innerHTML = "";
+      return;
+    }
+    containerEl.hidden = false;
+    containerEl.innerHTML = "";
+
+    const tag = document.createElement("span");
+    tag.className = "predict-tag";
+    tag.textContent = "PREDICT";
+    containerEl.appendChild(tag);
+
+    const q = document.createElement("p");
+    q.className = "predict-q";
+    q.textContent = cfg.question;
+    containerEl.appendChild(q);
+
+    cfg.rows.forEach((rowCfg, rIdx) => {
+      const rowEl = document.createElement("div");
+      rowEl.className = "predict-row";
+      if (rowCfg.label) {
+        const lbl = document.createElement("span");
+        lbl.className = "predict-row-label";
+        lbl.textContent = rowCfg.label;
+        rowEl.appendChild(lbl);
+      }
+      rowCfg.options.forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "choice-btn";
+        btn.textContent = opt.label;
+        const chosen = cfg.selected[rIdx] === opt.value;
+        btn.setAttribute("aria-pressed", chosen ? "true" : "false");
+        if (cfg.revealed) {
+          if (opt.value === rowCfg.correct) btn.classList.add("right");
+          else if (chosen) btn.classList.add("wrong");
+          btn.disabled = true;
+        }
+        btn.addEventListener("click", () => {
+          if (cfg.revealed || isAnimating) return;
+          cfg.selected[rIdx] = opt.value;
+          const allChosen = cfg.rows.every((_, i) => cfg.selected[i] !== null && cfg.selected[i] !== undefined);
+          if (allChosen) {
+            cfg.revealed = true;
+            allStates[1].done = true;
+            buildPills();
+            renderPredictInto(containerEl, cfg);
+            cfg.onReveal(cfg.selected);
+          } else {
+            renderPredictInto(containerEl, cfg);
+          }
+        });
+        rowEl.appendChild(btn);
+      });
+      containerEl.appendChild(rowEl);
+    });
+
+    if (cfg.revealed && cfg.reason) {
+      const rNote = document.createElement("div");
+      rNote.className = "feedback-sub";
+      rNote.textContent = cfg.reason;
+      containerEl.appendChild(rNote);
+    }
+  }
+
+  function renderStep1() {
+    const s1 = allStates[1];
+    translateCode.textContent = s1.translated ? FOREACH_FULL : FOREACH_SHORT;
+    translateBtn.textContent = s1.translated ? "Show for-each" : "Translate";
+    if (s1.translated) {
+      step1Feedback.hidden = false;
+      step1Feedback.className = "feedback-box ok";
+      step1Feedback.textContent = "Any class that implements Iterable<E> (and so has an iterator() method) can be used in for-each.";
+    } else {
+      step1Feedback.hidden = true;
+      step1Feedback.textContent = "";
+    }
+    renderPredictInto(step1PredictBox, s1.predict);
+  }
+
+  // SVG builders
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function renderUserViewSvg(data, cursor, caretAlert, step4Items) {
+    const phone = isPhoneWidth();
+    const w = phone ? 360 : 640;
+    const h = phone ? 104 : 114;
+    const items = step4Items || data.map((v, i) => ({
+      val: v,
+      status: state.lastRet === i ? "lastRet" : "active"
+    }));
+    const n = items.length;
+    const maxW = w - 84;
+    const baseTileW = phone ? 44 : 74;
+    const baseGapW = phone ? 14 : 30;
+    const unitRatio = n > 0 ? Math.min(1, maxW / (n * baseTileW + Math.max(0, n - 1) * baseGapW)) : 1;
+    const tileW = Math.floor(baseTileW * unitRatio);
+    const gapW = Math.max(8, Math.floor(baseGapW * unitRatio));
+    const stepX = tileW + gapW;
+    const totalW = n * tileW + Math.max(0, n - 1) * gapW;
+    const startX = (w - totalW) / 2;
+    const tileY = phone ? 20 : 26;
+    const tileH = phone ? 44 : 52;
+
+    const parts = [];
+    parts.push(`<rect x="10" y="8" width="${w - 20}" height="${h - 16}" rx="12" fill="#FBF7F3" stroke="${PAL.border}" stroke-width="1.5"/>`);
+
+    // gap dots
+    const activeCount = step4Items ? step4Items.filter((it) => it.status !== "removed").length : n;
+    for (let g = 0; g <= n; g++) {
+      const gx = startX + g * stepX - gapW / 2;
+      parts.push(`<circle cx="${gx}" cy="${tileY + tileH / 2}" r="3" fill="${PAL.border}"/>`);
+    }
+
+    const elemFont = phone ? 19 : 22;
+    let activeSeen = 0;
+    let caretSlot = 0;
+    if (!step4Items) {
+      caretSlot = Math.max(0, Math.min(cursor, n));
+    } else {
+      // Map logical cursor (in surviving array) to visual slot among step4Items
+      caretSlot = n;
+      for (let i = 0; i < n; i++) {
+        if (items[i].status !== "removed") {
+          if (activeSeen === cursor) {
+            caretSlot = i;
+            break;
+          }
+          activeSeen++;
+        }
+      }
+      if (cursor >= activeCount) {
+        caretSlot = n;
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const it = items[i];
+      const x = startX + i * stepX;
+      let fill = PAL.panel;
+      let stroke = PAL.ink;
+      let sw = 1.8;
+      let opacity = 1;
+      if (it.status === "lastRet") {
+        fill = PAL.accentSoft;
+        stroke = PAL.accent;
+        sw = 2.4;
+      } else if (it.status === "removed") {
+        fill = "#EFE7DF";
+        stroke = PAL.border;
+        opacity = 0.42;
+      } else if (it.status === "skipped") {
+        fill = PAL.errSoft;
+        stroke = PAL.err;
+        sw = 2.2;
+      }
+      parts.push(
+        `<g opacity="${opacity}"><rect x="${x}" y="${tileY}" width="${tileW}" height="${tileH}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`
+      );
+      parts.push(
+        `<text x="${x + tileW / 2}" y="${tileY + tileH / 2 + Math.round(elemFont * 0.34)}" text-anchor="middle" font-size="${elemFont}" font-weight="800" fill="${it.status === "skipped" ? PAL.err : PAL.ink}">${escHtml(it.val)}</text></g>`
+      );
+      if (it.status === "skipped") {
+        const badgeW = phone ? 46 : 56;
+        parts.push(`<rect x="${x + tileW / 2 - badgeW / 2}" y="${tileY - 12}" width="${badgeW}" height="17" rx="5" fill="${PAL.err}"/>`);
+        parts.push(`<text x="${x + tileW / 2}" y="${tileY + 0}" text-anchor="middle" font-size="${phone ? 11 : 11.5}" font-weight="800" fill="#FFFFFF">skipped</text>`);
+      } else if (it.status === "removed") {
+        parts.push(`<line x1="${x + 8}" y1="${tileY + tileH / 2}" x2="${x + tileW - 8}" y2="${tileY + tileH / 2}" stroke="${PAL.muted}" stroke-width="2.2"/>`);
+      }
+    }
+
+    if (n === 0 || (step4Items && activeCount === 0 && caretSlot === n)) {
+      if (n === 0) {
+        parts.push(`<text x="${w / 2}" y="${tileY + 28}" text-anchor="middle" font-size="16" font-weight="700" fill="${PAL.muted}">empty list</text>`);
+      }
+    }
+
+    const caretX = n === 0 ? w / 2 : startX + caretSlot * stepX - gapW / 2;
+    const caretColor = caretAlert ? PAL.err : PAL.accent;
+    const dashAttr = caretAlert ? ' stroke-dasharray="6 4"' : "";
+    const tagW = 44;
+    const tagH = phone ? 22 : 21;
+    const tagFont = phone ? 15 : 14;
+    const lineTop = phone ? 12 : 15;
+    const lineBot = phone ? 74 : 83;
+
+    parts.push(`<g class="caret-move" style="transform: translateX(${caretX}px);">`);
+    parts.push(`<line x1="0" y1="${lineTop}" x2="0" y2="${lineBot}" stroke="${caretColor}" stroke-width="4" stroke-linecap="round"${dashAttr}/>`);
+    parts.push(`<polygon points="0,${lineTop - 2} -6,${lineTop - 10} 6,${lineTop - 10}" fill="${caretColor}"/>`);
+    parts.push(`<rect x="${-tagW / 2}" y="${lineBot}" width="${tagW}" height="${tagH}" rx="6" fill="${caretColor}"/>`);
+    parts.push(`<text x="0" y="${lineBot + (phone ? 16 : 15.5)}" text-anchor="middle" font-size="${tagFont}" font-weight="800" fill="#FFFFFF">gap</text>`);
+    parts.push(`</g>`);
+
+    userSvgWrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="User view with gap cursor at slot ${caretSlot}">${parts.join("")}</svg>`;
+  }
+
+  function renderArrayInsideSvg(targetEl, opts) {
+    const { data, cursor, lastRet, showMod, modCount, expectedModCount, caretAlert, unusedMismatch, forceCompact } = opts;
+    const phone = forceCompact || isPhoneWidth();
+    const w = phone ? 360 : 640;
+    const n = data.length;
+    const cap = Math.max(5, Math.min(7, n + 1));
+    const parts = [];
+
+    if (phone) {
+      const arrBoxH = showMod ? 142 : 120;
+      const arrBottom = 8 + arrBoxH;
+      const itrY = arrBoxH + 54;
+      const itrH = showMod ? 186 : 110;
+      const h = itrY + itrH + 10;
+
+      parts.push(`<rect x="8" y="8" width="${w - 16}" height="${arrBoxH}" rx="12" fill="#FBF7F3" stroke="${PAL.border}" stroke-width="1.5"/>`);
+      parts.push(`<text x="20" y="30" font-size="16" font-weight="800" fill="${PAL.ink}">ArrayList2&lt;E&gt;</text>`);
+      parts.push(`<text x="${w - 20}" y="30" text-anchor="end" font-size="16" font-weight="700" font-family="ui-monospace, monospace" fill="${PAL.muted}">n = ${n}</text>`);
+
+      if (showMod) {
+        parts.push(`<rect x="20" y="40" width="184" height="27" rx="7" fill="${PAL.gold}" stroke="#C99A27" stroke-width="1.3"/>`);
+        parts.push(`<text x="112" y="59" text-anchor="middle" font-size="16" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">modCount = ${modCount}</text>`);
+      }
+
+      const arrY = showMod ? 76 : 46;
+      const cellH = 44;
+      const startX = 20;
+      const gap = 4;
+      const avail = w - 40;
+      const cellW = Math.floor((avail - (cap - 1) * gap) / cap);
+
+      for (let i = 0; i < cap; i++) {
+        const cx = startX + i * (cellW + gap);
+        const occupied = i < n;
+        const isLast = i === lastRet;
+        const isNext = i === cursor && occupied;
+        let fill = occupied ? PAL.panel : "#EFE7DF";
+        let stroke = PAL.border;
+        let sw = 1.5;
+        if (isLast) {
+          fill = PAL.accentSoft;
+          stroke = PAL.accent;
+          sw = 2.4;
+        } else if (isNext) {
+          stroke = caretAlert ? PAL.err : PAL.ink;
+          sw = 2.2;
+        }
+        parts.push(`<rect x="${cx}" y="${arrY}" width="${cellW}" height="${cellH}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`);
+        if (occupied) {
+          parts.push(`<text x="${cx + cellW / 2}" y="${arrY + 29}" text-anchor="middle" font-size="18" font-weight="800" fill="${PAL.ink}">${escHtml(data[i])}</text>`);
+        } else {
+          parts.push(`<text x="${cx + cellW / 2}" y="${arrY + 28}" text-anchor="middle" font-size="16" font-weight="700" fill="${PAL.muted}">—</text>`);
+        }
+        parts.push(`<text x="${cx + cellW / 2}" y="${arrY + cellH + 17}" text-anchor="middle" font-size="16" font-weight="700" font-family="ui-monospace, monospace" fill="${PAL.muted}">[${i}]</text>`);
+      }
+
+      // Pointer cue + caption beside the line
+      const ptrX = startX + Math.min(cursor, cap - 1) * (cellW + gap) + cellW / 2;
+      const ptrCol = caretAlert ? PAL.err : PAL.accent;
+      parts.push(`<line x1="${ptrX}" y1="${itrY + 2}" x2="${ptrX}" y2="${arrY + cellH + 23}" stroke="${ptrCol}" stroke-width="2.5" stroke-dasharray="4 3"/>`);
+      parts.push(`<polygon points="${ptrX},${arrY + cellH + 21} ${ptrX - 5},${arrY + cellH + 30} ${ptrX + 5},${arrY + cellH + 30}" fill="${ptrCol}"/>`);
+      const phoneCapW = 148;
+      const phoneOnRight = ptrX + 10 + phoneCapW <= w - 12;
+      const phoneAnchor = phoneOnRight ? "start" : "end";
+      const phoneCapX = phoneOnRight ? ptrX + 10 : ptrX - 10;
+      const phoneRectX = phoneOnRight ? ptrX + 6 : ptrX - 10 - phoneCapW - 4;
+      parts.push(`<rect x="${phoneRectX}" y="${arrBottom + 4}" width="${phoneCapW + 8}" height="38" rx="6" fill="#FFFFFF"/>`);
+      parts.push(`<text x="${phoneCapX}" y="${arrBottom + 19}" text-anchor="${phoneAnchor}" font-size="16" font-weight="700" fill="${PAL.ink}">cursor = index of</text>`);
+      parts.push(`<text x="${phoneCapX}" y="${arrBottom + 37}" text-anchor="${phoneAnchor}" font-size="16" font-weight="700" fill="${PAL.ink}">the next element</text>`);
+
+      parts.push(`<rect x="8" y="${itrY}" width="${w - 16}" height="${itrH}" rx="12" fill="${PAL.panel}" stroke="${PAL.ink}" stroke-width="2"/>`);
+      parts.push(`<text x="20" y="${itrY + 24}" font-size="16" font-weight="800" fill="${PAL.ink}">Itr (inner class)</text>`);
+
+      parts.push(`<rect x="20" y="${itrY + 33}" width="${w - 40}" height="30" rx="7" fill="${PAL.accentSoft}" stroke="${PAL.accent}" stroke-width="1.5"/>`);
+      parts.push(`<text x="${w / 2}" y="${itrY + 54}" text-anchor="middle" font-size="16" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">cursor = ${cursor}</text>`);
+
+      parts.push(`<rect x="20" y="${itrY + 70}" width="${w - 40}" height="30" rx="7" fill="${PAL.soft}" stroke="${PAL.border}" stroke-width="1.5"/>`);
+      parts.push(`<text x="${w / 2}" y="${itrY + 91}" text-anchor="middle" font-size="16" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">lastRet = ${lastRet}</text>`);
+
+      if (showMod) {
+        const expDisp = expectedModCount === null ? "—" : expectedModCount;
+        const match = expectedModCount !== null && modCount === expectedModCount;
+        parts.push(`<rect x="20" y="${itrY + 108}" width="${w - 40}" height="34" rx="8" fill="${PAL.gold}" stroke="#C99A27" stroke-width="1.5"/>`);
+        parts.push(`<text x="${w / 2}" y="${itrY + 131}" text-anchor="middle" font-size="16" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">expectedModCount = ${expDisp}</text>`);
+        let statusText = "not created yet";
+        let statusColor = PAL.muted;
+        if (expectedModCount !== null) {
+          if (match) {
+            statusText = `${modCount} == ${expectedModCount} OK`;
+            statusColor = PAL.ok;
+          } else {
+            statusText = unusedMismatch ? `${modCount} != ${expectedModCount} (unused)` : `${modCount} != ${expectedModCount} MISMATCH`;
+            statusColor = unusedMismatch ? PAL.ink : PAL.err;
+          }
+        }
+        parts.push(`<text x="${w / 2}" y="${itrY + 167}" text-anchor="middle" font-size="16" font-weight="800" fill="${statusColor}">${statusText}</text>`);
+      }
+
+      targetEl.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Inside view of ArrayList2 and Itr">${parts.join("")}</svg>`;
+      return;
+    }
+
+    // Wide (>= 600px single) layout
+    const h = showMod ? 250 : 228;
+    const startX = 98;
+    const availW = w - startX - 24;
+    const gap = 8;
+    const cellW = Math.min(74, Math.floor((availW - (cap - 1) * gap) / cap));
+    const arrY = 42;
+    const cellH = 48;
+
+    parts.push(`<rect x="12" y="10" width="${w - 24}" height="110" rx="12" fill="#FBF7F3" stroke="${PAL.border}" stroke-width="1.5"/>`);
+    parts.push(`<text x="26" y="31" font-size="14" font-weight="800" fill="${PAL.ink}">ArrayList2&lt;E&gt;</text>`);
+    parts.push(`<text x="158" y="31" font-size="14" font-weight="700" font-family="ui-monospace, monospace" fill="${PAL.muted}">n = ${n}</text>`);
+
+    if (showMod) {
+      parts.push(`<rect x="${w - 196}" y="16" width="166" height="25" rx="7" fill="${PAL.gold}" stroke="#C99A27" stroke-width="1.3"/>`);
+      parts.push(`<text x="${w - 113}" y="33" text-anchor="middle" font-size="13.5" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">modCount = ${modCount}</text>`);
+    }
+
+    parts.push(`<text x="26" y="${arrY + 30}" font-size="14" font-weight="700" font-family="ui-monospace, monospace" fill="${PAL.ink}">data[]</text>`);
+
+    for (let i = 0; i < cap; i++) {
+      const cx = startX + i * (cellW + gap);
+      const occupied = i < n;
+      const isLast = i === lastRet;
+      const isNext = i === cursor && occupied;
+      let fill = occupied ? PAL.panel : "#EFE7DF";
+      let stroke = PAL.border;
+      let sw = 1.5;
+      if (isLast) {
+        fill = PAL.accentSoft;
+        stroke = PAL.accent;
+        sw = 2.4;
+      } else if (isNext) {
+        stroke = caretAlert ? PAL.err : PAL.ink;
+        sw = 2.2;
+      }
+      parts.push(`<rect x="${cx}" y="${arrY}" width="${cellW}" height="${cellH}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`);
+      if (occupied) {
+        parts.push(`<text x="${cx + cellW / 2}" y="${arrY + 31}" text-anchor="middle" font-size="20" font-weight="800" fill="${PAL.ink}">${escHtml(data[i])}</text>`);
+      } else {
+        parts.push(`<text x="${cx + cellW / 2}" y="${arrY + 29}" text-anchor="middle" font-size="14" font-weight="700" fill="${PAL.muted}">—</text>`);
+      }
+      parts.push(`<text x="${cx + cellW / 2}" y="${arrY + cellH + 17}" text-anchor="middle" font-size="13.5" font-weight="700" font-family="ui-monospace, monospace" fill="${PAL.muted}">[${i}]</text>`);
+    }
+
+    const itrY = 154;
+    const ptrX = startX + Math.min(cursor, cap - 1) * (cellW + gap) + cellW / 2;
+    const ptrCol = caretAlert ? PAL.err : PAL.accent;
+    parts.push(`<line x1="${ptrX}" y1="${itrY + 2}" x2="${ptrX}" y2="${arrY + cellH + 22}" stroke="${ptrCol}" stroke-width="2.5" stroke-dasharray="4 3"/>`);
+    parts.push(`<polygon points="${ptrX},${arrY + cellH + 20} ${ptrX - 5},${arrY + cellH + 29} ${ptrX + 5},${arrY + cellH + 29}" fill="${ptrCol}"/>`);
+    const wideCapW = 248;
+    const wideOnRight = ptrX + 10 + wideCapW <= w - 12;
+    const wideAnchor = wideOnRight ? "start" : "end";
+    const wideCapX = wideOnRight ? ptrX + 10 : ptrX - 10;
+    const wideRectX = wideOnRight ? ptrX + 6 : ptrX - 10 - wideCapW - 4;
+    parts.push(`<rect x="${wideRectX}" y="${itrY - 26}" width="${wideCapW + 8}" height="20" rx="5" fill="#FFFFFF"/>`);
+    parts.push(`<text x="${wideCapX}" y="${itrY - 11}" text-anchor="${wideAnchor}" font-size="13.5" font-weight="700" fill="${PAL.ink}">cursor = index of the next element</text>`);
+
+    const itrH = showMod ? 88 : 66;
+    parts.push(`<rect x="12" y="${itrY}" width="${w - 24}" height="${itrH}" rx="12" fill="${PAL.panel}" stroke="${PAL.ink}" stroke-width="2"/>`);
+    parts.push(`<text x="26" y="${itrY + 22}" font-size="14" font-weight="800" fill="${PAL.ink}">Itr (inner class)</text>`);
+
+    parts.push(`<rect x="26" y="${itrY + 30}" width="150" height="28" rx="7" fill="${PAL.accentSoft}" stroke="${PAL.accent}" stroke-width="1.5"/>`);
+    parts.push(`<text x="101" y="${itrY + 49}" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">cursor = ${cursor}</text>`);
+
+    parts.push(`<rect x="190" y="${itrY + 30}" width="166" height="28" rx="7" fill="${PAL.soft}" stroke="${PAL.border}" stroke-width="1.5"/>`);
+    parts.push(`<text x="273" y="${itrY + 49}" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">lastRet = ${lastRet}</text>`);
+
+    if (showMod) {
+      const expDisp = expectedModCount === null ? "—" : expectedModCount;
+      const match = expectedModCount !== null && modCount === expectedModCount;
+      parts.push(`<rect x="372" y="${itrY + 24}" width="240" height="36" rx="8" fill="${PAL.gold}" stroke="#C99A27" stroke-width="1.5"/>`);
+      parts.push(`<text x="492" y="${itrY + 47}" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">expectedModCount = ${expDisp}</text>`);
+      let statusText = "not created yet";
+      let statusColor = PAL.muted;
+      if (expectedModCount !== null) {
+        if (match) {
+          statusText = `${modCount} == ${expectedModCount} OK`;
+          statusColor = PAL.ok;
+        } else {
+          statusText = unusedMismatch ? `${modCount} != ${expectedModCount} (unused)` : `${modCount} != ${expectedModCount} MISMATCH`;
+          statusColor = unusedMismatch ? PAL.ink : PAL.err;
+        }
+      }
+      parts.push(`<text x="492" y="${itrY + 79}" text-anchor="middle" font-size="13.5" font-weight="800" fill="${statusColor}">${statusText}</text>`);
+    }
+
+    targetEl.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Inside view of ArrayList2 and Itr">${parts.join("")}</svg>`;
+  }
+
+  function renderLinkedInsideSvg(targetEl, data, cursor, forceCompact) {
+    const phone = forceCompact || isPhoneWidth();
+    const w = phone ? 360 : 640;
+    const h = phone ? 284 : 220;
+    const nodeW = phone ? 46 : 86;
+    const nodeGap = phone ? 15 : 32;
+    const startX = phone ? 74 : 118;
+    const nodeY = 44;
+    const nodeH = phone ? 44 : 48;
+
+    const parts = [];
+    parts.push(`<rect x="${phone ? 8 : 12}" y="8" width="${w - (phone ? 16 : 24)}" height="112" rx="12" fill="#FBF7F3" stroke="${PAL.border}" stroke-width="1.5"/>`);
+    parts.push(`<text x="${phone ? 20 : 26}" y="31" font-size="${phone ? 16 : 14}" font-weight="800" fill="${PAL.ink}">LinkedList (first -&gt; nodes)</text>`);
+
+    const firstW = phone ? 48 : 58;
+    const firstX = phone ? 16 : 26;
+    parts.push(`<rect x="${firstX}" y="${nodeY + 6}" width="${firstW}" height="32" rx="7" fill="${PAL.soft}" stroke="${PAL.ink}" stroke-width="1.6"/>`);
+    parts.push(`<text x="${firstX + firstW / 2}" y="${nodeY + 27}" text-anchor="middle" font-size="${phone ? 16 : 13.5}" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">first</text>`);
+    parts.push(`<line x1="${firstX + firstW}" y1="${nodeY + 22}" x2="${startX - 4}" y2="${nodeY + 22}" stroke="${PAL.ink}" stroke-width="2.2"/>`);
+    parts.push(`<polygon points="${startX - 2},${nodeY + 22} ${startX - 9},${nodeY + 17} ${startX - 9},${nodeY + 27}" fill="${PAL.ink}"/>`);
+
+    const divXOff = phone ? 28 : 52;
+    const dotXOff = phone ? 37 : 69;
+
+    for (let i = 0; i < data.length; i++) {
+      const nx = startX + i * (nodeW + nodeGap);
+      const isTarget = cursor === i;
+      const stroke = isTarget ? PAL.accent : PAL.ink;
+      const fill = isTarget ? PAL.accentSoft : PAL.panel;
+      parts.push(`<rect x="${nx}" y="${nodeY}" width="${nodeW}" height="${nodeH}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${isTarget ? 2.4 : 1.8}"/>`);
+      parts.push(`<line x1="${nx + divXOff}" y1="${nodeY}" x2="${nx + divXOff}" y2="${nodeY + nodeH}" stroke="${PAL.border}" stroke-width="1.5"/>`);
+      parts.push(`<text x="${nx + divXOff / 2}" y="${nodeY + (phone ? 29 : 31)}" text-anchor="middle" font-size="${phone ? 18 : 19}" font-weight="800" fill="${PAL.ink}">${escHtml(data[i])}</text>`);
+      parts.push(`<circle cx="${nx + dotXOff}" cy="${nodeY + nodeH / 2}" r="${phone ? 3.5 : 4.5}" fill="${PAL.ink}"/>`);
+
+      if (i < data.length - 1) {
+        const ax1 = nx + dotXOff + 4;
+        const ax2 = nx + nodeW + nodeGap - 4;
+        parts.push(`<line x1="${ax1}" y1="${nodeY + nodeH / 2}" x2="${ax2}" y2="${nodeY + nodeH / 2}" stroke="${PAL.ink}" stroke-width="2"/>`);
+        parts.push(`<polygon points="${ax2 + 2},${nodeY + nodeH / 2} ${ax2 - 5},${nodeY + nodeH / 2 - 4} ${ax2 - 5},${nodeY + nodeH / 2 + 4}" fill="${PAL.ink}"/>`);
+      } else {
+        const ax1 = nx + dotXOff + 4;
+        const ax2 = nx + nodeW + (phone ? 8 : 24);
+        parts.push(`<line x1="${ax1}" y1="${nodeY + nodeH / 2}" x2="${ax2}" y2="${nodeY + nodeH / 2}" stroke="${PAL.muted}" stroke-width="2"/>`);
+        parts.push(`<text x="${ax2 + (phone ? 18 : 22)}" y="${nodeY + nodeH / 2 + 5}" text-anchor="middle" font-size="${phone ? 16 : 13.5}" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.muted}">null</text>`);
+      }
+    }
+
+    const itrY = phone ? 174 : 140;
+    const itrH = phone ? 98 : 70;
+    parts.push(`<rect x="${phone ? 8 : 12}" y="${itrY}" width="${w - (phone ? 16 : 24)}" height="${itrH}" rx="12" fill="${PAL.panel}" stroke="${PAL.ink}" stroke-width="2"/>`);
+    parts.push(`<text x="${phone ? 20 : 26}" y="${itrY + 24}" font-size="${phone ? 16 : 14}" font-weight="800" fill="${PAL.ink}">Itr (linked version)</text>`);
+    const targetName = cursor < data.length ? `Node(${data[cursor]})` : "null";
+    const boxW = phone ? w - 40 : 226;
+    const boxX = phone ? 20 : 26;
+    parts.push(`<rect x="${boxX}" y="${itrY + 34}" width="${boxW}" height="${phone ? 32 : 30}" rx="7" fill="${PAL.accentSoft}" stroke="${PAL.accent}" stroke-width="1.5"/>`);
+    parts.push(`<text x="${boxX + boxW / 2}" y="${itrY + (phone ? 56 : 53)}" text-anchor="middle" font-size="${phone ? 16 : 14}" font-weight="800" font-family="ui-monospace, monospace" fill="${PAL.ink}">nextNode = ${targetName}</text>`);
+
+    const targetX = cursor < data.length
+      ? startX + cursor * (nodeW + nodeGap) + nodeW / 2
+      : startX + (data.length - 1) * (nodeW + nodeGap) + nodeW + (phone ? 24 : 46);
+    const targetY = cursor < data.length ? nodeY + nodeH + 4 : nodeY + 34;
+    const fromX = phone ? w / 2 : boxX + boxW;
+    const fromY = phone ? itrY + 2 : itrY + 36;
+    const pathD = phone
+      ? `M ${fromX} ${fromY} C ${fromX} ${fromY - 26}, ${targetX} ${targetY + 30}, ${targetX} ${targetY}`
+      : `M ${fromX} ${fromY} C ${fromX + 32} ${fromY}, ${targetX} ${targetY + 38}, ${targetX} ${targetY}`;
+    parts.push(`<path d="${pathD}" fill="none" stroke="${PAL.accent}" stroke-width="2.6"/>`);
+    parts.push(`<polygon points="${targetX},${targetY - 2} ${targetX - 5},${targetY + 7} ${targetX + 5},${targetY + 7}" fill="${PAL.accent}"/>`);
+
+    targetEl.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Inside view of linked list and nextNode">${parts.join("")}</svg>`;
+  }
+
+  function renderCodePanel() {
+    let lines = [];
+    let activeId = state.activeLine;
+    let errId = state.errLine;
+
+    if (currentStep === 3) {
+      codeTabToggle.hidden = false;
+      const isLinked = state.codeTab === "linked";
+      tabArrayCode.setAttribute("aria-pressed", isLinked ? "false" : "true");
+      tabArrayCode.setAttribute("aria-selected", isLinked ? "false" : "true");
+      tabLinkedCode.setAttribute("aria-pressed", isLinked ? "true" : "false");
+      tabLinkedCode.setAttribute("aria-selected", isLinked ? "true" : "false");
+      if (isLinked) {
+        codeTitle.textContent = "LinkedList.Itr (Java 21)";
+        lines = LINKED_CODE_LINES;
+        activeId = state.activeLineLinked;
+        errId = state.errLineLinked;
+      } else {
+        codeTitle.textContent = "ArrayList2.Itr (Java 21)";
+        lines = ARRAY_CODE_LINES.filter((l) => !l.step5 && !l.id.startsWith("rem"));
+        activeId = state.activeLineArray;
+        errId = state.errLineArray;
+      }
+    } else {
+      codeTabToggle.hidden = true;
+      codeTitle.textContent = "ArrayList2.Itr (Java 21)";
+      const showStep5 = currentStep === 5;
+      const showRemove = currentStep >= 4;
+      lines = ARRAY_CODE_LINES.filter((l) => {
+        if (!showStep5 && l.step5) return false;
+        if (!showRemove && l.id.startsWith("rem")) return false;
+        return true;
+      });
+    }
+
+    codeScroll.innerHTML = "";
+    let activeEl = null;
+    lines.forEach((line, idx) => {
+      const row = document.createElement("div");
+      row.className = "code-line";
+      if (currentStep === 5 && line.step5) {
+        row.classList.add("step5-new");
+      }
+      const hideRemBack = currentStep === 4 && !state.fixedCorrect && line.id === "remBack";
+      if (currentStep === 4 && line.id === "remBack" && state.remBackJustRevealed) {
+        row.classList.add("rem-just-fixed");
+        activeEl = row;
+      } else if (errId === line.id) {
+        row.classList.add("err-line");
+        activeEl = row;
+      } else if (activeId === line.id) {
+        row.classList.add("active");
+        activeEl = row;
+      }
+      const ln = document.createElement("span");
+      ln.className = "ln";
+      ln.textContent = String(idx + 1);
+      const tx = document.createElement("span");
+      tx.className = "code-text";
+      if (hideRemBack) {
+        tx.innerHTML = '        <span class="blank-slot">________________</span>';
+      } else {
+        tx.textContent = line.text;
+      }
+      row.appendChild(ln);
+      row.appendChild(tx);
+      codeScroll.appendChild(row);
+    });
+
+    if (activeEl) {
+      const top = activeEl.offsetTop - codeScroll.clientHeight / 2 + activeEl.clientHeight / 2;
+      codeScroll.scrollTop = Math.max(0, top);
+    }
+
+    syncCodeCollapse();
+  }
+
+  tabArrayCode.addEventListener("click", () => {
+    if (currentStep !== 3) return;
+    state.codeTab = "array";
+    renderCodePanel();
+  });
+
+  tabLinkedCode.addEventListener("click", () => {
+    if (currentStep !== 3) return;
+    state.codeTab = "linked";
+    renderCodePanel();
+  });
+
+  // ====================================================================
+  // STEP 2: "You are the iterator"
+  // ====================================================================
+  function animateStep2Next(s2, onDoneExtra) {
+    const finalLastRet = s2.cursor;
+    const finalCursor = s2.cursor + 1;
+    const finalVal = s2.data[finalLastRet];
+
+    const applyFinal = () => {
+      s2.lastRet = finalLastRet;
+      s2.cursor = finalCursor;
+      s2.lastReturnedVal = finalVal;
+      s2.activeLine = "nextRet";
+      isAnimating = false;
+      pendingFinish = null;
+      if (onDoneExtra) onDoneExtra();
+      render();
+    };
+
+    pendingFinish = applyFinal;
+    isAnimating = true;
+    s2.errLine = null;
+    s2.activeLine = "nextLret";
+    render();
+    schedule(() => {
+      s2.lastRet = finalLastRet;
+      s2.activeLine = "nextInc";
+      render();
+      schedule(applyFinal, 420);
+    }, 320);
+  }
+
+  function step2CheckRoundPick() {
+    const s2 = state;
+    if (s2.pickedTile === null || s2.pickedGap === null) return;
+    const expectedTile = s2.cursor;
+    const expectedGap = s2.cursor + 1;
+    const tileOk = s2.pickedTile === expectedTile;
+    const gapOk = s2.pickedGap === expectedGap;
+    const val = s2.data[expectedTile];
+    const bothOk = tileOk && gapOk;
+
+    s2.checkedResult = {
+      tileOk,
+      gapOk,
+      pickedTile: s2.pickedTile,
+      pickedGap: s2.pickedGap,
+      expectedTile,
+      expectedGap
+    };
+
+    s2.barResult = bothOk
+      ? { kind: "ok", text: `\u2713 Correct: returns ${val}, gap ${expectedGap}` }
+      : { kind: "err", text: `\u2717 Answer: returns ${val}, gap ${expectedGap}` };
+
+    s2.feedback = bothOk
+      ? {
+          kind: "ok",
+          main: `Correct! next() returns ${val} and moves the gap to slot ${expectedGap}.`,
+          sub: ""
+        }
+      : {
+          kind: "info",
+          main: `Answer: returns ${val}, gap moves to slot ${expectedGap}.`,
+          sub: "next() moves to the next gap and returns the element it hopped over."
+        };
+
+    animateStep2Next(s2, () => {
+      s2.pickedTile = null;
+      s2.pickedGap = null;
+      s2.doneRounds = Math.min(4, s2.doneRounds + 1);
+      // Keep s2.checkedResult visible until the student's next tap
+      if (s2.round < 3) {
+        s2.round += 1;
+      } else {
+        s2.round = 4;
+        s2.finalPhase = "hasNext";
+      }
+    });
+  }
+
+  function renderStep2UserHtml() {
+    const s2 = state;
+    userHtmlWrap.innerHTML = "";
+    const wrap = document.createElement("div");
+    wrap.className = "step2-strip-wrap";
+
+    const isInteractive = s2.round <= 3 && !isAnimating;
+    const makeGapBtn = (g, withTick) => {
+      const gb = document.createElement("button");
+      gb.type = "button";
+      gb.className = "u-gap-btn";
+      gb.setAttribute("aria-label", `Gap slot ${g}`);
+      gb.disabled = !isInteractive;
+
+      if (withTick) {
+        const tick = document.createElement("span");
+        tick.className = "u-gap-tick";
+        tick.setAttribute("aria-hidden", "true");
+        gb.appendChild(tick);
+      }
+
+      if (s2.checkedResult) {
+        if (g === s2.checkedResult.expectedGap) gb.classList.add("right");
+        else if (g === s2.checkedResult.pickedGap) gb.classList.add("wrong");
+      } else if (s2.pickedGap === g) {
+        gb.classList.add("selected");
+      }
+
+      if (s2.cursor === g) {
+        gb.classList.add("active-gap");
+        const bar = document.createElement("span");
+        bar.className = "u-caret-bar";
+        const tag = document.createElement("span");
+        tag.className = "u-gap-tag";
+        tag.textContent = "gap";
+        gb.appendChild(bar);
+        gb.appendChild(tag);
+      } else {
+        const lbl = document.createElement("span");
+        lbl.textContent = String(g);
+        gb.appendChild(lbl);
+      }
+
+      gb.addEventListener("click", () => {
+        if (!isInteractive) return;
+        s2.checkedResult = null;
+        s2.pickedGap = g;
+        if (s2.pickedTile !== null && s2.pickedGap !== null) {
+          step2CheckRoundPick();
+        } else {
+          s2.barResult = null;
+          s2.feedback = {
+            kind: "info",
+            main: `Gap slot ${g} selected. Now tap the element tile that next() returns.`,
+            sub: ""
+          };
+          render();
+        }
+      });
+      return gb;
+    };
+
+    const makeTileBtn = (i) => {
+      const tb = document.createElement("button");
+      tb.type = "button";
+      tb.className = "u-tile-btn";
+      tb.textContent = s2.data[i];
+      tb.setAttribute("aria-label", `Element ${s2.data[i]} at index ${i}`);
+      tb.disabled = !isInteractive;
+
+      if (s2.checkedResult) {
+        if (i === s2.checkedResult.expectedTile) tb.classList.add("right");
+        else if (i === s2.checkedResult.pickedTile) tb.classList.add("wrong");
+      } else if (s2.pickedTile === i) {
+        tb.classList.add("selected");
+      } else if (s2.lastRet === i) {
+        tb.classList.add("last-ret");
+      }
+
+      tb.addEventListener("click", () => {
+        if (!isInteractive) return;
+        s2.checkedResult = null;
+        s2.pickedTile = i;
+        if (s2.pickedTile !== null && s2.pickedGap !== null) {
+          step2CheckRoundPick();
+        } else {
+          s2.barResult = null;
+          s2.feedback = {
+            kind: "info",
+            main: `Tile ${s2.data[i]} selected. Now tap the gap where the cursor ends up.`,
+            sub: ""
+          };
+          render();
+        }
+      });
+      return tb;
+    };
+
+    // Inline row (>= 540px)
+    const inlineRow = document.createElement("div");
+    inlineRow.className = "step2-inline-row";
+    for (let i = 0; i < s2.data.length; i++) {
+      inlineRow.appendChild(makeGapBtn(i, false));
+      inlineRow.appendChild(makeTileBtn(i));
+    }
+    inlineRow.appendChild(makeGapBtn(s2.data.length, false));
+    wrap.appendChild(inlineRow);
+
+    // Brick 2-row layout (< 540px): identical 56px horizontal step in both rows
+    const stagger = document.createElement("div");
+    stagger.className = "step2-stagger";
+    const tRow = document.createElement("div");
+    tRow.className = "step2-tiles-row";
+    for (let i = 0; i < s2.data.length; i++) {
+      tRow.appendChild(makeTileBtn(i));
+    }
+    const gRow = document.createElement("div");
+    gRow.className = "step2-gaps-row";
+    for (let g = 0; g <= s2.data.length; g++) {
+      gRow.appendChild(makeGapBtn(g, true));
+    }
+    stagger.appendChild(tRow);
+    stagger.appendChild(gRow);
+    wrap.appendChild(stagger);
+
+    userHtmlWrap.appendChild(wrap);
+  }
+
+  function step2PickFinalHasNext(ans) {
+    const s2 = state;
+    if (isAnimating) return;
+    s2.checkedResult = null;
+    s2.errLine = null;
+    s2.activeLine = "hasNext";
+    const ok = ans === true;
+    s2.barResult = ok
+      ? { kind: "ok", text: "\u2713 Correct: hasNext() is true" }
+      : { kind: "err", text: "\u2717 Answer: true (3 < 4)" };
+    s2.feedback = ok
+      ? {
+          kind: "ok",
+          main: "Correct! cursor (3) < n (4), so hasNext() is true. next() hops over D to slot 4.",
+          sub: ""
+        }
+      : {
+          kind: "info",
+          main: "Answer: true. cursor is 3 and n is 4 (3 < 4), so next() still hops over D to slot 4.",
+          sub: ""
+        };
+
+    const startNextAfterPause = () => {
+      pendingFinish = null;
+      isAnimating = false;
+      animateStep2Next(s2, () => {
+        s2.finalPhase = "next";
+      });
+    };
+
+    const pauseMs = animDuration(700);
+    if (pauseMs === 0) {
+      startNextAfterPause();
+      return;
+    }
+
+    isAnimating = true;
+    pendingFinish = () => {
+      s2.lastRet = 3;
+      s2.cursor = 4;
+      s2.lastReturnedVal = s2.data[3];
+      s2.activeLine = "nextRet";
+      s2.finalPhase = "next";
+      isAnimating = false;
+      pendingFinish = null;
+      render();
+    };
+    render();
+    schedule(startNextAfterPause, 700);
+  }
+
+  function step2PickFinalNext(choice) {
+    const s2 = state;
+    if (isAnimating) return;
+    s2.checkedResult = null;
+    s2.endChecked = choice;
+    s2.activeLine = null;
+    s2.errLine = "nextNse";
+    s2.doneRounds = 4;
+    s2.done = true;
+    s2.round = 5;
+    const ok = choice === "NoSuchElementException";
+    s2.barResult = ok
+      ? { kind: "ok", text: "\u2713 Correct: NoSuchElementException" }
+      : { kind: "err", text: "\u2717 Answer: NoSuchElementException" };
+    s2.feedback = ok
+      ? {
+          kind: "ok",
+          main: "Done \u2713 NoSuchElementException! next() returns the element it hopped over and moves the gap one step right. Inside, the gap is just the int cursor.",
+          sub: "cursor >= n (4 >= 4) throws NoSuchElementException."
+        }
+      : {
+          kind: "info",
+          main: "Done \u2713 Answer: NoSuchElementException. next() returns the element it hopped over and moves the gap one step right. Inside, the gap is just the int cursor.",
+          sub: "At cursor == n (4 == 4), there is no element after the gap, so Java throws NoSuchElementException."
+        };
+    render();
+  }
+
+  // ====================================================================
+  // STEP 3: "Same calls, different insides"
+  // ====================================================================
+  function step3AnimateBoth(onFinishExtra) {
+    const s3 = state;
+    const nextLastRet = s3.cursor;
+    const nextCursor = s3.cursor + 1;
+    const val = s3.data[nextLastRet];
+
+    const applyFinal = () => {
+      s3.lastRet = nextLastRet;
+      s3.cursor = nextCursor;
+      s3.lastReturnedVal = val;
+      s3.activeLineArray = "nextRet";
+      s3.activeLineLinked = "lret";
+      isAnimating = false;
+      pendingFinish = null;
+      if (onFinishExtra) onFinishExtra(val);
+      render();
+    };
+
+    pendingFinish = applyFinal;
+    isAnimating = true;
+    s3.errLineArray = null;
+    s3.errLineLinked = null;
+    s3.activeLineArray = "nextInc";
+    s3.activeLineLinked = "ladv";
+    render();
+    schedule(applyFinal, 460);
+  }
+
+  function step3HandleNextBtn() {
+    const s3 = state;
+    if (isAnimating) return;
+    s3.lastReveal = null;
+
+    if (s3.cursor >= s3.data.length) {
+      s3.activeLineArray = null;
+      s3.activeLineLinked = null;
+      s3.errLineArray = "nextNse";
+      s3.errLineLinked = "lnse";
+      s3.barResult = { kind: "err", text: "\u2717 NoSuchElementException" };
+      s3.feedback = {
+        kind: "exception",
+        main: "EXCEPTION: NoSuchElementException",
+        sub: "Array: cursor >= n (4 >= 4). Linked: nextNode == null."
+      };
+      render();
+      return;
+    }
+
+    if (s3.predictCount < 2) {
+      const expCursor = String(s3.cursor + 1);
+      const expNode = s3.cursor + 1 < s3.data.length ? s3.data[s3.cursor + 1] : "null";
+      s3.barResult = null;
+      s3.pendingPredict = {
+        type: "next2",
+        question: `Call ${s3.predictCount + 1}: it.next() is called. Where do both insides end up?`,
+        selected: [null, null],
+        revealed: false,
+        rows: [
+          {
+            label: "cursor becomes:",
+            correct: expCursor,
+            options: ["0", "1", "2", "3", "4"].map((v) => ({ label: v, value: v }))
+          },
+          {
+            label: "nextNode points to:",
+            correct: expNode,
+            options: ["A", "B", "C", "D", "null"].map((v) => ({ label: v, value: v }))
+          }
+        ],
+        onDone: (sel) => {
+          s3.predictCount += 1;
+          s3.progressCount = Math.min(3, s3.progressCount + 1);
+          const ok = sel[0] === expCursor && sel[1] === expNode;
+          const retVal = s3.data[s3.cursor];
+          s3.barResult = ok
+            ? { kind: "ok", text: `\u2713 Correct: cursor ${expCursor}, nextNode ${expNode}` }
+            : { kind: "err", text: `\u2717 Answer: cursor ${expCursor}, nextNode ${expNode}` };
+          s3.feedback = ok
+            ? {
+                kind: "ok",
+                main: `Correct! next() returns ${retVal}; cursor becomes ${expCursor} and nextNode points to ${expNode}.`,
+                sub: ""
+              }
+            : {
+                kind: "info",
+                main: `Answer: cursor becomes ${expCursor}, nextNode points to ${expNode}.`,
+                sub: `next() returns ${retVal}, moves the gap right by one, and advances both cursor and nextNode.`
+              };
+          s3.lastReveal = {
+            rows: s3.pendingPredict.rows,
+            selected: [...sel]
+          };
+          s3.pendingPredict = null;
+          step3AnimateBoth();
+        }
+      };
+      render();
+      return;
+    }
+
+    step3AnimateBoth((val) => {
+      if (s3.cursor === s3.data.length) {
+        s3.barResult = null;
+        s3.pendingPredict = {
+          type: "endHasNext",
+          question: "Reached the end (cursor = 4, nextNode = null). hasNext() returns?",
+          selected: [null],
+          revealed: false,
+          rows: [
+            {
+              label: "hasNext():",
+              correct: "false",
+              options: [
+                { label: "true", value: "true" },
+                { label: "false", value: "false" }
+              ]
+            }
+          ],
+          onDone: (sel) => {
+            s3.progressCount = 3;
+            s3.done = true;
+            s3.activeLineArray = "hasNext";
+            s3.activeLineLinked = "lhas";
+            const ok = sel[0] === "false";
+            s3.barResult = ok
+              ? { kind: "ok", text: "\u2713 Correct: hasNext() is false" }
+              : { kind: "err", text: "\u2717 Answer: false (cursor == n)" };
+            s3.lastReveal = {
+              rows: s3.pendingPredict.rows,
+              selected: [...sel]
+            };
+            s3.pendingPredict = null;
+            s3.feedback = ok
+              ? {
+                  kind: "ok",
+                  main: "Done \u2713 Same calls, same gap for the user. Inside: an index in an array, or a pointer to a node.",
+                  sub: "Array: cursor == n (4 == 4). Linked: nextNode == null."
+                }
+              : {
+                  kind: "info",
+                  main: "Done \u2713 Answer: false. Same calls, same gap for the user. Inside: an index in an array, or a pointer to a node.",
+                  sub: "Array: cursor == n (4 == 4). Linked: nextNode == null."
+                };
+            render();
+          }
+        };
+        s3.feedback = {
+          kind: "info",
+          main: `next() returned ${val}. Now both iterators reached the end.`,
+          sub: ""
+        };
+      } else {
+        s3.barResult = { kind: "ok", text: `\u2713 next() returned ${val}` };
+        s3.feedback = {
+          kind: "ok",
+          main: `next() returned ${val}. cursor = ${s3.cursor}, nextNode = ${s3.cursor < 4 ? "Node(" + s3.data[s3.cursor] + ")" : "null"}.`,
+          sub: ""
+        };
+      }
+    });
+  }
+
+  function step3HandleHasNextBtn() {
+    const s3 = state;
+    if (isAnimating) return;
+    s3.errLineArray = null;
+    s3.errLineLinked = null;
+    s3.activeLineArray = "hasNext";
+    s3.activeLineLinked = "lhas";
+    const res = s3.cursor < s3.data.length;
+    s3.barResult = { kind: "ok", text: `\u2713 hasNext() returns ${res}` };
+    s3.feedback = {
+      kind: res ? "ok" : "info",
+      main: res
+        ? `hasNext() returns true (cursor ${s3.cursor} < 4; nextNode = Node(${s3.data[s3.cursor]})).`
+        : "hasNext() returns false (Array: cursor == n; Linked: nextNode == null).",
+      sub: ""
+    };
+    render();
+  }
+
+  // ====================================================================
+  // STEP 4: "Fix the bug in remove()"
+  // ====================================================================
+  function initStep4Sim() {
+    const s4 = state;
+    s4.simState = {
+      data: ["A", "B", "C", "D"],
+      cursor: 0,
+      lastRet: -1,
+      displayItems: [
+        { val: "A", status: "active", origIdx: 0 },
+        { val: "B", status: "active", origIdx: 1 },
+        { val: "C", status: "active", origIdx: 2 },
+        { val: "D", status: "active", origIdx: 3 }
+      ],
+      done: false,
+      stepCount: 0
+    };
+    s4.data = [...s4.simState.data];
+    s4.displayItems = s4.simState.displayItems.map((x) => ({ ...x }));
+    s4.cursor = 0;
+    s4.lastRet = -1;
+    s4.lastReturnedVal = null;
+    s4.errLine = null;
+    s4.activeLine = "hasNext";
+  }
+
+  function step4RunOneIteration() {
+    const s4 = state;
+    if (!s4.simState) initStep4Sim();
+    const sim = s4.simState;
+    if (sim.done) return true;
+
+    if (sim.cursor >= sim.data.length) {
+      // Loop ends; any remaining active elements were skipped!
+      sim.displayItems.forEach((it) => {
+        if (it.status === "active") it.status = "skipped";
+      });
+      sim.done = true;
+      s4.data = [...sim.data];
+      s4.displayItems = sim.displayItems.map((x) => ({ ...x }));
+      s4.cursor = sim.cursor;
+      s4.lastRet = -1;
+      s4.lastReturnedVal = null;
+      s4.activeLine = "hasNext";
+
+      if (s4.selectedLine === "fix") {
+        s4.fixedCorrect = true;
+        s4.remBackJustRevealed = true;
+        s4.activeLine = "remBack";
+        s4.barResult = { kind: "ok", text: "\u2713 List is empty" };
+        s4.feedback = {
+          kind: "ok",
+          main: "Correct \u2713 cursor = lastRet keeps the gap in the right place after elements slide left.",
+          sub: "All 4 elements were removed and the list is empty."
+        };
+        if (animDuration(650) > 0) {
+          schedule(() => {
+            s4.remBackJustRevealed = false;
+            if (currentStep === 4) renderCodePanel();
+          }, 650);
+        }
+      } else {
+        const leftStr = sim.data.join(" ");
+        s4.barResult = { kind: "err", text: `\u2717 Leftover: ${leftStr}` };
+        s4.feedback = {
+          kind: "info",
+          main: `The loop should empty the list, but [${leftStr}] are left. After a remove, the elements slide left, so the gap must move back to where the removed element was.`,
+          sub: "Pick another line for remove() and test again."
+        };
+      }
+      return true;
+    }
+
+    // Perform one iteration: next() then remove() with student's chosen line
+    sim.lastRet = sim.cursor;
+    sim.cursor += 1;
+    const remIdx = sim.lastRet;
+    const removedVal = sim.data[remIdx];
+
+    // Mark removed in displayItems (the remIdx-th non-removed item)
+    let seen = 0;
+    for (let i = 0; i < sim.displayItems.length; i++) {
+      if (sim.displayItems[i].status !== "removed") {
+        if (seen === remIdx) {
+          sim.displayItems[i].status = "removed";
+          break;
+        }
+        seen++;
+      }
+    }
+
+    // Remove from array (shift remaining left)
+    sim.data.splice(remIdx, 1);
+
+    // Apply student's cursor line
+    if (s4.selectedLine === "fix") {
+      sim.cursor = sim.lastRet;
+    } else if (s4.selectedLine === "inc") {
+      sim.cursor = sim.cursor + 1;
+    } // else "empty": cursor unchanged
+
+    // Mark any non-removed item whose current array index < sim.cursor as skipped!
+    let curActiveIdx = 0;
+    for (let i = 0; i < sim.displayItems.length; i++) {
+      if (sim.displayItems[i].status !== "removed") {
+        if (curActiveIdx < sim.cursor) {
+          sim.displayItems[i].status = "skipped";
+        }
+        curActiveIdx++;
+      }
+    }
+
+    sim.lastRet = -1;
+    sim.stepCount += 1;
+
+    s4.data = [...sim.data];
+    s4.displayItems = sim.displayItems.map((x) => ({ ...x }));
+    s4.cursor = sim.cursor;
+    s4.lastRet = -1;
+    s4.lastReturnedVal = null;
+    s4.activeLine = s4.selectedLine === "fix" ? "remBack" : "remCall";
+    s4.barResult = { kind: "ok", text: `Removed ${removedVal}, cursor = ${sim.cursor}` };
+    s4.feedback = {
+      kind: "info",
+      main: `Iteration ${sim.stepCount}: next() returned ${removedVal}, remove() deleted it; cursor is now ${sim.cursor}.`,
+      sub: ""
+    };
+
+    // Check immediately if next hasNext() ends the loop
+    if (sim.cursor >= sim.data.length) {
+      sim.done = true;
+      if (s4.selectedLine === "fix") {
+        s4.fixedCorrect = true;
+        s4.remBackJustRevealed = true;
+        s4.activeLine = "remBack";
+        s4.barResult = { kind: "ok", text: "\u2713 List is empty" };
+        s4.feedback = {
+          kind: "ok",
+          main: "Correct \u2713 cursor = lastRet keeps the gap in the right place after elements slide left.",
+          sub: "All 4 elements were removed and the list is empty."
+        };
+        if (animDuration(650) > 0) {
+          schedule(() => {
+            s4.remBackJustRevealed = false;
+            if (currentStep === 4) renderCodePanel();
+          }, 650);
+        }
+      } else {
+        const leftStr = sim.data.join(" ");
+        s4.barResult = { kind: "err", text: `\u2717 Leftover: ${leftStr}` };
+        s4.feedback = {
+          kind: "info",
+          main: `The loop should empty the list, but [${leftStr}] are left. After a remove, the elements slide left, so the gap must move back to where the removed element was.`,
+          sub: "Pick another line for remove() and test again."
+        };
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function step4RunFullTest() {
+    const s4 = state;
+    if (!s4.selectedLine || isAnimating) return;
+    initStep4Sim();
+
+    const finishAll = () => {
+      while (!s4.simState.done) {
+        step4RunOneIteration();
+      }
+      s4.testRunning = false;
+      isAnimating = false;
+      pendingFinish = null;
+      render();
+    };
+
+    if (animDuration(600) === 0) {
+      finishAll();
+      return;
+    }
+
+    s4.testRunning = true;
+    isAnimating = true;
+    pendingFinish = finishAll;
+    render();
+
+    const tick = () => {
+      const done = step4RunOneIteration();
+      render();
+      if (done) {
+        s4.testRunning = false;
+        isAnimating = false;
+        pendingFinish = null;
+        render();
+      } else {
+        schedule(tick, 600);
+      }
+    };
+    schedule(tick, 500);
+  }
+
+  function step4StepTest() {
+    const s4 = state;
+    if (!s4.selectedLine || isAnimating) return;
+    if (!s4.simState || s4.simState.done) {
+      initStep4Sim();
+    }
+    step4RunOneIteration();
+    render();
+  }
+
+  function step4StartPart2() {
+    const s4 = state;
+    s4.phase = "part2";
+    s4.remBackJustRevealed = false;
+    s4.data = ["B", "C", "D"];
+    s4.displayItems = [
+      { val: "A", status: "removed" },
+      { val: "B", status: "active" },
+      { val: "C", status: "active" },
+      { val: "D", status: "active" }
+    ];
+    s4.cursor = 0;
+    s4.lastRet = -1;
+    s4.lastReturnedVal = null;
+    s4.activeLine = "remReset";
+    s4.errLine = null;
+    s4.barResult = null;
+    s4.feedback = {
+      kind: "info",
+      main: "Fresh iterator called next() (returned A) and remove() (deleted A). Now lastRet = -1.",
+      sub: ""
+    };
+    render();
+  }
+
+  function step4AnswerPart2(choice) {
+    const s4 = state;
+    s4.part2Answered = choice;
+    s4.part2Done = true;
+    s4.done = true;
+    s4.phase = "done";
+    s4.activeLine = null;
+    s4.errLine = "remIse";
+    const ok = choice === "IllegalStateException";
+    s4.barResult = ok
+      ? { kind: "ok", text: "\u2713 Correct: IllegalStateException" }
+      : { kind: "err", text: "\u2717 Answer: IllegalStateException" };
+    s4.feedback = ok
+      ? {
+          kind: "ok",
+          main: "Done \u2713 IllegalStateException! remove() deletes the last returned element, moves the gap back, and needs a new next() before the next remove().",
+          sub: "remove() only removes the last element hopped over by next(); lastRet = -1 means there is nothing to remove, so two remove()s in a row throw."
+        }
+      : {
+          kind: "info",
+          main: "Done \u2713 Answer: IllegalStateException. remove() deletes the last returned element, moves the gap back, and needs a new next() before the next remove().",
+          sub: "remove() only removes the last element hopped over by next(); lastRet = -1 means there is nothing to remove, so two remove()s in a row throw."
+        };
+    render();
+  }
+
+  // ====================================================================
+  // STEP 5: "Fail-fast: run the programs"
+  // ====================================================================
+  function step5SelectProgram(idx) {
+    if (isAnimating) return;
+    const savedDone = state.done;
+    const savedMap = state.completedProgs;
+    Object.assign(state, makeStep5RunState(idx));
+    state.completedProgs = savedMap;
+    state.done = savedDone;
+    render();
+  }
+
+  function step5RunCurrentLine(prediction) {
+    const s5 = state;
+    if (isAnimating || s5.progDone) return;
+    const prog = STEP5_PROGRAMS[s5.progIdx];
+    const line = prog.lines[s5.lineIdx];
+    const actualIsException = line.kind === "predict" && line.expect === "exception";
+    const predictedRight = line.kind === "setup" ? true : (prediction === line.expect);
+
+    const finishLine = (fb, statusKind, errId, actId, barRes) => {
+      s5.lineStatuses[s5.lineIdx] = statusKind;
+      s5.errLine = errId;
+      s5.activeLine = actId;
+      s5.barResult = barRes || null;
+      s5.lastPredict = line.kind === "predict" ? {
+        lineIdx: s5.lineIdx,
+        chosen: prediction,
+        correct: line.expect
+      } : null;
+
+      s5.lineIdx += 1;
+      if (s5.lineIdx >= prog.lines.length || actualIsException) {
+        s5.progDone = true;
+        s5.completedProgs[prog.id] = true;
+        if (Object.keys(s5.completedProgs).length === STEP5_PROGRAMS.length) {
+          s5.done = true;
+        }
+        s5.feedback = {
+          kind: actualIsException ? "exception" : fb.kind,
+          main: fb.main,
+          sub: prog.takeaway
+        };
+      } else {
+        s5.feedback = fb;
+      }
+      isAnimating = false;
+      pendingFinish = null;
+      render();
+    };
+
+    if (line.op === "init") {
+      s5.expectedModCount = s5.modCount;
+      finishLine(
+        { kind: "ok", main: `L.iterator() created it with expectedModCount = ${s5.expectedModCount}.`, sub: "" },
+        "done",
+        null,
+        "expInit",
+        { kind: "ok", text: `\u2713 expectedModCount = ${s5.expectedModCount}` }
+      );
+      return;
+    }
+
+    if (line.op === "declS") {
+      finishLine(
+        { kind: "ok", main: "Declared local variable s for the loop.", sub: "" },
+        "done",
+        null,
+        "expInit",
+        { kind: "ok", text: "\u2713 Declared String s" }
+      );
+      return;
+    }
+
+    if (line.op === "hasNext") {
+      const res = s5.cursor < s5.data.length;
+      const main = predictedRight
+        ? `Correct! it.hasNext() returns ${res} (cursor ${s5.cursor} < n ${s5.data.length}).`
+        : `Answer: Runs fine (returns ${res}).`;
+      finishLine(
+        {
+          kind: "ok",
+          main,
+          sub: "hasNext() only compares cursor and n; it does not check modCount."
+        },
+        "done",
+        null,
+        "hasNext",
+        {
+          kind: predictedRight ? "ok" : "err",
+          text: predictedRight ? `\u2713 Correct: hasNext() is ${res}` : `\u2717 Answer: fine (${res})`
+        }
+      );
+      return;
+    }
+
+    if (line.op === "next") {
+      if (s5.modCount !== s5.expectedModCount) {
+        const prefix = predictedRight ? "Correct! " : "Exception! ";
+        const msg = prog.id === "p4"
+          ? `${prefix}ConcurrentModificationException (${s5.modCount} != ${s5.expectedModCount}). Changing the list with the list's own methods inside a for-each breaks the iterator. Use an explicit iterator and it.remove() instead. (Remember step 1: for-each uses it.next().)`
+          : `${prefix}ConcurrentModificationException (${s5.modCount} != ${s5.expectedModCount}) thrown inside checkForChange().`;
+        const applyEx = () => finishLine(
+          { kind: "exception", main: msg, sub: "" },
+          "err",
+          "chkThrow",
+          null,
+          { kind: "err", text: "\u2717 ConcurrentModificationException" }
+        );
+        isAnimating = true;
+        pendingFinish = applyEx;
+        s5.activeLine = "nextChk";
+        render();
+        schedule(applyEx, 350);
+        return;
+      }
+      const retIdx = s5.cursor;
+      const retVal = s5.data[retIdx];
+      const applyOk = () => {
+        s5.lastRet = retIdx;
+        s5.cursor = retIdx + 1;
+        s5.lastReturnedVal = retVal;
+        const main = predictedRight
+          ? `Correct! it.next() checked ${s5.modCount} == ${s5.expectedModCount} and returned "${retVal}".`
+          : `Answer: Runs fine (returns "${retVal}"). Counters match (${s5.modCount} == ${s5.expectedModCount}).`;
+        finishLine(
+          { kind: "ok", main, sub: "" },
+          "done",
+          null,
+          "nextRet",
+          {
+            kind: predictedRight ? "ok" : "err",
+            text: predictedRight ? `\u2713 Correct: returns ${retVal}` : `\u2717 Answer: fine (${retVal})`
+          }
+        );
+      };
+      isAnimating = true;
+      pendingFinish = applyOk;
+      s5.activeLine = "nextChk";
+      render();
+      schedule(applyOk, 350);
+      return;
+    }
+
+    if (line.op === "set1Z") {
+      s5.data[1] = "Z";
+      if (s5.lastRet === 1) s5.lastReturnedVal = "Z";
+      const main = predictedRight
+        ? 'Correct! L.set(1, "Z") replaces element 1, so modCount stays 4.'
+        : 'Answer: Runs fine. set() does not change the list structure, so modCount stays 4.';
+      finishLine(
+        { kind: "ok", main, sub: "" },
+        "done",
+        null,
+        "expInit",
+        {
+          kind: predictedRight ? "ok" : "err",
+          text: predictedRight ? "\u2713 Correct: modCount stays 4" : "\u2717 Answer: fine (modCount 4)"
+        }
+      );
+      return;
+    }
+
+    if (line.op === "itRemove") {
+      const idx = s5.lastRet;
+      const val = s5.data[idx];
+      const applyRem = () => {
+        s5.data.splice(idx, 1);
+        s5.cursor = idx;
+        s5.lastRet = -1;
+        s5.lastReturnedVal = null;
+        s5.modCount += 1;
+        s5.expectedModCount = s5.modCount;
+        const main = predictedRight
+          ? `Correct! it.remove() deleted "${val}", set modCount = 5, and updated expectedModCount = 5.`
+          : `Answer: Runs fine. it.remove() deleted "${val}" and updated expectedModCount to match modCount (5).`;
+        finishLine(
+          { kind: "ok", main, sub: "" },
+          "done",
+          null,
+          "remSync",
+          {
+            kind: predictedRight ? "ok" : "err",
+            text: predictedRight ? "\u2713 Correct: both counters 5" : "\u2717 Answer: fine (both 5)"
+          }
+        );
+      };
+      isAnimating = true;
+      pendingFinish = applyRem;
+      s5.activeLine = "remCall";
+      render();
+      schedule(applyRem, 420);
+      return;
+    }
+
+    if (line.op === "insert2X") {
+      s5.data.splice(2, 0, "X");
+      s5.modCount += 1;
+      const main = predictedRight
+        ? 'Correct! L.insert(2, "X") runs fine (modCount = 5, expectedModCount = 4).'
+        : 'Answer: Runs fine! insert() does not throw; it just increments modCount to 5.';
+      finishLine(
+        {
+          kind: "ok",
+          main,
+          sub: "insert() does not tell the iterator. The check only happens inside next() and remove()."
+        },
+        "done",
+        null,
+        "chkIf",
+        {
+          kind: predictedRight ? "ok" : "err",
+          text: predictedRight ? "\u2713 Correct: fine (modCount 5 != 4)" : "\u2717 Answer: fine (modCount 5)"
+        }
+      );
+      return;
+    }
+
+    if (line.op === "printSize") {
+      s5.unusedMode = true;
+      const main = predictedRight
+        ? "Correct! Prints 5 with no exception."
+        : "Answer: Runs fine (prints 5). No iterator method was called.";
+      finishLine(
+        {
+          kind: "ok",
+          main,
+          sub: "A change is only found when the iterator is used after it. If the iterator is not used anymore, the change is legal."
+        },
+        "done",
+        null,
+        "chkIf",
+        {
+          kind: predictedRight ? "ok" : "err",
+          text: predictedRight ? "\u2713 Correct: prints 5, no exception" : "\u2717 Answer: fine (unused)"
+        }
+      );
+      return;
+    }
+
+    if (line.op === "listRemove1") {
+      s5.data.splice(1, 1);
+      s5.modCount += 1;
+      const main = predictedRight
+        ? "Correct! L.remove(1) deletes B right now (modCount = 5, expectedModCount = 4)."
+        : "Answer: Runs fine right now! L.remove(1) deletes B and sets modCount = 5 without checking expectedModCount.";
+      finishLine(
+        {
+          kind: "ok",
+          main,
+          sub: "The list's own remove() does not check or update the hidden iterator."
+        },
+        "done",
+        null,
+        "chkIf",
+        {
+          kind: predictedRight ? "ok" : "err",
+          text: predictedRight ? "\u2713 Correct: fine (modCount 5)" : "\u2717 Answer: fine (modCount 5)"
+        }
+      );
+    }
+  }
+
+  // ====================================================================
+  // Render Step 2..5
+  // ====================================================================
+  function setPromptAndBarStatus(promptText, defaultHint) {
+    if (promptText) {
+      taskPrompt.hidden = false;
+      taskPrompt.textContent = promptText;
+      actionPrompt.hidden = false;
+      actionPrompt.textContent = promptText;
+    } else {
+      taskPrompt.hidden = true;
+      taskPrompt.textContent = "";
+      actionPrompt.hidden = true;
+      actionPrompt.textContent = "";
+    }
+    if (state.barResult && state.barResult.text) {
+      barStatus.textContent = state.barResult.text;
+      barStatus.className = state.barResult.kind === "ok"
+        ? "bar-status ok"
+        : state.barResult.kind === "err"
+          ? "bar-status err"
+          : "bar-status";
+    } else {
+      barStatus.textContent = defaultHint || "";
+      barStatus.className = "bar-status";
+    }
+  }
+
+  function renderStateStrip() {
+    if (currentStep !== 4 && currentStep !== 5) {
+      stateStrip.hidden = true;
+      stateStrip.innerHTML = "";
+      return;
+    }
+    stateStrip.hidden = false;
+    stateStrip.innerHTML = "";
+    const prev = state.prevStrip || {};
+    const nextSnap = {};
+    const animateChange = !reducedMotionQuery.matches;
+
+    const addChip = (key, text, cls) => {
+      nextSnap[key] = text;
+      const el = document.createElement("span");
+      el.className = `state-chip ${cls || ""}`.trim();
+      el.textContent = text;
+      if (animateChange && prev[key] !== undefined && prev[key] !== text) {
+        el.classList.add("changed");
+      }
+      stateStrip.appendChild(el);
+    };
+
+    if (currentStep === 4) {
+      const listTxt = state.data.length > 0 ? state.data.join(" ") : "(empty)";
+      addChip("cursor", `cursor = ${state.cursor}`, "");
+      addChip("lastRet", `lastRet = ${state.lastRet}`, "");
+      addChip("list", `list: ${listTxt}`, "");
+    } else {
+      addChip("cursor", `cursor = ${state.cursor}`, "");
+      addChip("lastRet", `lastRet = ${state.lastRet}`, "");
+      addChip("mod", `modCount = ${state.modCount}`, "");
+      if (state.expectedModCount === null) {
+        addChip("exp", "expectedModCount = \u2014", "");
+      } else if (state.modCount === state.expectedModCount) {
+        addChip("exp", `expectedModCount = ${state.expectedModCount} \u2713`, "ok");
+      } else if (state.unusedMode) {
+        addChip("exp", `expectedModCount = ${state.expectedModCount} (unused)`, "warn");
+      } else {
+        addChip("exp", `expectedModCount = ${state.expectedModCount} \u2717`, "err");
+      }
+    }
+    state.prevStrip = nextSnap;
+  }
+
+  function renderStep2() {
+    const s2 = state;
+    const progTxt = s2.done ? "Done \u2713" : `${s2.doneRounds} / 4`;
+    progressPill.textContent = progTxt;
+    progressPill.classList.toggle("done", s2.done);
+
+    taskExtra.innerHTML = "";
+    taskInlineControls.hidden = true;
+    taskInlineControls.innerHTML = "";
+    userHtmlWrap.hidden = false;
+    userSvgWrap.hidden = true;
+    singleInsideCard.hidden = false;
+    dualInsideWrap.hidden = true;
+
+    renderStep2UserHtml();
+    renderArrayInsideSvg(insideSvgWrap, {
+      data: s2.data,
+      cursor: s2.cursor,
+      lastRet: s2.lastRet,
+      showMod: false,
+      caretAlert: s2.errLine === "nextNse"
+    });
+
+    actionControls.innerHTML = "";
+
+    if (s2.round <= 3) {
+      if (s2.pickedTile === null && s2.pickedGap === null) {
+        setPromptAndBarStatus(
+          "it.next() is called. Tap the returned tile, then tap the new gap.",
+          "Tap tile & gap"
+        );
+      } else if (s2.pickedTile !== null && s2.pickedGap === null) {
+        setPromptAndBarStatus(
+          `Picked ${s2.data[s2.pickedTile]}. Now tap the gap where the cursor ends up.`,
+          `Picked ${s2.data[s2.pickedTile]} \u2014 tap gap`
+        );
+      } else {
+        setPromptAndBarStatus(
+          `Picked gap ${s2.pickedGap}. Now tap the tile returned by next().`,
+          `Picked gap ${s2.pickedGap} \u2014 tap tile`
+        );
+      }
+    } else if (s2.round === 4) {
+      const row = document.createElement("div");
+      row.className = "controls-bar";
+      if (s2.finalPhase === "hasNext") {
+        setPromptAndBarStatus(
+          "it.hasNext() is called (cursor = 3, n = 4). true or false?",
+          "it.hasNext() \u2192 ?"
+        );
+        const bT = document.createElement("button");
+        bT.type = "button";
+        bT.className = "choice-btn";
+        bT.textContent = "true";
+        bT.disabled = isAnimating;
+        bT.addEventListener("click", () => step2PickFinalHasNext(true));
+        const bF = document.createElement("button");
+        bF.type = "button";
+        bF.className = "choice-btn";
+        bF.textContent = "false";
+        bF.disabled = isAnimating;
+        bF.addEventListener("click", () => step2PickFinalHasNext(false));
+        row.appendChild(bT);
+        row.appendChild(bF);
+      } else {
+        setPromptAndBarStatus(
+          "it.next() is called (cursor = 4, n = 4). What happens?",
+          "it.next() at end \u2192 ?"
+        );
+        ["Returns D", "Returns null", "NoSuchElementException"].forEach((opt) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "choice-btn";
+          b.textContent = opt;
+          b.disabled = isAnimating;
+          b.addEventListener("click", () => step2PickFinalNext(opt));
+          row.appendChild(b);
+        });
+      }
+      actionControls.appendChild(row);
+    } else {
+      setPromptAndBarStatus("Free play: explore hasNext(), next(), or start over.", "Done \u2713");
+      const row = document.createElement("div");
+      row.className = "controls-bar";
+      const bHas = document.createElement("button");
+      bHas.type = "button";
+      bHas.className = "btn";
+      bHas.textContent = "hasNext()";
+      bHas.disabled = isAnimating;
+      bHas.addEventListener("click", () => {
+        s2.errLine = null;
+        s2.activeLine = "hasNext";
+        const r = s2.cursor < s2.data.length;
+        s2.barResult = { kind: "ok", text: `\u2713 hasNext() returns ${r}` };
+        s2.feedback = { kind: r ? "ok" : "info", main: `hasNext() returns ${r} (cursor ${s2.cursor} < n ${s2.data.length}).`, sub: "" };
+        render();
+      });
+      const bNxt = document.createElement("button");
+      bNxt.type = "button";
+      bNxt.className = "btn btn-accent";
+      bNxt.textContent = "next()";
+      bNxt.disabled = isAnimating;
+      bNxt.addEventListener("click", () => {
+        if (s2.cursor >= s2.data.length) {
+          s2.activeLine = null;
+          s2.errLine = "nextNse";
+          s2.barResult = { kind: "err", text: "\u2717 NoSuchElementException" };
+          s2.feedback = { kind: "exception", main: "EXCEPTION: NoSuchElementException", sub: "cursor == n." };
+          render();
+          return;
+        }
+        animateStep2Next(s2, () => {
+          s2.barResult = { kind: "ok", text: `\u2713 next() returned ${s2.lastReturnedVal}` };
+          s2.feedback = { kind: "ok", main: `next() returned ${s2.lastReturnedVal}; cursor = ${s2.cursor}.`, sub: "" };
+        });
+      });
+      const bFresh = document.createElement("button");
+      bFresh.type = "button";
+      bFresh.className = "btn";
+      bFresh.textContent = "Fresh iterator";
+      bFresh.disabled = isAnimating;
+      bFresh.addEventListener("click", () => {
+        s2.cursor = 0;
+        s2.lastRet = -1;
+        s2.lastReturnedVal = null;
+        s2.activeLine = "cur";
+        s2.errLine = null;
+        s2.barResult = { kind: "ok", text: "Fresh iterator at cursor = 0" };
+        s2.feedback = { kind: "info", main: "Fresh iterator at cursor = 0.", sub: "" };
+        render();
+      });
+      row.appendChild(bHas);
+      row.appendChild(bNxt);
+      row.appendChild(bFresh);
+      actionControls.appendChild(row);
+    }
+  }
+
+  function renderStep3() {
+    const s3 = state;
+    progressPill.textContent = s3.done ? "Done \u2713" : `${s3.progressCount} / 3`;
+    progressPill.classList.toggle("done", s3.done);
+
+    taskExtra.innerHTML = "";
+    taskInlineControls.innerHTML = "";
+    taskInlineControls.hidden = true;
+    userHtmlWrap.hidden = true;
+    userSvgWrap.hidden = false;
+    singleInsideCard.hidden = true;
+    dualInsideWrap.hidden = false;
+
+    const isErr = s3.errLineArray === "nextNse";
+    renderUserViewSvg(s3.data, s3.cursor, isErr);
+    renderArrayInsideSvg(dualArraySvgWrap, {
+      data: s3.data,
+      cursor: s3.cursor,
+      lastRet: s3.lastRet,
+      showMod: false,
+      caretAlert: isErr,
+      forceCompact: true
+    });
+    renderLinkedInsideSvg(dualLinkedSvgWrap, s3.data, s3.cursor, true);
+
+    actionControls.innerHTML = "";
+    const mobileFixed = isFixedBarActive();
+
+    if (s3.pendingPredict) {
+      const cfg = s3.pendingPredict;
+      setPromptAndBarStatus(cfg.question, "Predict both insides");
+      const targetContainer = mobileFixed ? taskInlineControls : actionControls;
+      if (mobileFixed) taskInlineControls.hidden = false;
+
+      cfg.rows.forEach((rowCfg, rIdx) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "predict-row";
+        const lbl = document.createElement("span");
+        lbl.className = "predict-row-label";
+        lbl.textContent = rowCfg.label;
+        rowEl.appendChild(lbl);
+        rowCfg.options.forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "choice-btn";
+          btn.textContent = opt.label;
+          btn.setAttribute("aria-pressed", cfg.selected[rIdx] === opt.value ? "true" : "false");
+          btn.addEventListener("click", () => {
+            if (isAnimating) return;
+            cfg.selected[rIdx] = opt.value;
+            const allChosen = cfg.rows.every((_, i) => cfg.selected[i] !== null && cfg.selected[i] !== undefined);
+            if (allChosen) {
+              cfg.onDone(cfg.selected);
+            } else {
+              render();
+            }
+          });
+          rowEl.appendChild(btn);
+        });
+        targetContainer.appendChild(rowEl);
+      });
+    } else {
+      setPromptAndBarStatus("", s3.done ? "Done \u2713" : "Press hasNext() or next()");
+      const row = document.createElement("div");
+      row.className = "controls-bar";
+      const bHas = document.createElement("button");
+      bHas.type = "button";
+      bHas.className = "btn";
+      bHas.textContent = "hasNext()";
+      bHas.disabled = isAnimating;
+      bHas.addEventListener("click", step3HandleHasNextBtn);
+
+      const bNxt = document.createElement("button");
+      bNxt.type = "button";
+      bNxt.className = "btn btn-accent";
+      bNxt.textContent = "next()";
+      bNxt.disabled = isAnimating;
+      bNxt.addEventListener("click", step3HandleNextBtn);
+
+      row.appendChild(bHas);
+      row.appendChild(bNxt);
+      actionControls.appendChild(row);
+    }
+
+    if (s3.lastReveal) {
+      const rev = document.createElement("div");
+      rev.className = "predict-box";
+      const tag = document.createElement("span");
+      tag.className = "predict-tag";
+      tag.textContent = "LAST PREDICTION";
+      rev.appendChild(tag);
+      s3.lastReveal.rows.forEach((rowCfg, rIdx) => {
+        const rEl = document.createElement("div");
+        rEl.className = "predict-row";
+        const lbl = document.createElement("span");
+        lbl.className = "predict-row-label";
+        lbl.textContent = rowCfg.label;
+        rEl.appendChild(lbl);
+        rowCfg.options.forEach((opt) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "choice-btn";
+          b.textContent = opt.label;
+          b.disabled = true;
+          if (opt.value === rowCfg.correct) b.classList.add("right");
+          else if (opt.value === s3.lastReveal.selected[rIdx]) b.classList.add("wrong");
+          rEl.appendChild(b);
+        });
+        rev.appendChild(rEl);
+      });
+      taskExtra.appendChild(rev);
+    }
+  }
+
+  function renderStep4() {
+    const s4 = state;
+    const countDone = (s4.fixedCorrect ? 1 : 0) + (s4.part2Done ? 1 : 0);
+    progressPill.textContent = s4.done ? "Done \u2713" : `${countDone} / 2`;
+    progressPill.classList.toggle("done", s4.done);
+
+    taskExtra.innerHTML = "";
+    taskInlineControls.innerHTML = "";
+    taskInlineControls.hidden = true;
+    userHtmlWrap.hidden = true;
+    userSvgWrap.hidden = false;
+    singleInsideCard.hidden = false;
+    dualInsideWrap.hidden = true;
+
+    const isErr = s4.errLine === "remIse";
+    renderUserViewSvg(s4.data, s4.cursor, isErr, s4.phase === "bug" ? s4.displayItems : null);
+    renderArrayInsideSvg(insideSvgWrap, {
+      data: s4.data,
+      cursor: s4.cursor,
+      lastRet: s4.lastRet,
+      showMod: false,
+      caretAlert: isErr
+    });
+
+    actionControls.innerHTML = "";
+    const mobileFixed = isFixedBarActive();
+
+    if (s4.phase === "bug") {
+      const blankText = s4.selectedLine === "fix"
+        ? "cursor = lastRet;"
+        : s4.selectedLine === "inc"
+          ? "cursor++;"
+          : s4.selectedLine === "empty"
+            ? "// (left empty)"
+            : "________________";
+
+      const remCode = document.createElement("div");
+      remCode.className = "snippet-box";
+      remCode.innerHTML =
+        `public void remove() {\n` +
+        `    if (lastRet == -1) throw new IllegalStateException();\n` +
+        `    ArrayList2.this.remove(lastRet);\n` +
+        `    <span class="blank-slot ${s4.fixedCorrect ? "filled-ok" : ""}">${escHtml(blankText)}</span>\n` +
+        `    lastRet = -1;\n` +
+        `}`;
+      taskExtra.appendChild(remCode);
+
+      const loopCode = document.createElement("div");
+      loopCode.className = "snippet-box";
+      loopCode.textContent = "while (it.hasNext()) { it.next(); it.remove(); }";
+      taskExtra.appendChild(loopCode);
+
+      if (s4.fixedCorrect) {
+        setPromptAndBarStatus("Fixed! Next, see why lastRet = -1 is needed.", "1 / 2 complete");
+        const row = document.createElement("div");
+        row.className = "controls-bar";
+        const bCont = document.createElement("button");
+        bCont.type = "button";
+        bCont.className = "btn btn-accent";
+        bCont.textContent = "Continue";
+        bCont.addEventListener("click", step4StartPart2);
+        row.appendChild(bCont);
+        actionControls.appendChild(row);
+      } else {
+        setPromptAndBarStatus(
+          "1. Pick the missing line, then 2. Run test or Step.",
+          s4.selectedLine ? "Press Run test or Step" : "Pick missing line"
+        );
+
+        const choicesRow = document.createElement("div");
+        choicesRow.className = "controls-bar";
+        [
+          { id: "fix", label: "cursor = lastRet;" },
+          { id: "inc", label: "cursor++;" },
+          { id: "empty", label: "(leave it empty)" }
+        ].forEach((opt) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "choice-btn";
+          b.textContent = opt.label;
+          b.setAttribute("aria-pressed", s4.selectedLine === opt.id ? "true" : "false");
+          b.disabled = isAnimating;
+          b.addEventListener("click", () => {
+            s4.selectedLine = opt.id;
+            s4.simState = null;
+            s4.barResult = null;
+            render();
+          });
+          choicesRow.appendChild(b);
+        });
+
+        const runRow = document.createElement("div");
+        runRow.className = "controls-bar";
+        const bRun = document.createElement("button");
+        bRun.type = "button";
+        bRun.className = "btn btn-accent";
+        bRun.textContent = "Run test";
+        bRun.disabled = !s4.selectedLine || isAnimating;
+        bRun.addEventListener("click", step4RunFullTest);
+
+        const bStep = document.createElement("button");
+        bStep.type = "button";
+        bStep.className = "btn";
+        bStep.textContent = "Step";
+        bStep.disabled = !s4.selectedLine || isAnimating;
+        bStep.addEventListener("click", step4StepTest);
+
+        runRow.appendChild(bRun);
+        runRow.appendChild(bStep);
+
+        if (mobileFixed) {
+          taskInlineControls.hidden = false;
+          taskInlineControls.appendChild(choicesRow);
+          actionControls.appendChild(runRow);
+        } else {
+          actionControls.appendChild(choicesRow);
+          actionControls.appendChild(runRow);
+        }
+      }
+    } else {
+      setPromptAndBarStatus(
+        "remove() is called again right now (lastRet = -1). What happens?",
+        "Predict 2nd remove()"
+      );
+      const row = document.createElement("div");
+      row.className = "controls-bar";
+      ["Deletes B", "Deletes A", "IllegalStateException"].forEach((opt) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "choice-btn";
+        b.textContent = opt;
+        if (s4.part2Done) {
+          b.disabled = true;
+          if (opt === "IllegalStateException") b.classList.add("right");
+          else if (s4.part2Answered === opt) b.classList.add("wrong");
+        } else {
+          b.addEventListener("click", () => step4AnswerPart2(opt));
+        }
+        row.appendChild(b);
+      });
+      actionControls.appendChild(row);
+    }
+  }
+
+  function renderStep5() {
+    const s5 = state;
+    const completedCount = Object.keys(s5.completedProgs).length;
+    progressPill.textContent = s5.done ? "Done \u2713" : `${completedCount} / ${STEP5_PROGRAMS.length}`;
+    progressPill.classList.toggle("done", s5.done);
+
+    taskExtra.innerHTML = "";
+    taskInlineControls.innerHTML = "";
+    taskInlineControls.hidden = true;
+    userHtmlWrap.hidden = true;
+    userSvgWrap.hidden = false;
+    singleInsideCard.hidden = false;
+    dualInsideWrap.hidden = true;
+
+    const isErr = s5.errLine === "chkThrow";
+    renderUserViewSvg(s5.data, s5.cursor, isErr);
+    renderArrayInsideSvg(insideSvgWrap, {
+      data: s5.data,
+      cursor: s5.cursor,
+      lastRet: s5.lastRet,
+      showMod: true,
+      modCount: s5.modCount,
+      expectedModCount: s5.expectedModCount,
+      caretAlert: isErr,
+      unusedMismatch: s5.unusedMode
+    });
+
+    const picker = document.createElement("div");
+    picker.className = "seg-toggle";
+    picker.setAttribute("role", "tablist");
+    picker.setAttribute("aria-label", "Fail-fast programs");
+    STEP5_PROGRAMS.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "seg-btn";
+      const pDone = Boolean(s5.completedProgs[p.id]);
+      btn.textContent = pDone ? `${p.tab} \u2713` : p.tab;
+      if (pDone) btn.classList.add("prog-done");
+      btn.setAttribute("aria-pressed", s5.progIdx === idx ? "true" : "false");
+      btn.disabled = isAnimating;
+      btn.addEventListener("click", () => step5SelectProgram(idx));
+      picker.appendChild(btn);
+    });
+    taskExtra.appendChild(picker);
+
+    const prog = STEP5_PROGRAMS[s5.progIdx];
+    const grid = document.createElement("div");
+    grid.className = prog.originalCode ? "prog-grid dual" : "prog-grid";
+
+    if (prog.originalCode) {
+      const origBox = document.createElement("div");
+      origBox.className = "prog-box";
+      const oTitle = document.createElement("div");
+      oTitle.className = "prog-box-title";
+      oTitle.textContent = "Original for-each";
+      origBox.appendChild(oTitle);
+      const activeOrig = !s5.progDone && prog.lines[s5.lineIdx] ? prog.lines[s5.lineIdx].origIdx : -1;
+      prog.originalCode.forEach((txt, i) => {
+        const row = document.createElement("div");
+        row.className = "prog-line";
+        if (i === activeOrig) {
+          row.classList.add("active");
+        }
+        row.textContent = `${i + 1}  ${txt}`;
+        origBox.appendChild(row);
+      });
+      grid.appendChild(origBox);
+    }
+
+    const pBox = document.createElement("div");
+    pBox.className = "prog-box";
+    const pTitle = document.createElement("div");
+    pTitle.className = "prog-box-title";
+    pTitle.textContent = prog.originalCode ? "Translated iterator loop (Step 1)" : prog.title;
+    pBox.appendChild(pTitle);
+
+    prog.lines.forEach((ln, idx) => {
+      const row = document.createElement("div");
+      row.className = "prog-line";
+      const st = s5.lineStatuses[idx];
+      if (st === "err") row.classList.add("err");
+      else if (st === "done") row.classList.add("done");
+      else if (!s5.progDone && idx === s5.lineIdx) row.classList.add("active");
+      row.textContent = `${idx + 1}  ${ln.code}`;
+      pBox.appendChild(row);
+    });
+    grid.appendChild(pBox);
+    taskExtra.appendChild(grid);
+
+    actionControls.innerHTML = "";
+
+    if (s5.progDone) {
+      setPromptAndBarStatus(
+        s5.done ? "All 4 programs finished!" : "Program complete. Pick another program tab or rerun this one.",
+        `${completedCount} / 4 programs done`
+      );
+      const row = document.createElement("div");
+      row.className = "controls-bar";
+      const bReplay = document.createElement("button");
+      bReplay.type = "button";
+      bReplay.className = "btn";
+      bReplay.textContent = "Run again";
+      bReplay.addEventListener("click", () => step5SelectProgram(s5.progIdx));
+      row.appendChild(bReplay);
+      if (s5.progIdx < STEP5_PROGRAMS.length - 1) {
+        const bNextP = document.createElement("button");
+        bNextP.type = "button";
+        bNextP.className = "btn btn-accent";
+        bNextP.textContent = "Next program";
+        bNextP.addEventListener("click", () => step5SelectProgram(s5.progIdx + 1));
+        row.appendChild(bNextP);
+      }
+      actionControls.appendChild(row);
+    } else {
+      const curLine = prog.lines[s5.lineIdx];
+      if (curLine.kind === "setup") {
+        setPromptAndBarStatus(
+          `Line ${s5.lineIdx + 1}: ${curLine.code}`,
+          `Line ${s5.lineIdx + 1}/${prog.lines.length}: Run setup`
+        );
+        const row = document.createElement("div");
+        row.className = "controls-bar";
+        const bRun = document.createElement("button");
+        bRun.type = "button";
+        bRun.className = "btn btn-accent";
+        bRun.textContent = "Run";
+        bRun.disabled = isAnimating;
+        bRun.addEventListener("click", () => step5RunCurrentLine(null));
+        row.appendChild(bRun);
+        actionControls.appendChild(row);
+      } else {
+        setPromptAndBarStatus(
+          `Line ${s5.lineIdx + 1}: ${curLine.code}`,
+          `Predict line ${s5.lineIdx + 1}`
+        );
+        const row = document.createElement("div");
+        row.className = "controls-bar";
+        const bFine = document.createElement("button");
+        bFine.type = "button";
+        bFine.className = "btn btn-primary";
+        bFine.textContent = "Runs fine";
+        bFine.disabled = isAnimating;
+        bFine.addEventListener("click", () => step5RunCurrentLine("fine"));
+
+        const bExc = document.createElement("button");
+        bExc.type = "button";
+        bExc.className = "btn btn-danger";
+        bExc.textContent = "Exception";
+        bExc.disabled = isAnimating;
+        bExc.addEventListener("click", () => step5RunCurrentLine("exception"));
+
+        row.appendChild(bFine);
+        row.appendChild(bExc);
+        actionControls.appendChild(row);
+      }
+    }
+  }
+
+  function renderBadges() {
+    insideBadges.innerHTML = "";
+    const chipVal = state.lastRet === -1 ? null : state.lastReturnedVal;
+    lastReturnChip.textContent = chipVal !== null && chipVal !== undefined ? `last returned: ${chipVal}` : "last returned: none";
+    if (currentStep === 5) {
+      const mChip = document.createElement("span");
+      mChip.className = "chip gold";
+      mChip.textContent = `modCount = ${state.modCount}`;
+      insideBadges.appendChild(mChip);
+
+      const eChip = document.createElement("span");
+      if (state.expectedModCount === null) {
+        eChip.className = "chip";
+        eChip.textContent = "expectedModCount = —";
+      } else {
+        const match = state.modCount === state.expectedModCount;
+        if (match) {
+          eChip.className = "chip ok";
+          eChip.textContent = `expectedModCount = ${state.expectedModCount} (OK)`;
+        } else if (state.unusedMode) {
+          eChip.className = "chip warn";
+          eChip.textContent = `expectedModCount = ${state.expectedModCount} (unused)`;
+        } else {
+          eChip.className = "chip err";
+          eChip.textContent = `expectedModCount = ${state.expectedModCount} (MISMATCH)`;
+        }
+      }
+      insideBadges.appendChild(eChip);
+    }
+  }
+
+  function renderFeedbackAndNotes(notes) {
+    const fb = state.feedback || { kind: "info", main: "", sub: "" };
+    feedbackBox.className = "feedback-box";
+    if (fb.kind === "ok") feedbackBox.classList.add("ok");
+    if (fb.kind === "exception") feedbackBox.classList.add("exception");
+    feedbackBox.innerHTML = "";
+    const m = document.createElement("div");
+    m.textContent = fb.main;
+    feedbackBox.appendChild(m);
+    if (fb.sub) {
+      const s = document.createElement("div");
+      s.className = "feedback-sub";
+      s.textContent = fb.sub;
+      feedbackBox.appendChild(s);
+    }
+
+    stepNotes.innerHTML = "";
+    notes.forEach((txt) => {
+      const p = document.createElement("p");
+      p.className = "takeaway-line";
+      p.textContent = txt;
+      stepNotes.appendChild(p);
+    });
+  }
+
+  function render() {
+    const stepMeta = STEPS[currentStep - 1];
+    stepTitleEl.textContent = stepMeta.title;
+    stepInstEl.textContent = stepMeta.inst;
+
+    buildPills();
+    backBtn.disabled = currentStep === 1;
+    nextBtn.disabled = currentStep === 5;
+
+    if (currentStep === 1) {
+      step1View.hidden = false;
+      mainWorkspace.hidden = true;
+      renderStep1();
+      syncBottomBarPadding();
+      return;
+    }
+
+    step1View.hidden = true;
+    mainWorkspace.hidden = false;
+    taskSentence.textContent = stepMeta.task;
+
+    if (currentStep === 2) {
+      insideLabel.textContent = "Inside view (ArrayList2 + Itr)";
+      renderStep2();
+    } else if (currentStep === 3) {
+      renderStep3();
+    } else if (currentStep === 4) {
+      insideLabel.textContent = "Inside view (ArrayList2 + Itr)";
+      renderStep4();
+    } else if (currentStep === 5) {
+      insideLabel.textContent = "Inside view (ArrayList2 + Itr)";
+      renderStep5();
+    }
+
+    renderBadges();
+    renderCodePanel();
+
+    const notes = currentStep === 5
+      ? ["Watch the ticket-booth video below to see the fail-fast check in motion."]
+      : [];
+    renderFeedbackAndNotes(notes);
+    renderStateStrip();
+    syncBottomBarPadding();
+  }
+
+  goToStep(1);
+})();
+</script>
+</body>
+</html>
