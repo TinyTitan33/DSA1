@@ -1,0 +1,3056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Which way should the links point?</title>
+<style>
+  :root {
+    --bg: #F4F1FA;
+    --panel: #FFFFFF;
+    --stage: #FAF8FE;
+    --ink: #22264B;
+    --muted: #6E7196;
+    --border: #DDD6EE;
+    --link: #7A5BD6;
+    --link-soft: #EFEAFD;
+    --pin: #E7A93B;
+    --pin-soft: #FDF5E4;
+    --ok: #2E8B57;
+    --ok-soft: #E6F5EC;
+    --ok-ink: #1B5E3A;
+    --bad: #D7263D;
+    --bad-soft: #FCE8EB;
+    --bad-ink: #9E1427;
+    --new-node: #DDF3E4;
+    --code-bg: #F8F6FC;
+    --code-hl: #EAE1FB;
+    --radius: 12px;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.45;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    border-radius: 10px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    touch-action: manipulation;
+  }
+
+  button:hover:not(:disabled) {
+    border-color: var(--link);
+    background: var(--link-soft);
+  }
+
+  button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  button:focus-visible {
+    outline: 3px solid var(--link);
+    outline-offset: 2px;
+  }
+
+  button:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  .app {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 12px 12px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Stepper */
+  .stepper {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .step-tab {
+    min-height: 44px;
+    padding: 6px 6px;
+    font-size: 0.85rem;
+    border-radius: 8px;
+    border: 1.5px solid transparent;
+    background: var(--stage);
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .step-tab .num {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--ink);
+    font-size: 0.78rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .step-tab.active {
+    background: var(--link-soft);
+    border-color: var(--link);
+    color: var(--ink);
+  }
+
+  .step-tab.active .num {
+    background: var(--link);
+    color: #FFFFFF;
+  }
+
+  /* Main card */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .step-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .step-title-group {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .step-title-group h1 {
+    margin: 0;
+    font-size: 1.2rem;
+    line-height: 1.25;
+  }
+
+  .instruction {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 0.94rem;
+  }
+
+  .reset-btn {
+    background: var(--stage);
+    color: var(--ink);
+    font-size: 0.88rem;
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }
+
+  /* Predict box */
+  .predict-box {
+    background: var(--pin-soft);
+    border: 1.5px solid var(--pin);
+    border-radius: var(--radius);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .predict-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .predict-label {
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  .predict-result {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    border: 1.5px solid transparent;
+  }
+
+  .predict-result.ok {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok-ink);
+  }
+
+  .predict-result.bad {
+    background: var(--bad-soft);
+    border-color: var(--bad);
+    color: var(--bad-ink);
+  }
+
+  .predict-q {
+    margin: 0;
+    font-weight: 600;
+    font-size: 0.98rem;
+  }
+
+  .predict-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .predict-opt {
+    background: var(--panel);
+    border-color: var(--pin);
+    flex: 1 1 150px;
+  }
+
+  .predict-opt.chosen-correct {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok-ink);
+  }
+
+  .predict-opt.chosen-wrong {
+    background: var(--bad-soft);
+    border-color: var(--bad);
+    color: var(--bad-ink);
+  }
+
+  .predict-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.92rem;
+  }
+
+  .predict-summary-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .why-btn {
+    background: var(--panel);
+    border-color: var(--pin);
+    font-size: 0.84rem;
+    padding: 6px 12px;
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .predict-answer {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.92rem;
+  }
+
+  /* Controls & stage */
+  .puzzle-area {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .puzzle-area.locked {
+    display: none;
+  }
+
+  .puzzle-note {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--link-soft);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    font-size: 0.92rem;
+  }
+
+  .puzzle-extra {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .control-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .control-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .toggle-btn {
+    flex: 1 1 140px;
+    background: var(--stage);
+    font-size: 0.92rem;
+  }
+
+  .toggle-btn[aria-pressed="true"] {
+    background: var(--link);
+    border-color: var(--link);
+    color: #FFFFFF;
+  }
+
+  /* Stage + pins */
+  .stage-wrap {
+    background: var(--stage);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pin-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .pin-slot {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pin-slot.right {
+    align-items: flex-end;
+  }
+
+  .pin-slot.left {
+    align-items: flex-start;
+  }
+
+  .pin-btn {
+    background: var(--panel);
+    border: 1.5px dashed var(--muted);
+    color: var(--muted);
+    font-size: 0.84rem;
+    padding: 8px 10px;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .pin-btn[aria-pressed="true"] {
+    background: var(--pin);
+    border: 1.5px solid #B87F14;
+    color: var(--ink);
+  }
+
+  .stage-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: hidden;
+  }
+
+  .stage-svg.ring-svg {
+    max-width: 520px;
+    max-height: 60vh;
+    margin: 0 auto;
+  }
+
+  .stage-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 32px;
+  }
+
+  .step-counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    color: var(--ink);
+  }
+
+  .step-counter.ok {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok-ink);
+  }
+
+  .step-counter.bad {
+    background: var(--bad-soft);
+    border-color: var(--bad);
+    color: var(--bad-ink);
+  }
+
+  .step-counter.warn {
+    background: var(--pin-soft);
+    border-color: var(--pin);
+    color: var(--ink);
+  }
+
+  .ops-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .op-btn {
+    background: var(--panel);
+    border-color: var(--link);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.88rem;
+    flex: 1 1 120px;
+  }
+
+  .op-btn.good-btn {
+    font-family: var(--font-sans);
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok-ink);
+    flex: 1 1 170px;
+  }
+
+  .op-btn.good-btn:hover:not(:disabled) {
+    background: #D5EEDF;
+    border-color: var(--ok);
+  }
+
+  /* Verdict & feedback */
+  .verdict-box {
+    background: var(--stage);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .verdict-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .verdict-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    border: 1.5px solid transparent;
+  }
+
+  .badge.unknown {
+    background: var(--panel);
+    border-color: var(--border);
+    color: var(--muted);
+  }
+
+  .badge.ok {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok-ink);
+  }
+
+  .badge.bad {
+    background: var(--bad-soft);
+    border-color: var(--bad);
+    color: var(--bad-ink);
+  }
+
+  .badge.warn {
+    background: var(--pin-soft);
+    border-color: var(--pin);
+    color: var(--ink);
+  }
+
+  .feedback {
+    min-height: 1.4em;
+    font-size: 0.93rem;
+    color: var(--ink);
+    margin: 0;
+  }
+
+  .takeaway-line {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--ok-soft);
+    border: 1px solid var(--ok);
+    color: var(--ok-ink);
+    font-weight: 600;
+    font-size: 0.93rem;
+  }
+
+  .rule-headline {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--link-soft);
+    border: 1.5px solid var(--link);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.98rem;
+    line-height: 1.45;
+  }
+
+  .small-note {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+
+  /* Code panel */
+  .code-panel {
+    border: 1.5px solid var(--link);
+    border-radius: var(--radius);
+    background: var(--code-bg);
+    overflow: hidden;
+  }
+
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--link-soft);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  .code-pre {
+    position: relative;
+    margin: 0;
+    padding: 8px 0;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    max-height: 18.5rem;
+    overflow: auto;
+    tab-size: 4;
+  }
+
+  .code-line {
+    display: flex;
+    padding: 1px 12px;
+    white-space: pre;
+    min-width: max-content;
+  }
+
+  .code-line.active {
+    background: var(--code-hl);
+    box-shadow: inset 4px 0 0 var(--link);
+    font-weight: 700;
+  }
+
+  .code-ln {
+    width: 26px;
+    flex-shrink: 0;
+    color: var(--muted);
+    user-select: none;
+    text-align: right;
+    margin-right: 12px;
+  }
+
+  /* Collapsible card */
+  .collapse-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--stage);
+    overflow: hidden;
+  }
+
+  .collapse-toggle {
+    width: 100%;
+    justify-content: space-between;
+    border: none;
+    border-radius: 0;
+    background: var(--stage);
+    padding: 10px 14px;
+    font-size: 0.92rem;
+    text-align: left;
+  }
+
+  .collapse-body {
+    padding: 0 14px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .collapse-body[hidden] {
+    display: none;
+  }
+
+  .collapse-body p {
+    margin: 10px 0 0;
+    font-size: 0.9rem;
+  }
+
+  /* Summary table */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.93rem;
+    background: var(--panel);
+  }
+
+  .summary-table th,
+  .summary-table td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .summary-table th {
+    background: var(--link-soft);
+    font-weight: 700;
+  }
+
+  .summary-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .summary-table code {
+    font-family: var(--font-mono);
+    background: var(--stage);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    font-size: 0.86rem;
+  }
+
+  /* Footer nav */
+  .footer-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .nav-btn {
+    min-width: 110px;
+    background: var(--panel);
+  }
+
+  .nav-btn.primary {
+    background: var(--link);
+    border-color: var(--link);
+    color: #FFFFFF;
+  }
+
+  .nav-btn.primary:hover:not(:disabled) {
+    background: #6747C5;
+  }
+
+  @media (max-width: 560px) {
+    .app {
+      padding: 8px 8px 16px;
+      gap: 8px;
+    }
+    .stepper {
+      gap: 4px;
+      padding: 6px;
+    }
+    .step-tab {
+      flex-direction: column;
+      gap: 2px;
+      font-size: 0.68rem;
+      padding: 4px 2px;
+    }
+    .card {
+      padding: 10px;
+      gap: 10px;
+    }
+    .stage-wrap {
+      padding: 8px;
+    }
+    .pin-btn {
+      font-size: 0.78rem;
+      padding: 6px 8px;
+    }
+    .summary-table {
+      font-size: 0.82rem;
+    }
+    .summary-table th,
+    .summary-table td {
+      padding: 8px 8px;
+    }
+  }
+
+  /* Phone landscape two-column layout: diagram left, controls & operations right */
+  @media (max-height: 450px) {
+    .app {
+      padding: 6px 10px 10px;
+      gap: 6px;
+    }
+    .stepper {
+      padding: 4px;
+    }
+    .step-tab {
+      flex-direction: row;
+      padding: 4px 6px;
+      font-size: 0.78rem;
+      min-height: 44px;
+    }
+    .card {
+      padding: 10px;
+      gap: 8px;
+    }
+    .step-title-group h1 {
+      font-size: 1.05rem;
+    }
+    .instruction {
+      font-size: 0.84rem;
+    }
+    .stage-wrap {
+      padding: 6px 8px;
+      gap: 6px;
+    }
+    .stage-svg {
+      max-height: 42vh;
+    }
+    .stage-svg.ring-svg {
+      max-height: 75vh;
+    }
+    .code-pre {
+      max-height: 11rem;
+    }
+  }
+
+  @media (max-height: 450px) and (min-width: 520px) {
+    .predict-box {
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .puzzle-area {
+      display: grid;
+      grid-template-columns: 1.12fr 1fr;
+      align-items: start;
+      gap: 8px;
+    }
+    .puzzle-note {
+      grid-column: 1 / -1;
+      padding: 5px 8px;
+      font-size: 0.8rem;
+      line-height: 1.3;
+    }
+    .stage-wrap {
+      grid-column: 1;
+      grid-row: 1 / span 3;
+    }
+    .puzzle-area.has-note .stage-wrap {
+      grid-row: 2 / span 3;
+    }
+    .controls-top {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .puzzle-area.has-note .controls-top {
+      grid-row: 2;
+    }
+    .ops-row {
+      grid-column: 2;
+      grid-row: 2;
+    }
+    .puzzle-area.has-note .ops-row {
+      grid-row: 3;
+    }
+    .verdict-box {
+      grid-column: 2;
+      grid-row: 3;
+      padding: 6px 8px;
+      gap: 4px;
+    }
+    .puzzle-area.has-note .verdict-box {
+      grid-row: 4;
+    }
+    .puzzle-extra {
+      grid-column: 1 / -1;
+    }
+    .toggle-btn, .op-btn {
+      font-size: 0.8rem;
+      padding: 6px 8px;
+      flex: 1 1 108px;
+    }
+    .pin-btn {
+      font-size: 0.78rem;
+      padding: 6px 8px;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <nav class="stepper" aria-label="Steps">
+    <button type="button" class="step-tab active" data-step="1" aria-current="step"><span class="num">1</span><span>Stack</span></button>
+    <button type="button" class="step-tab" data-step="2"><span class="num">2</span><span>Queue</span></button>
+    <button type="button" class="step-tab" data-step="3"><span class="num">3</span><span>Deque</span></button>
+    <button type="button" class="step-tab" data-step="4"><span class="num">4</span><span>Ring</span></button>
+    <button type="button" class="step-tab" data-step="5"><span class="num">5</span><span>Summary</span></button>
+  </nav>
+
+  <section class="card" aria-labelledby="step-heading">
+    <div class="step-head">
+      <div class="step-title-group">
+        <h1 id="step-heading">Step 1: Stack</h1>
+        <p class="instruction" id="step-instruction">Place your reference and choose link direction, then run push and pop.</p>
+      </div>
+      <button type="button" class="reset-btn" id="reset-btn">Reset</button>
+    </div>
+
+    <div id="step-body"></div>
+
+    <p class="feedback" id="live-feedback" aria-live="polite"></p>
+  </section>
+
+  <footer class="footer-nav">
+    <button type="button" class="nav-btn" id="prev-btn">Back</button>
+    <button type="button" class="nav-btn primary" id="next-btn">Next</button>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const MAX_NODES = 7;
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const STEP_META = {
+    1: {
+      title: 'Step 1: Stack',
+      instruction: 'Predict the link direction, then place your reference and test push and pop.'
+    },
+    2: {
+      title: 'Step 2: Queue',
+      instruction: 'Predict the link direction, then test add and remove with head and tail.'
+    },
+    3: {
+      title: 'Step 3: Deque',
+      instruction: 'Predict if one link direction is enough, then test all four deque operations.'
+    },
+    4: {
+      title: 'Step 4: Ring',
+      instruction: 'Predict which operation is slow, then compare one-way and two-way circle links.'
+    },
+    5: {
+      title: 'Step 5: Summary',
+      instruction: 'Compare which links and references keep every operation O(1).'
+    }
+  };
+
+  const STACK_CODE = [
+    'public class LinkedStack<E> {',
+    '    private class Node {               // inner class: uses the host\'s E',
+    '        E element;',
+    '        Node below;',
+    '        Node(E element, Node below) { this.element = element; this.below = below; }',
+    '    }',
+    '    private Node top = null;',
+    '',
+    '    public void push(E x) { top = new Node(x, top); }',
+    '',
+    '    public E pop() {',
+    '        if (top == null) throw new java.util.NoSuchElementException();',
+    '        E x = top.element;',
+    '        top = top.below;',
+    '        return x;',
+    '    }',
+    '}'
+  ];
+
+  const QUEUE_CODE = [
+    'public class LinkedQueue<E> {',
+    '    private class Node { E element; Node next; Node(E e) { element = e; } }',
+    '    private Node head = null, tail = null;   // remove at head, add at tail',
+    '',
+    '    public void add(E x) {',
+    '        Node n = new Node(x);',
+    '        if (tail == null) head = n; else tail.next = n;',
+    '        tail = n;',
+    '    }',
+    '',
+    '    public E remove() {',
+    '        if (head == null) throw new java.util.NoSuchElementException();',
+    '        E x = head.element;',
+    '        head = head.next;',
+    '        if (head == null) tail = null;',
+    '        return x;',
+    '    }',
+    '}'
+  ];
+
+  const TINY_LIST_SUFFIX = 'Too few nodes to tell what this design costs. Try with 2 or more nodes (Reset gives you A, B, C, D).';
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const narrowQuery = window.matchMedia('(max-width: 560px), (max-height: 450px)');
+  const landscapeQuery = window.matchMedia('(max-height: 450px)');
+
+  function stepDelayMs() {
+    return reducedMotionQuery.matches ? 0 : 480;
+  }
+
+  function ordinal(n) {
+    const mod100 = n % 100;
+    if (mod100 >= 11 && mod100 <= 13) return n + 'th';
+    switch (n % 10) {
+      case 1: return n + 'st';
+      case 2: return n + 'nd';
+      case 3: return n + 'rd';
+      default: return n + 'th';
+    }
+  }
+
+  function stepWord(n) {
+    return n === 1 ? '1 step' : n + ' steps';
+  }
+
+  function initialNodes() {
+    return [
+      { id: 1, label: 'A', arrival: 1 },
+      { id: 2, label: 'B', arrival: 2 },
+      { id: 3, label: 'C', arrival: 3 },
+      { id: 4, label: 'D', arrival: 4 }
+    ];
+  }
+
+  function createStepState(step, preservedPredict, preservedExplain) {
+    const base = {
+      nodes: initialNodes(),
+      nextSeq: 5,
+      newNodeId: null,
+      walkIdx: null,
+      walkTrail: [],
+      walkTone: 'ok',
+      stepCounterText: '',
+      stepCounterTone: '',
+      activeCodeLine: null,
+      feedback: '',
+      testedOps: {},
+      explainRevealed: preservedExplain !== undefined ? preservedExplain : false,
+      whyOpen: false
+    };
+    if (step === 1) {
+      return Object.assign(base, {
+        predicted: preservedPredict !== undefined ? preservedPredict : null, // 'older' | 'newer'
+        refSide: 'left', // 'left' (bottom/oldest) | 'right' (top/newest)
+        dir: 'right',    // 'right' (to newer) | 'left' (to older)
+        codeRevealed: false,
+        arrayExpanded: false
+      });
+    }
+    if (step === 2) {
+      return Object.assign(base, {
+        predicted: preservedPredict !== undefined ? preservedPredict : null, // 'right' | 'left'
+        headOn: true,
+        tailOn: true,
+        dir: 'left',     // start in tail -> head so remove() walks
+        codeRevealed: false
+      });
+    }
+    if (step === 3) {
+      return Object.assign(base, {
+        predicted: preservedPredict !== undefined ? preservedPredict : null, // 'yes' | 'no'
+        firstOn: true,
+        lastOn: true,
+        dir: 'right'     // 'right' | 'left' | 'both'
+      });
+    }
+    if (step === 4) {
+      return Object.assign(base, {
+        predicted: preservedPredict !== undefined ? preservedPredict : null, // 'next' | 'insert' | 'remove'
+        dir: 'one',      // 'one' | 'two'
+        currentIdx: 0
+      });
+    }
+    return base;
+  }
+
+  const appState = {
+    step: 1,
+    animRunId: 0,
+    busy: false,
+    pendingFocusId: null,
+    justUnlockedStep: null,
+    lastFeedbackText: '',
+    steps: {
+      1: createStepState(1),
+      2: createStepState(2),
+      3: createStepState(3),
+      4: createStepState(4),
+      5: createStepState(5)
+    }
+  };
+
+  function cancelAnimations() {
+    appState.animRunId += 1;
+    appState.busy = false;
+  }
+
+  function wait(ms, runId) {
+    if (ms <= 0) return Promise.resolve(appState.animRunId === runId);
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(appState.animRunId === runId), ms);
+    });
+  }
+
+  function nextLetter(st) {
+    return LETTERS[(st.nextSeq - 1) % LETTERS.length];
+  }
+
+  function setFeedback(text) {
+    if (text === appState.lastFeedbackText) return;
+    appState.lastFeedbackText = text;
+    document.getElementById('live-feedback').textContent = text;
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  // Truth tables for asymptotic design complexity
+  function getStackAnalysis(st) {
+    if (st.refSide === 'right' && st.dir === 'left') {
+      return {
+        good: true,
+        ops: {
+          push: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          pop: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+        }
+      };
+    }
+    if (st.refSide === 'right' && st.dir === 'right') {
+      return {
+        good: false,
+        ops: {
+          push: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          pop: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' }
+        }
+      };
+    }
+    if (st.refSide === 'left' && st.dir === 'right') {
+      return {
+        good: false,
+        ops: {
+          push: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+          pop: { label: 'O(n)', kind: 'bad', mode: 'walk' }
+        }
+      };
+    }
+    return {
+      good: false,
+      ops: {
+        push: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' },
+        pop: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' }
+      }
+    };
+  }
+
+  function getQueueAnalysis(st) {
+    if (!st.headOn && !st.tailOn) {
+      return {
+        good: false,
+        ops: {
+          add: { label: 'No ref', kind: 'warn', mode: 'noref' },
+          remove: { label: 'No ref', kind: 'warn', mode: 'noref' }
+        }
+      };
+    }
+    if (st.headOn && st.tailOn) {
+      if (st.dir === 'right') {
+        return {
+          good: true,
+          ops: {
+            add: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            remove: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+          }
+        };
+      }
+      return {
+        good: false,
+        ops: {
+          add: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          remove: { label: 'O(n)', kind: 'bad', mode: 'walk' }
+        }
+      };
+    }
+    if (st.headOn && !st.tailOn) {
+      if (st.dir === 'right') {
+        return {
+          good: false,
+          ops: {
+            add: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+            remove: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+          }
+        };
+      }
+      return {
+        good: false,
+        ops: {
+          add: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' },
+          remove: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' }
+        }
+      };
+    }
+    if (st.dir === 'left') {
+      return {
+        good: false,
+        ops: {
+          add: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          remove: { label: 'O(n)', kind: 'bad', mode: 'walk' }
+        }
+      };
+    }
+    return {
+      good: false,
+      ops: {
+        add: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+        remove: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' }
+      }
+    };
+  }
+
+  function getDequeAnalysis(st) {
+    if (!st.firstOn && !st.lastOn) {
+      return {
+        good: false,
+        ops: {
+          addFirst: { label: 'No ref', kind: 'warn', mode: 'noref' },
+          removeFirst: { label: 'No ref', kind: 'warn', mode: 'noref' },
+          addLast: { label: 'No ref', kind: 'warn', mode: 'noref' },
+          removeLast: { label: 'No ref', kind: 'warn', mode: 'noref' }
+        }
+      };
+    }
+    if (st.firstOn && st.lastOn) {
+      if (st.dir === 'both') {
+        return {
+          good: true,
+          ops: {
+            addFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            removeFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            addLast: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            removeLast: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+          }
+        };
+      }
+      if (st.dir === 'right') {
+        return {
+          good: false,
+          ops: {
+            addFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            removeFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            addLast: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            removeLast: { label: 'O(n)', kind: 'bad', mode: 'walk' }
+          }
+        };
+      }
+      return {
+        good: false,
+        ops: {
+          addFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          removeFirst: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+          addLast: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          removeLast: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+        }
+      };
+    }
+    if (st.firstOn && !st.lastOn) {
+      if (st.dir === 'right' || st.dir === 'both') {
+        return {
+          good: false,
+          ops: {
+            addFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            removeFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+            addLast: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+            removeLast: { label: 'O(n)', kind: 'bad', mode: 'walk' }
+          }
+        };
+      }
+      return {
+        good: false,
+        ops: {
+          addFirst: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          removeFirst: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' },
+          addLast: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' },
+          removeLast: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' }
+        }
+      };
+    }
+    if (st.dir === 'left' || st.dir === 'both') {
+      return {
+        good: false,
+        ops: {
+          addFirst: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+          removeFirst: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+          addLast: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          removeLast: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+        }
+      };
+    }
+    return {
+      good: false,
+      ops: {
+        addFirst: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' },
+        removeFirst: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' },
+        addLast: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+        removeLast: { label: 'Cannot reach', kind: 'bad', mode: 'unreachable' }
+      }
+    };
+  }
+
+  function getRingAnalysis(st) {
+    if (st.dir === 'two') {
+      return {
+        good: true,
+        ops: {
+          next: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          previous: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          insert: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+          remove: { label: 'O(1)', kind: 'ok', mode: 'o1' }
+        }
+      };
+    }
+    return {
+      good: false,
+      ops: {
+        next: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+        previous: { label: 'O(n)', kind: 'bad', mode: 'walk' },
+        insert: { label: 'O(1)', kind: 'ok', mode: 'o1' },
+        remove: { label: 'O(n)', kind: 'bad', mode: 'walk' }
+      }
+    };
+  }
+
+  function allOpsTested(st, analysis) {
+    return Object.keys(analysis.ops).every((op) => Boolean(st.testedOps[op]));
+  }
+
+  function clampLabelX(desiredX, label, fontSize, W) {
+    const minOffset = 0.5 * 0.55 * fontSize * label.length + 4;
+    return Math.max(minOffset, Math.min(W - minOffset, desiredX));
+  }
+
+  // SVG builders
+  function renderLinearSVG(step, st, isGoodStack) {
+    const narrow = narrowQuery.matches;
+    const W = narrow ? 380 : 640;
+    const showOrdinals = step === 1 || step === 2;
+    const H = narrow ? (showOrdinals ? 226 : 204) : (showOrdinals ? 204 : 186);
+    const n = st.nodes.length;
+    const nodeW = narrow ? (n >= 6 ? 34 : 40) : 54;
+    const nodeH = narrow ? 38 : 44;
+    const nodeY = narrow ? 78 : 74;
+
+    const fontNode = narrow ? (nodeW === 34 ? 16 : 18) : 18;
+    const fontOrd = narrow ? 17 : 12;
+    const fontCue = narrow ? 17 : 12;
+    const fontPin = narrow ? 17 : 13;
+    const fontCursor = narrow ? 16 : 11;
+
+    let leftLabel = 'oldest';
+    let rightLabel = 'newest';
+    if (step === 1) {
+      leftLabel = 'bottom';
+      rightLabel = 'top';
+    } else if (step === 3) {
+      leftLabel = 'first end';
+      rightLabel = 'last end';
+    }
+
+    if (n === 0) {
+      return `
+        <svg class="stage-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Empty linked structure">
+          <rect x="14" y="54" width="${W - 28}" height="88" rx="12" fill="#FFFFFF" stroke="#DDD6EE" stroke-dasharray="6 4"/>
+          <text x="${W / 2}" y="103" text-anchor="middle" fill="#6E7196" font-size="16" font-weight="600">Empty (0 nodes) — add a node or Reset</text>
+        </svg>
+      `;
+    }
+
+    const maxSpan = narrow ? (W - 40) : (W - 128);
+    const maxStep = n === 2 ? (narrow ? 150 : 180) : (narrow ? 72 : 92);
+    const stepX = n === 1 ? 0 : Math.min(maxStep, maxSpan / (n - 1));
+    const totalW = stepX * (n - 1);
+    const startX = (W - totalW) / 2;
+    const xs = st.nodes.map((_, i) => startX + i * stepX);
+
+    const defs = `
+      <defs>
+        <marker id="arrow-link" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#7A5BD6"/>
+        </marker>
+        <marker id="arrow-pin" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#B87F14"/>
+        </marker>
+        <marker id="arrow-walk" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#D7263D"/>
+        </marker>
+      </defs>
+    `;
+
+    let linksSvg = '';
+    for (let i = 0; i < n - 1; i++) {
+      const xLeft = xs[i] + nodeW / 2 + 1;
+      const xRight = xs[i + 1] - nodeW / 2 - 2;
+      if (st.dir === 'right') {
+        const y = nodeY + nodeH / 2;
+        linksSvg += `<line x1="${xLeft}" y1="${y}" x2="${xRight}" y2="${y}" stroke="#7A5BD6" stroke-width="2.4" marker-end="url(#arrow-link)"/>`;
+      } else if (st.dir === 'left') {
+        const y = nodeY + nodeH / 2;
+        linksSvg += `<line x1="${xRight}" y1="${y}" x2="${xLeft}" y2="${y}" stroke="#7A5BD6" stroke-width="2.4" marker-end="url(#arrow-link)"/>`;
+      } else {
+        const yTop = nodeY + nodeH / 2 - 7;
+        const yBot = nodeY + nodeH / 2 + 7;
+        linksSvg += `<line x1="${xLeft}" y1="${yTop}" x2="${xRight}" y2="${yTop}" stroke="#7A5BD6" stroke-width="2.1" marker-end="url(#arrow-link)"/>`;
+        linksSvg += `<line x1="${xRight}" y1="${yBot}" x2="${xLeft}" y2="${yBot}" stroke="#7A5BD6" stroke-width="2.1" marker-end="url(#arrow-link)"/>`;
+      }
+    }
+
+    let walkSvg = '';
+    if (st.walkTrail.length > 1) {
+      for (let i = 0; i < st.walkTrail.length - 1; i++) {
+        const from = xs[st.walkTrail[i]];
+        const to = xs[st.walkTrail[i + 1]];
+        if (from === undefined || to === undefined || from === to) continue;
+        const dirSign = to > from ? 1 : -1;
+        const yArc = nodeY - 12;
+        const x1 = from + dirSign * 5;
+        const x2 = to - dirSign * 5;
+        walkSvg += `<path d="M ${x1} ${nodeY} Q ${(x1 + x2) / 2} ${yArc - 10} ${x2} ${nodeY - 2}" fill="none" stroke="#D7263D" stroke-width="2.4" stroke-dasharray="5 4" marker-end="url(#arrow-walk)"/>`;
+      }
+    }
+
+    let nodesSvg = '';
+    st.nodes.forEach((node, i) => {
+      const x = xs[i] - nodeW / 2;
+      const isNew = st.newNodeId === node.id;
+      const isWalk = st.walkIdx === i;
+      const fill = isNew ? '#DDF3E4' : '#FFFFFF';
+      const stroke = isWalk ? (st.walkTone === 'bad' ? '#D7263D' : '#2E8B57') : (isNew ? '#2E8B57' : '#22264B');
+      const strokeW = isWalk ? 3.5 : (isNew ? 2.5 : 2);
+      const ordY = nodeY + nodeH + (narrow ? 20 : 18);
+      const hlPad = narrow && nodeW === 34 ? 3 : 4;
+      nodesSvg += `
+        <g>
+          ${isWalk ? `<rect x="${x - hlPad}" y="${nodeY - hlPad}" width="${nodeW + hlPad * 2}" height="${nodeH + hlPad * 2}" rx="11" fill="none" stroke="${stroke}" stroke-width="2" stroke-dasharray="4 3"/>` : ''}
+          <rect x="${x}" y="${nodeY}" width="${nodeW}" height="${nodeH}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>
+          <text x="${xs[i]}" y="${nodeY + (narrow ? 25 : 28)}" text-anchor="middle" fill="#22264B" font-size="${fontNode}" font-weight="700">${escapeHtml(node.label)}</text>
+          ${showOrdinals ? `<text x="${xs[i]}" y="${ordY}" text-anchor="middle" fill="#6E7196" font-size="${fontOrd}" font-weight="600">${ordinal(node.arrival)}</text>` : ''}
+        </g>
+      `;
+    });
+
+    const cueY = nodeY + nodeH + (showOrdinals ? (narrow ? 42 : 36) : (narrow ? 22 : 20));
+    let endCueSvg = '';
+    if (n > 1) {
+      const leftX = clampLabelX(xs[0], leftLabel, fontCue, W);
+      const rightX = clampLabelX(xs[n - 1], rightLabel, fontCue, W);
+      endCueSvg = `
+        <text x="${leftX}" y="${cueY}" text-anchor="middle" fill="#6E7196" font-size="${fontCue}" font-weight="600">${leftLabel}</text>
+        <text x="${rightX}" y="${cueY}" text-anchor="middle" fill="#6E7196" font-size="${fontCue}" font-weight="600">${rightLabel}</text>
+      `;
+    } else {
+      const onlyX = clampLabelX(xs[0], 'only node', fontCue, W);
+      endCueSvg = `<text x="${onlyX}" y="${cueY}" text-anchor="middle" fill="#6E7196" font-size="${fontCue}" font-weight="600">only node</text>`;
+    }
+
+    function pinBadge(targetX, label, active) {
+      const boxW = Math.max(narrow ? 66 : 64, label.length * (narrow ? 9.5 : 8) + 18);
+      const boxH = narrow ? 30 : 28;
+      const boxX = Math.max(4, Math.min(W - boxW - 4, targetX - boxW / 2));
+      const boxCenterX = boxX + boxW / 2;
+      if (!active) {
+        return `
+          <g opacity="0.55">
+            <rect x="${boxX}" y="10" width="${boxW}" height="${boxH}" rx="7" fill="#FFFFFF" stroke="#6E7196" stroke-dasharray="4 3"/>
+            <text x="${boxCenterX}" y="${10 + boxH * 0.66}" text-anchor="middle" fill="#6E7196" font-size="${fontPin}" font-weight="700">${label}</text>
+          </g>
+        `;
+      }
+      return `
+        <g>
+          <rect x="${boxX}" y="8" width="${boxW}" height="${boxH}" rx="8" fill="#E7A93B" stroke="#B87F14" stroke-width="1.5"/>
+          <text x="${boxCenterX}" y="${8 + boxH * 0.68}" text-anchor="middle" fill="#22264B" font-size="${fontPin}" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">${label}</text>
+          <line x1="${boxCenterX}" y1="${8 + boxH}" x2="${targetX}" y2="${nodeY - 7}" stroke="#B87F14" stroke-width="2.5" marker-end="url(#arrow-pin)"/>
+        </g>
+      `;
+    }
+
+    let pinsSvg = '';
+    if (step === 1) {
+      const pinName = isGoodStack ? 'top' : 'my reference';
+      if (st.refSide === 'left') {
+        pinsSvg += pinBadge(xs[0], pinName, true);
+        if (n > 1) pinsSvg += pinBadge(xs[n - 1], 'my reference', false);
+      } else {
+        if (n > 1) pinsSvg += pinBadge(xs[0], 'my reference', false);
+        pinsSvg += pinBadge(xs[n - 1], pinName, true);
+      }
+    } else if (step === 2) {
+      pinsSvg += pinBadge(xs[0], 'head', st.headOn);
+      if (n > 1) {
+        pinsSvg += pinBadge(xs[n - 1], 'tail', st.tailOn);
+      } else if (st.tailOn) {
+        pinsSvg += pinBadge(xs[0] + (narrow ? 78 : 84), 'tail', true);
+      }
+    } else if (step === 3) {
+      pinsSvg += pinBadge(xs[0], 'first', st.firstOn);
+      if (n > 1) {
+        pinsSvg += pinBadge(xs[n - 1], 'last', st.lastOn);
+      } else if (st.lastOn) {
+        pinsSvg += pinBadge(xs[0] + (narrow ? 78 : 84), 'last', true);
+      }
+    }
+
+    let markerTag = '';
+    if (st.walkIdx !== null && st.walkIdx < n) {
+      const mx = xs[st.walkIdx];
+      const tagColor = st.walkTone === 'bad' ? '#D7263D' : '#2E8B57';
+      const tagW = narrow ? 68 : 52;
+      const tagH = narrow ? 24 : 20;
+      const tagX = Math.max(4, Math.min(W - tagW - 4, mx - tagW / 2));
+      const tagY = cueY + (narrow ? 12 : 10);
+      markerTag = `
+        <g>
+          <rect x="${tagX}" y="${tagY}" width="${tagW}" height="${tagH}" rx="6" fill="${tagColor}"/>
+          <text x="${tagX + tagW / 2}" y="${tagY + tagH * 0.72}" text-anchor="middle" fill="#FFFFFF" font-size="${fontCursor}" font-weight="700">cursor</text>
+        </g>
+      `;
+    }
+
+    return `
+      <svg class="stage-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Linked nodes diagram">
+        ${defs}
+        ${pinsSvg}
+        ${linksSvg}
+        ${walkSvg}
+        ${nodesSvg}
+        ${endCueSvg}
+        ${markerTag}
+      </svg>
+    `;
+  }
+
+  function renderRingSVG(st) {
+    const narrow = narrowQuery.matches;
+    const isLandscape = landscapeQuery.matches;
+    const n = st.nodes.length;
+    const nodeR = narrow ? 22 : 24;
+    const R = n <= 4
+      ? (isLandscape ? 74 : 78)
+      : Math.round((isLandscape ? 74 : 78) + (n - 4) * (isLandscape ? 10 : 12));
+    const pinW = narrow ? 92 : 68;
+    const pinH = narrow ? 30 : 26;
+    const pinGap = narrow ? 14 : 16;
+    const hw = pinW / 2;
+    const hh = pinH / 2;
+    const W = Math.max(narrow ? 360 : 460, Math.round(2 * (R + nodeR + pinGap + pinW + 6)));
+    const H = Math.round(2 * (R + nodeR + pinGap + pinH + 6));
+    const cx = W / 2;
+    const cy = H / 2;
+
+    const fontNode = narrow ? 22 : 16;
+    const fontPin = narrow ? 21 : 12;
+
+    if (n === 0) {
+      return `
+        <svg class="stage-svg ring-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Empty ring">
+          <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#DDD6EE" stroke-width="2" stroke-dasharray="6 4"/>
+          <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#6E7196" font-size="${narrow ? 16 : 15}" font-weight="600">Empty ring (0 nodes) — insert or Reset</text>
+        </svg>
+      `;
+    }
+
+    const coords = st.nodes.map((_, i) => {
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
+      return {
+        angle,
+        x: cx + R * Math.cos(angle),
+        y: cy + R * Math.sin(angle)
+      };
+    });
+
+    const defs = `
+      <defs>
+        <marker id="ring-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#7A5BD6"/>
+        </marker>
+        <marker id="ring-pin-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#B87F14"/>
+        </marker>
+        <marker id="ring-walk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#D7263D"/>
+        </marker>
+      </defs>
+    `;
+
+    let linksSvg = '';
+    if (n === 1) {
+      const p = coords[0];
+      linksSvg += `<path d="M ${p.x + 18} ${p.y - 16} C ${p.x + 56} ${p.y - 44}, ${p.x + 56} ${p.y + 18}, ${p.x + 24} ${p.y + 8}" fill="none" stroke="#7A5BD6" stroke-width="2.4" marker-end="url(#ring-arrow)"/>`;
+    } else {
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const a = coords[i];
+        const b = coords[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const mx = (a.x + b.x) / 2 - cx;
+        const my = (a.y + b.y) / 2 - cy;
+        const mLen = Math.hypot(mx, my) || 1;
+        const nx = mx / mLen;
+        const ny = my / mLen;
+
+        if (st.dir === 'one') {
+          const sx = a.x + ux * (nodeR + 3);
+          const sy = a.y + uy * (nodeR + 3);
+          const ex = b.x - ux * (nodeR + 4);
+          const ey = b.y - uy * (nodeR + 4);
+          const ctrlX = (a.x + b.x) / 2 + nx * 20;
+          const ctrlY = (a.y + b.y) / 2 + ny * 20;
+          linksSvg += `<path d="M ${sx} ${sy} Q ${ctrlX} ${ctrlY} ${ex} ${ey}" fill="none" stroke="#7A5BD6" stroke-width="2.4" marker-end="url(#ring-arrow)"/>`;
+        } else {
+          const sx1 = a.x + ux * (nodeR + 3) + nx * 6;
+          const sy1 = a.y + uy * (nodeR + 3) + ny * 6;
+          const ex1 = b.x - ux * (nodeR + 4) + nx * 6;
+          const ey1 = b.y - uy * (nodeR + 4) + ny * 6;
+          const ctrl1X = (a.x + b.x) / 2 + nx * 30;
+          const ctrl1Y = (a.y + b.y) / 2 + ny * 30;
+          linksSvg += `<path d="M ${sx1} ${sy1} Q ${ctrl1X} ${ctrl1Y} ${ex1} ${ey1}" fill="none" stroke="#7A5BD6" stroke-width="2.1" marker-end="url(#ring-arrow)"/>`;
+
+          const sx2 = b.x - ux * (nodeR + 3) - nx * 6;
+          const sy2 = b.y - uy * (nodeR + 3) - ny * 6;
+          const ex2 = a.x + ux * (nodeR + 4) - nx * 6;
+          const ey2 = a.y + uy * (nodeR + 4) - ny * 6;
+          const ctrl2X = (a.x + b.x) / 2 - nx * 9;
+          const ctrl2Y = (a.y + b.y) / 2 - ny * 9;
+          linksSvg += `<path d="M ${sx2} ${sy2} Q ${ctrl2X} ${ctrl2Y} ${ex2} ${ey2}" fill="none" stroke="#7A5BD6" stroke-width="2.1" marker-end="url(#ring-arrow)"/>`;
+        }
+      }
+    }
+
+    let walkSvg = '';
+    if (st.walkTrail.length > 1) {
+      for (let i = 0; i < st.walkTrail.length - 1; i++) {
+        const a = coords[st.walkTrail[i]];
+        const b = coords[st.walkTrail[i + 1]];
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const sx = a.x + ux * (nodeR + 2);
+        const sy = a.y + uy * (nodeR + 2);
+        const ex = b.x - ux * (nodeR + 4);
+        const ey = b.y - uy * (nodeR + 4);
+        walkSvg += `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#D7263D" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ring-walk-arrow)"/>`;
+      }
+    }
+
+    let nodesSvg = '';
+    coords.forEach((p, i) => {
+      const node = st.nodes[i];
+      const isNew = st.newNodeId === node.id;
+      const isWalk = st.walkIdx === i;
+      const fill = isNew ? '#DDF3E4' : '#FFFFFF';
+      const stroke = isWalk ? (st.walkTone === 'bad' ? '#D7263D' : '#2E8B57') : (isNew ? '#2E8B57' : '#22264B');
+      const sw = isWalk ? 3.5 : (isNew ? 2.5 : 2);
+      nodesSvg += `
+        <g>
+          ${isWalk ? `<circle cx="${p.x}" cy="${p.y}" r="${nodeR + 5}" fill="none" stroke="${stroke}" stroke-width="2" stroke-dasharray="4 3"/>` : ''}
+          <circle cx="${p.x}" cy="${p.y}" r="${nodeR}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <text x="${p.x}" y="${p.y + 6}" text-anchor="middle" fill="#22264B" font-size="${fontNode}" font-weight="700">${escapeHtml(node.label)}</text>
+        </g>
+      `;
+    });
+
+    const cur = coords[st.currentIdx % n];
+    const dirX = Math.cos(cur.angle);
+    const dirY = Math.sin(cur.angle);
+    const pinOffset = nodeR + pinGap + Math.abs(dirX) * hw + Math.abs(dirY) * hh;
+    const pinCx = Math.max(hw + 4, Math.min(W - hw - 4, cur.x + dirX * pinOffset));
+    const pinCy = Math.max(hh + 4, Math.min(H - hh - 4, cur.y + dirY * pinOffset));
+    const arrowEndX = cur.x + dirX * (nodeR + 6);
+    const arrowEndY = cur.y + dirY * (nodeR + 6);
+    const currentPinSvg = `
+      <g>
+        <line x1="${pinCx}" y1="${pinCy}" x2="${arrowEndX}" y2="${arrowEndY}" stroke="#B87F14" stroke-width="2.5" marker-end="url(#ring-pin-arrow)"/>
+        <rect x="${pinCx - hw}" y="${pinCy - hh}" width="${pinW}" height="${pinH}" rx="8" fill="#E7A93B" stroke="#B87F14" stroke-width="1.5"/>
+        <text x="${pinCx}" y="${pinCy + (narrow ? 7 : 5)}" text-anchor="middle" fill="#22264B" font-size="${fontPin}" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">current</text>
+      </g>
+    `;
+
+    return `
+      <svg class="stage-svg ring-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Circular linked ring diagram">
+        ${defs}
+        ${linksSvg}
+        ${walkSvg}
+        ${nodesSvg}
+        ${currentPinSvg}
+      </svg>
+    `;
+  }
+
+  function renderCodePanel(title, lines, activeLine) {
+    const safeTitle = escapeHtml(title);
+    const linesHtml = lines.map((line, idx) => {
+      const ln = idx + 1;
+      const cls = activeLine === ln ? 'code-line active' : 'code-line';
+      return `<div class="${cls}" data-line="${ln}"><span class="code-ln">${ln}</span><span>${escapeHtml(line)}</span></div>`;
+    }).join('');
+    return `
+      <div class="code-panel">
+        <div class="code-head"><span>${safeTitle} (Java 21)</span></div>
+        <pre class="code-pre" aria-label="${safeTitle} Java code">${linesHtml}</pre>
+      </div>
+    `;
+  }
+
+  function renderArrayIllustration() {
+    return `
+      <svg class="stage-svg" viewBox="0 0 460 118" role="img" aria-label="Stack in a 4-cell array">
+        <defs>
+          <marker id="arr-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#B87F14"/>
+          </marker>
+          <marker id="grow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#7A5BD6"/>
+          </marker>
+        </defs>
+        <g>
+          <rect x="30" y="42" width="76" height="40" rx="6" fill="#FFFFFF" stroke="#22264B" stroke-width="2"/>
+          <text x="68" y="67" text-anchor="middle" fill="#22264B" font-size="16" font-weight="700">A</text>
+          <text x="68" y="98" text-anchor="middle" fill="#6E7196" font-size="13">index 0</text>
+
+          <rect x="114" y="42" width="76" height="40" rx="6" fill="#FFFFFF" stroke="#22264B" stroke-width="2"/>
+          <text x="152" y="67" text-anchor="middle" fill="#22264B" font-size="16" font-weight="700">B</text>
+          <text x="152" y="98" text-anchor="middle" fill="#6E7196" font-size="13">index 1</text>
+
+          <rect x="198" y="42" width="76" height="40" rx="6" fill="#DDF3E4" stroke="#2E8B57" stroke-width="2"/>
+          <text x="236" y="67" text-anchor="middle" fill="#22264B" font-size="16" font-weight="700">C</text>
+          <text x="236" y="98" text-anchor="middle" fill="#6E7196" font-size="13">index 2</text>
+
+          <rect x="282" y="42" width="76" height="40" rx="6" fill="#FAF8FE" stroke="#6E7196" stroke-dasharray="5 4"/>
+          <text x="320" y="67" text-anchor="middle" fill="#6E7196" font-size="14">empty</text>
+          <text x="320" y="98" text-anchor="middle" fill="#6E7196" font-size="13">index 3</text>
+        </g>
+        <rect x="198" y="6" width="76" height="22" rx="6" fill="#E7A93B" stroke="#B87F14"/>
+        <text x="236" y="21" text-anchor="middle" fill="#22264B" font-size="13" font-weight="700">top = 2</text>
+        <line x1="236" y1="28" x2="236" y2="39" stroke="#B87F14" stroke-width="2" marker-end="url(#arr-arrow)"/>
+        <line x1="366" y1="62" x2="430" y2="62" stroke="#7A5BD6" stroke-width="2" marker-end="url(#grow-arrow)"/>
+        <text x="398" y="54" text-anchor="middle" fill="#7A5BD6" font-size="13" font-weight="700">grows</text>
+      </svg>
+    `;
+  }
+
+  function renderVerdictBox(st, analysis, takeawayText) {
+    const chips = Object.keys(analysis.ops).map((name) => {
+      const tested = st.testedOps[name];
+      if (!tested) {
+        return `<span class="badge unknown">${name} ?</span>`;
+      }
+      return `<span class="badge ${tested.kind}">${name} ${tested.label}</span>`;
+    }).join('');
+    const showTakeaway = analysis.good && allOpsTested(st, analysis);
+    return `
+      <div class="verdict-box">
+        <div class="verdict-title">
+          <span>Your design:</span>
+          <div class="verdict-chips">${chips}</div>
+        </div>
+        ${showTakeaway ? `<p class="takeaway-line">${escapeHtml(takeawayText)}</p>` : ''}
+      </div>
+    `;
+  }
+
+  // Operations execution
+  async function runStackOp(op, triggerBtnId) {
+    if (appState.busy) return;
+    const st = appState.steps[1];
+    const analysis = getStackAnalysis(st);
+    const spec = analysis.ops[op];
+    const runId = ++appState.animRunId;
+    appState.busy = true;
+    appState.pendingFocusId = triggerBtnId;
+    st.newNodeId = null;
+    st.walkIdx = null;
+    st.walkTrail = [];
+    st.activeCodeLine = null;
+
+    try {
+      const n = st.nodes.length;
+      if (op === 'push') {
+        if (n >= MAX_NODES) {
+          st.feedback = 'Maximum 7 nodes reached for this puzzle. Pop a node or Reset.';
+          render();
+          return;
+        }
+        if (n === 0) {
+          if (analysis.good && st.codeRevealed) {
+            st.activeCodeLine = 9;
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+          st.nextSeq += 1;
+          st.nodes.push(node);
+          st.newNodeId = node.id;
+          st.stepCounterText = '1 step — O(1)';
+          st.stepCounterTone = 'ok';
+          st.feedback = `1 step — O(1). Pushed ${node.label} into an empty stack. ${TINY_LIST_SUFFIX}`;
+          render();
+          return;
+        }
+        if (spec.mode === 'unreachable') {
+          st.testedOps.push = spec;
+          st.stepCounterText = 'Cannot reach top';
+          st.stepCounterTone = 'bad';
+          st.feedback = 'Cannot reach top: my reference points to bottom, and links point toward older nodes (away from top).';
+          render();
+          return;
+        }
+        if (spec.mode === 'walk') {
+          st.walkTone = 'bad';
+          for (let i = 0; i < n; i++) {
+            st.walkIdx = i;
+            st.walkTrail.push(i);
+            st.stepCounterText = `Walking… ${i + 1} of ${n} — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+          st.nextSeq += 1;
+          st.nodes.push(node);
+          st.newNodeId = node.id;
+          st.walkIdx = null;
+          st.walkTrail = [];
+          st.testedOps.push = spec;
+          st.stepCounterText = `Walked ${stepWord(n)} — O(n)`;
+          st.stepCounterTone = 'bad';
+          st.feedback = `Walked ${stepWord(n)} — O(n). Had to walk from bottom to top before linking ${node.label}.`;
+          render();
+          return;
+        }
+        // O(1) push
+        if (analysis.good && st.codeRevealed) {
+          st.activeCodeLine = 9;
+          render();
+          if (!(await wait(stepDelayMs(), runId))) return;
+        }
+        const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+        st.nextSeq += 1;
+        st.nodes.push(node);
+        st.newNodeId = node.id;
+        st.testedOps.push = spec;
+        if (analysis.good && allOpsTested(st, analysis)) st.codeRevealed = true;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = analysis.good
+          ? `1 step — O(1). Pushed ${node.label}: new Node(${node.label}, top) links straight to the old top.`
+          : `1 step — O(1). Pushed ${node.label} at top, though check whether pop still works.`;
+        render();
+      } else if (op === 'pop') {
+        if (n === 0) {
+          st.stepCounterText = 'Empty stack';
+          st.stepCounterTone = 'warn';
+          st.feedback = 'Stack is empty. Push a node or press Reset.';
+          render();
+          return;
+        }
+        st.explainRevealed = true;
+        if (n === 1) {
+          if (analysis.good && st.codeRevealed) {
+            for (const ln of [12, 13, 14, 15]) {
+              st.activeCodeLine = ln;
+              render();
+              if (!(await wait(stepDelayMs(), runId))) return;
+            }
+          }
+          const popped = st.nodes.pop();
+          st.stepCounterText = '1 step — O(1)';
+          st.stepCounterTone = 'ok';
+          st.feedback = `1 step — O(1). Popped the only node (${popped.label}). ${TINY_LIST_SUFFIX}`;
+          render();
+          return;
+        }
+        if (spec.mode === 'unreachable') {
+          st.testedOps.pop = spec;
+          st.stepCounterText = 'Cannot reach predecessor';
+          st.stepCounterTone = 'bad';
+          st.feedback = st.refSide === 'right'
+            ? 'Cannot pop: my reference is at top, and links point toward newer nodes (away from the node below top).'
+            : 'Cannot pop: my reference points to bottom, and links point toward older nodes (away from top).';
+          render();
+          return;
+        }
+        if (spec.mode === 'walk') {
+          st.walkTone = 'bad';
+          for (let i = 0; i <= n - 2; i++) {
+            st.walkIdx = i;
+            st.walkTrail.push(i);
+            st.stepCounterText = `Walking… ${stepWord(i + 1)} — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          const popped = st.nodes.pop();
+          st.walkIdx = null;
+          st.walkTrail = [];
+          st.testedOps.pop = spec;
+          st.stepCounterText = `Walked ${stepWord(n - 1)} — O(n)`;
+          st.stepCounterTone = 'bad';
+          st.feedback = `Walked ${stepWord(n - 1)} — O(n). Walked from bottom to the node below ${popped.label} to remove it.`;
+          render();
+          return;
+        }
+        // O(1) pop
+        if (analysis.good && st.codeRevealed) {
+          for (const ln of [12, 13, 14, 15]) {
+            st.activeCodeLine = ln;
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+        }
+        const popped = st.nodes.pop();
+        st.testedOps.pop = spec;
+        if (analysis.good && allOpsTested(st, analysis)) st.codeRevealed = true;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Popped ${popped.label} by stepping top = top.below.`;
+        render();
+      }
+    } finally {
+      if (appState.animRunId === runId) {
+        appState.busy = false;
+        render();
+      }
+    }
+  }
+
+  async function runQueueOp(op, triggerBtnId) {
+    if (appState.busy) return;
+    const st = appState.steps[2];
+    const analysis = getQueueAnalysis(st);
+    const spec = analysis.ops[op];
+    const runId = ++appState.animRunId;
+    appState.busy = true;
+    appState.pendingFocusId = triggerBtnId;
+    st.newNodeId = null;
+    st.walkIdx = null;
+    st.walkTrail = [];
+    st.activeCodeLine = null;
+
+    try {
+      const n = st.nodes.length;
+      if (spec.mode === 'noref') {
+        st.testedOps[op] = spec;
+        st.stepCounterText = 'No reference pin';
+        st.stepCounterTone = 'warn';
+        st.feedback = 'Place at least one reference pin (head or tail) above the nodes first.';
+        render();
+        return;
+      }
+      if (op === 'add') {
+        if (n >= MAX_NODES) {
+          st.feedback = 'Maximum 7 nodes reached for this puzzle. Remove a node or Reset.';
+          render();
+          return;
+        }
+        if (n === 0) {
+          if (analysis.good && st.codeRevealed) {
+            for (const ln of [6, 7, 8]) {
+              st.activeCodeLine = ln;
+              render();
+              if (!(await wait(stepDelayMs(), runId))) return;
+            }
+          }
+          const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+          st.nextSeq += 1;
+          st.nodes.push(node);
+          st.newNodeId = node.id;
+          st.stepCounterText = '1 step — O(1)';
+          st.stepCounterTone = 'ok';
+          st.feedback = `1 step — O(1). Added ${node.label} into an empty queue. ${TINY_LIST_SUFFIX}`;
+          render();
+          return;
+        }
+        if (spec.mode === 'unreachable') {
+          st.testedOps.add = spec;
+          st.stepCounterText = 'Cannot reach tail end';
+          st.stepCounterTone = 'bad';
+          st.feedback = "Cannot reach the add end: tail is off, and head's links point toward older nodes (away from the back).";
+          render();
+          return;
+        }
+        if (spec.mode === 'walk') {
+          st.walkTone = 'bad';
+          for (let i = 0; i < n; i++) {
+            st.walkIdx = i;
+            st.walkTrail.push(i);
+            st.stepCounterText = `Walking… ${i + 1} of ${n} — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+          st.nextSeq += 1;
+          st.nodes.push(node);
+          st.newNodeId = node.id;
+          st.walkIdx = null;
+          st.walkTrail = [];
+          st.testedOps.add = spec;
+          st.stepCounterText = `Walked ${stepWord(n)} — O(n)`;
+          st.stepCounterTone = 'bad';
+          st.feedback = `Walked ${stepWord(n)} — O(n). Without tail, add had to walk all ${n} nodes from head.`;
+          render();
+          return;
+        }
+        // O(1) add
+        if (analysis.good && st.codeRevealed) {
+          for (const ln of [6, 7, 8]) {
+            st.activeCodeLine = ln;
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+        }
+        const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+        st.nextSeq += 1;
+        st.nodes.push(node);
+        st.newNodeId = node.id;
+        st.testedOps.add = spec;
+        if (analysis.good && allOpsTested(st, analysis)) st.codeRevealed = true;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Added ${node.label} directly at tail.`;
+        render();
+      } else if (op === 'remove') {
+        if (n === 0) {
+          st.stepCounterText = 'Empty queue';
+          st.stepCounterTone = 'warn';
+          st.feedback = 'Queue is empty. Add a node or press Reset.';
+          render();
+          return;
+        }
+        st.explainRevealed = true;
+        if (n === 1) {
+          if (analysis.good && st.codeRevealed) {
+            for (const ln of [12, 13, 14, 15, 16]) {
+              st.activeCodeLine = ln;
+              render();
+              if (!(await wait(stepDelayMs(), runId))) return;
+            }
+          }
+          const removed = st.nodes.shift();
+          st.stepCounterText = '1 step — O(1)';
+          st.stepCounterTone = 'ok';
+          st.feedback = `1 step — O(1). Removed the only node (${removed.label}). ${TINY_LIST_SUFFIX}`;
+          render();
+          return;
+        }
+        if (spec.mode === 'unreachable') {
+          st.testedOps.remove = spec;
+          st.stepCounterText = st.headOn ? 'Cannot reach node after head' : 'Cannot reach front';
+          st.stepCounterTone = 'bad';
+          st.feedback = st.headOn
+            ? 'Cannot remove at all: head has no link to the next node.'
+            : "Cannot remove at all: there is no head reference, and tail's links point away from the front, so remove can't reach it.";
+          render();
+          return;
+        }
+        if (spec.mode === 'walk') {
+          st.walkTone = 'bad';
+          const targetIdx = 1;
+          let count = 0;
+          for (let i = n - 1; i >= targetIdx; i--) {
+            count += 1;
+            st.walkIdx = i;
+            st.walkTrail.push(i);
+            st.stepCounterText = `Walking… ${stepWord(count)} — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          const removed = st.nodes.shift();
+          st.walkIdx = null;
+          st.walkTrail = [];
+          st.testedOps.remove = spec;
+          st.stepCounterText = `Walked ${stepWord(count)} — O(n)`;
+          st.stepCounterTone = 'bad';
+          st.feedback = `Walked ${stepWord(count)} — O(n). Walked backward from tail to find the node before ${removed.label}.`;
+          render();
+          return;
+        }
+        // O(1) remove
+        if (analysis.good && st.codeRevealed) {
+          for (const ln of [12, 13, 14, 15, 16]) {
+            st.activeCodeLine = ln;
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+        }
+        const removed = st.nodes.shift();
+        st.testedOps.remove = spec;
+        if (analysis.good && allOpsTested(st, analysis)) st.codeRevealed = true;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Removed ${removed.label} by advancing head = head.next.`;
+        render();
+      }
+    } finally {
+      if (appState.animRunId === runId) {
+        appState.busy = false;
+        render();
+      }
+    }
+  }
+
+  async function runDequeOp(op, triggerBtnId) {
+    if (appState.busy) return;
+    const st = appState.steps[3];
+    const analysis = getDequeAnalysis(st);
+    const spec = analysis.ops[op];
+    const runId = ++appState.animRunId;
+    appState.busy = true;
+    appState.pendingFocusId = triggerBtnId;
+    st.newNodeId = null;
+    st.walkIdx = null;
+    st.walkTrail = [];
+
+    const isAdd = op === 'addFirst' || op === 'addLast';
+    const atFirst = op === 'addFirst' || op === 'removeFirst';
+
+    try {
+      const n = st.nodes.length;
+      if (spec.mode === 'noref') {
+        st.testedOps[op] = spec;
+        st.stepCounterText = 'No reference pin';
+        st.stepCounterTone = 'warn';
+        st.feedback = 'Turn on first or last above the nodes first.';
+        render();
+        return;
+      }
+      if (isAdd && n >= MAX_NODES) {
+        st.feedback = 'Maximum 7 nodes reached for this puzzle. Remove a node or Reset.';
+        render();
+        return;
+      }
+      if (!isAdd && n === 0) {
+        st.stepCounterText = 'Empty deque';
+        st.stepCounterTone = 'warn';
+        st.feedback = 'Deque is empty. Add a node or press Reset.';
+        render();
+        return;
+      }
+      if (!isAdd) {
+        st.explainRevealed = true;
+      }
+      if (isAdd && n === 0) {
+        const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+        st.nextSeq += 1;
+        st.nodes.push(node);
+        st.newNodeId = node.id;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). ${op}(${node.label}) added to an empty deque. ${TINY_LIST_SUFFIX}`;
+        render();
+        return;
+      }
+      if (!isAdd && n === 1) {
+        const removed = op === 'removeFirst' ? st.nodes.shift() : st.nodes.pop();
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Removed the only node (${removed.label}). ${TINY_LIST_SUFFIX}`;
+        render();
+        return;
+      }
+      if (spec.mode === 'unreachable') {
+        st.testedOps[op] = spec;
+        st.stepCounterText = 'Cannot reach with these links';
+        st.stepCounterTone = 'bad';
+        if (st.firstOn && !st.lastOn) {
+          st.feedback = op === 'removeFirst'
+            ? 'Cannot reach the node after first: last is off, and links point from last to first (away from the rest of the list).'
+            : 'Cannot reach the last end: last is off, and links point from last to first (away from the last end).';
+        } else {
+          st.feedback = op === 'removeLast'
+            ? 'Cannot reach the node before last: first is off, and links point from first to last (away from the front).'
+            : 'Cannot reach the first end: first is off, and links point from first to last (away from the first end).';
+        }
+        render();
+        return;
+      }
+      if (spec.mode === 'walk') {
+        st.walkTone = 'bad';
+        const missingPin = !st.firstOn || !st.lastOn;
+        const startFromLeft = st.firstOn && !atFirst;
+        let stepsTaken = 0;
+        if (startFromLeft) {
+          const limit = isAdd ? n - 1 : n - 2;
+          for (let i = 0; i <= limit; i++) {
+            stepsTaken += 1;
+            st.walkIdx = i;
+            st.walkTrail.push(i);
+            st.stepCounterText = `Walking… ${stepWord(stepsTaken)} — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+        } else {
+          const limit = isAdd ? 0 : 1;
+          for (let i = n - 1; i >= limit; i--) {
+            stepsTaken += 1;
+            st.walkIdx = i;
+            st.walkTrail.push(i);
+            st.stepCounterText = `Walking… ${stepWord(stepsTaken)} — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+        }
+        st.walkIdx = null;
+        st.walkTrail = [];
+        if (op === 'addFirst') {
+          const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+          st.nextSeq += 1;
+          st.nodes.unshift(node);
+          st.newNodeId = node.id;
+        } else if (op === 'addLast') {
+          const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+          st.nextSeq += 1;
+          st.nodes.push(node);
+          st.newNodeId = node.id;
+        } else if (op === 'removeFirst') {
+          st.nodes.shift();
+        } else {
+          st.nodes.pop();
+        }
+        st.testedOps[op] = spec;
+        const reason = missingPin
+          ? 'No reference at that end, so we walk from the other end.'
+          : 'The links point away from the node before it, so we walk across the list.';
+        st.stepCounterText = `Walked ${stepWord(stepsTaken)} — O(n)`;
+        st.stepCounterTone = 'bad';
+        st.feedback = `Walked ${stepWord(stepsTaken)} — O(n). ${reason}`;
+        render();
+        return;
+      }
+      // O(1)
+      if (op === 'addFirst') {
+        const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+        st.nextSeq += 1;
+        st.nodes.unshift(node);
+        st.newNodeId = node.id;
+        st.feedback = `1 step — O(1). addFirst(${node.label}) updated first.`;
+      } else if (op === 'addLast') {
+        const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+        st.nextSeq += 1;
+        st.nodes.push(node);
+        st.newNodeId = node.id;
+        st.feedback = `1 step — O(1). addLast(${node.label}) updated last.`;
+      } else if (op === 'removeFirst') {
+        const removed = st.nodes.shift();
+        st.feedback = `1 step — O(1). removeFirst() removed ${removed.label}.`;
+      } else {
+        const removed = st.nodes.pop();
+        st.feedback = `1 step — O(1). removeLast() removed ${removed.label}.`;
+      }
+      st.testedOps[op] = spec;
+      st.stepCounterText = '1 step — O(1)';
+      st.stepCounterTone = 'ok';
+      render();
+    } finally {
+      if (appState.animRunId === runId) {
+        appState.busy = false;
+        render();
+      }
+    }
+  }
+
+  async function runRingOp(op, triggerBtnId) {
+    if (appState.busy) return;
+    const st = appState.steps[4];
+    const analysis = getRingAnalysis(st);
+    const spec = analysis.ops[op];
+    const runId = ++appState.animRunId;
+    appState.busy = true;
+    appState.pendingFocusId = triggerBtnId;
+    st.newNodeId = null;
+    st.walkIdx = null;
+    st.walkTrail = [];
+
+    try {
+      const n = st.nodes.length;
+      if (op === 'insert') {
+        if (n >= MAX_NODES) {
+          st.feedback = 'Maximum 7 nodes reached for this puzzle. Remove a node or Reset.';
+          render();
+          return;
+        }
+        const node = { id: st.nextSeq, label: nextLetter(st), arrival: st.nextSeq };
+        st.nextSeq += 1;
+        if (n === 0) {
+          st.nodes.push(node);
+          st.currentIdx = 0;
+        } else {
+          st.nodes.splice(st.currentIdx + 1, 0, node);
+        }
+        st.newNodeId = node.id;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        if (n === 0) {
+          st.feedback = `1 step — O(1). Inserted ${node.label} into an empty ring. ${TINY_LIST_SUFFIX}`;
+        } else {
+          st.testedOps.insert = spec;
+          st.feedback = `1 step — O(1). Inserted ${node.label} right after current.`;
+        }
+        render();
+        return;
+      }
+      if (n === 0) {
+        st.stepCounterText = 'Empty ring';
+        st.stepCounterTone = 'warn';
+        st.feedback = 'Ring is empty. Insert a node or press Reset.';
+        render();
+        return;
+      }
+      if (op === 'previous' || op === 'remove') {
+        st.explainRevealed = true;
+      }
+      if (n === 1) {
+        if (op === 'remove') {
+          const removed = st.nodes.splice(0, 1)[0];
+          st.currentIdx = 0;
+          st.feedback = `1 step — O(1). Removed the only node (${removed.label}). ${TINY_LIST_SUFFIX}`;
+        } else {
+          st.feedback = `1 step — O(1). Only one node in the ring (${st.nodes[0].label}). ${TINY_LIST_SUFFIX}`;
+        }
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        render();
+        return;
+      }
+      if (op === 'next') {
+        st.currentIdx = (st.currentIdx + 1) % n;
+        st.testedOps.next = spec;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Moved current forward to ${st.nodes[st.currentIdx].label}.`;
+        render();
+        return;
+      }
+      if (op === 'previous') {
+        if (spec.mode === 'walk') {
+          st.walkTone = 'bad';
+          const stepsNeeded = n - 1;
+          for (let step = 0; step <= stepsNeeded; step++) {
+            const idx = (st.currentIdx + step) % n;
+            st.walkIdx = idx;
+            st.walkTrail.push(idx);
+            st.stepCounterText = `Walking… ${step} of n − 1 (${stepsNeeded}) — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          st.walkIdx = null;
+          st.walkTrail = [];
+          st.currentIdx = (st.currentIdx - 1 + n) % n;
+          st.testedOps.previous = spec;
+          st.stepCounterText = `Walked n − 1 (${stepsNeeded}) steps — O(n)`;
+          st.stepCounterTone = 'bad';
+          st.feedback = `Walked n − 1 (${stepsNeeded}) steps — O(n). One-way ring walked all the way round to reach ${st.nodes[st.currentIdx].label}.`;
+          render();
+          return;
+        }
+        st.currentIdx = (st.currentIdx - 1 + n) % n;
+        st.testedOps.previous = spec;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Moved current back to ${st.nodes[st.currentIdx].label}.`;
+        render();
+        return;
+      }
+      if (op === 'remove') {
+        if (spec.mode === 'walk') {
+          st.walkTone = 'bad';
+          const stepsNeeded = n - 1;
+          for (let step = 0; step <= stepsNeeded; step++) {
+            const idx = (st.currentIdx + step) % n;
+            st.walkIdx = idx;
+            st.walkTrail.push(idx);
+            st.stepCounterText = `Walking… ${step} of n − 1 (${stepsNeeded}) — O(n)`;
+            st.stepCounterTone = 'bad';
+            render();
+            if (!(await wait(stepDelayMs(), runId))) return;
+          }
+          st.walkIdx = null;
+          st.walkTrail = [];
+          const removed = st.nodes.splice(st.currentIdx, 1)[0];
+          st.currentIdx = st.nodes.length === 0 ? 0 : st.currentIdx % st.nodes.length;
+          st.testedOps.remove = spec;
+          st.stepCounterText = `Walked n − 1 (${stepsNeeded}) steps — O(n)`;
+          st.stepCounterTone = 'bad';
+          st.feedback = `Walked n − 1 (${stepsNeeded}) steps — O(n). One-way ring walked around to find the node before ${removed.label}.`;
+          render();
+          return;
+        }
+        const removed = st.nodes.splice(st.currentIdx, 1)[0];
+        st.currentIdx = st.nodes.length === 0 ? 0 : st.currentIdx % st.nodes.length;
+        st.testedOps.remove = spec;
+        st.stepCounterText = '1 step — O(1)';
+        st.stepCounterTone = 'ok';
+        st.feedback = `1 step — O(1). Removed ${removed.label} using prev and next links.`;
+        render();
+      }
+    } finally {
+      if (appState.animRunId === runId) {
+        appState.busy = false;
+        render();
+      }
+    }
+  }
+
+  function renderPredictBox(stepId, question, options, st, correctVal, explanationHtml) {
+    const unlocked = st.predicted !== null;
+    if (!unlocked) {
+      const btnsHtml = options.map((opt) => {
+        return `<button type="button" class="predict-opt" id="${stepId}-pred-${opt.val}">${escapeHtml(opt.label)}</button>`;
+      }).join('');
+      return `
+        <div class="predict-box">
+          <div class="predict-head">
+            <span class="predict-label">Predict first</span>
+          </div>
+          <p class="predict-q">${escapeHtml(question)}</p>
+          <div class="predict-options">${btnsHtml}</div>
+        </div>
+      `;
+    }
+
+    const isCorrect = st.predicted === correctVal;
+    const chosenObj = options.find((o) => o.val === st.predicted);
+    const chosenLabel = chosenObj ? chosenObj.label : st.predicted;
+    const isLandscape = landscapeQuery.matches;
+    const showWhyBtn = isLandscape && st.explainRevealed;
+    const showAnswer = st.explainRevealed && (!isLandscape || st.whyOpen);
+
+    return `
+      <div class="predict-box">
+        <div class="predict-summary">
+          <span class="predict-summary-text">
+            <span>Your prediction: <strong>${escapeHtml(chosenLabel)}</strong></span>
+            <span class="predict-result ${isCorrect ? 'ok' : 'bad'}">${isCorrect ? '✓ Correct' : '✗ Not quite'}</span>
+          </span>
+          ${showWhyBtn ? `<button type="button" class="why-btn" id="${stepId}-why" aria-expanded="${st.whyOpen}">Why?</button>` : ''}
+        </div>
+        ${showAnswer ? `<div class="predict-answer">${explanationHtml}</div>` : ''}
+      </div>
+    `;
+  }
+
+  // Rendering per step
+  function renderStep1(st) {
+    const unlocked = st.predicted !== null;
+    const analysis = getStackAnalysis(st);
+    const nextChar = nextLetter(st);
+    const busyDis = appState.busy ? 'disabled' : '';
+    const counterHtml = st.stepCounterText
+      ? `<span class="step-counter ${st.stepCounterTone}">${escapeHtml(st.stepCounterText)}</span>`
+      : `<span class="step-counter">Nodes: ${st.nodes.length}</span>`;
+
+    const predictHtml = renderPredictBox(
+      's1',
+      "Should top's links point to older or to newer nodes?",
+      [
+        { val: 'older', label: 'Older nodes' },
+        { val: 'newer', label: 'Newer nodes' }
+      ],
+      st,
+      'older',
+      '<strong>Answer: Older nodes.</strong> You push and pop at the top, so <code>top</code> must link down to older nodes.'
+    );
+
+    return `
+      ${predictHtml}
+      <div class="puzzle-area has-note ${unlocked ? '' : 'locked'}">
+        <p class="puzzle-note">push and pop always happen at the top (the newest node). Your class keeps one reference. Where should it point, and which way should the links go?</p>
+
+        <div class="control-block controls-top">
+          <div class="control-label">1. Link direction</div>
+          <div class="btn-group">
+            <button type="button" class="toggle-btn" id="s1-dir-right" aria-pressed="${st.dir === 'right'}">→ links point to newer</button>
+            <button type="button" class="toggle-btn" id="s1-dir-left" aria-pressed="${st.dir === 'left'}">← links point to older</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="control-label">2. Where is your reference? (tap a pin)</div>
+          <div class="pin-bar">
+            <div class="pin-slot left">
+              <button type="button" class="pin-btn" id="s1-pin-left" aria-pressed="${st.refSide === 'left'}">my reference → bottom (oldest)</button>
+            </div>
+            <div class="pin-slot right">
+              <button type="button" class="pin-btn" id="s1-pin-right" aria-pressed="${st.refSide === 'right'}">my reference → top (newest)</button>
+            </div>
+          </div>
+          ${renderLinearSVG(1, st, analysis.good)}
+          <div class="stage-status-bar">${counterHtml}</div>
+        </div>
+
+        <div class="ops-row">
+          <button type="button" class="op-btn" id="s1-push" ${busyDis}>push(${nextChar})</button>
+          <button type="button" class="op-btn" id="s1-pop" ${busyDis}>pop()</button>
+          <button type="button" class="op-btn good-btn" id="s1-good">Show a good design</button>
+        </div>
+
+        ${renderVerdictBox(st, analysis, 'You push and pop at the top, so the top must link down to the older nodes.')}
+
+        <div class="puzzle-extra">
+          ${st.codeRevealed ? renderCodePanel('LinkedStack<E>', STACK_CODE, st.activeCodeLine) : ''}
+
+          <div class="collapse-card">
+            <button type="button" class="collapse-toggle" id="s1-array-toggle" aria-expanded="${st.arrayExpanded}">
+              <span>Or in an array (Example 7.5)</span>
+              <span>${st.arrayExpanded ? 'Hide' : 'Show'}</span>
+            </button>
+            <div class="collapse-body" id="s1-array-body" ${st.arrayExpanded ? '' : 'hidden'}>
+              <p>The bottom element sits at index 0, the stack grows toward higher indexes, and an index remembers the top so nothing ever moves. When the array is full, allocate a bigger one and copy.</p>
+              ${renderArrayIllustration()}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStep2(st) {
+    const unlocked = st.predicted !== null;
+    const analysis = getQueueAnalysis(st);
+    const nextChar = nextLetter(st);
+    const busyDis = appState.busy ? 'disabled' : '';
+    const counterHtml = st.stepCounterText
+      ? `<span class="step-counter ${st.stepCounterTone}">${escapeHtml(st.stepCounterText)}</span>`
+      : `<span class="step-counter">Nodes: ${st.nodes.length}</span>`;
+
+    const predictHtml = renderPredictBox(
+      's2',
+      'Which way should the links point: from head toward tail, or from tail toward head?',
+      [
+        { val: 'right', label: 'head → tail (toward newer)' },
+        { val: 'left', label: 'tail → head (toward older)' }
+      ],
+      st,
+      'right',
+      '<strong>Answer: head → tail.</strong> Removing at head needs <code>head.next</code> to step forward in O(1), while adding at tail appends in O(1).'
+    );
+
+    return `
+      ${predictHtml}
+      <div class="puzzle-area ${unlocked ? '' : 'locked'}">
+        <div class="control-block controls-top">
+          <div class="control-label">1. Link direction</div>
+          <div class="btn-group">
+            <button type="button" class="toggle-btn" id="s2-dir-right" aria-pressed="${st.dir === 'right'}">→ links point to newer</button>
+            <button type="button" class="toggle-btn" id="s2-dir-left" aria-pressed="${st.dir === 'left'}">← links point to older</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="control-label">2. Where are the references? (tap pins on/off)</div>
+          <div class="pin-bar">
+            <div class="pin-slot left">
+              <button type="button" class="pin-btn" id="s2-pin-head" aria-pressed="${st.headOn}">head (remove): ${st.headOn ? 'ON' : 'OFF'}</button>
+            </div>
+            <div class="pin-slot right">
+              <button type="button" class="pin-btn" id="s2-pin-tail" aria-pressed="${st.tailOn}">tail (add): ${st.tailOn ? 'ON' : 'OFF'}</button>
+            </div>
+          </div>
+          ${renderLinearSVG(2, st, false)}
+          <div class="stage-status-bar">${counterHtml}</div>
+        </div>
+
+        <div class="ops-row">
+          <button type="button" class="op-btn" id="s2-add" ${busyDis}>add(${nextChar})</button>
+          <button type="button" class="op-btn" id="s2-remove" ${busyDis}>remove()</button>
+          <button type="button" class="op-btn good-btn" id="s2-good">Show a good design</button>
+        </div>
+
+        ${renderVerdictBox(st, analysis, 'You remove at head, so head must link toward tail. Adding at tail only needs the tail reference.')}
+
+        <div class="puzzle-extra">
+          ${st.codeRevealed ? renderCodePanel('LinkedQueue<E>', QUEUE_CODE, st.activeCodeLine) : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStep3(st) {
+    const unlocked = st.predicted !== null;
+    const analysis = getDequeAnalysis(st);
+    const nextChar = nextLetter(st);
+    const busyDis = appState.busy ? 'disabled' : '';
+    const counterHtml = st.stepCounterText
+      ? `<span class="step-counter ${st.stepCounterTone}">${escapeHtml(st.stepCounterText)}</span>`
+      : `<span class="step-counter">Nodes: ${st.nodes.length}</span>`;
+
+    const predictHtml = renderPredictBox(
+      's3',
+      'Can a deque be O(1) for all four operations with links in only one direction?',
+      [
+        { val: 'yes', label: 'Yes' },
+        { val: 'no', label: 'No' }
+      ],
+      st,
+      'no',
+      '<strong>Answer: No.</strong> With one direction, one of the two removes always has to walk.'
+    );
+
+    return `
+      ${predictHtml}
+      <div class="puzzle-area ${unlocked ? '' : 'locked'}">
+        <div class="control-block controls-top">
+          <div class="control-label">1. Link direction</div>
+          <div class="btn-group">
+            <button type="button" class="toggle-btn" id="s3-dir-right" aria-pressed="${st.dir === 'right'}">→ first to last</button>
+            <button type="button" class="toggle-btn" id="s3-dir-left" aria-pressed="${st.dir === 'left'}">← last to first</button>
+            <button type="button" class="toggle-btn" id="s3-dir-both" aria-pressed="${st.dir === 'both'}">⇄ both directions</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="control-label">2. Where are the references? (tap pins on/off)</div>
+          <div class="pin-bar">
+            <div class="pin-slot left">
+              <button type="button" class="pin-btn" id="s3-pin-first" aria-pressed="${st.firstOn}">first: ${st.firstOn ? 'ON' : 'OFF'}</button>
+            </div>
+            <div class="pin-slot right">
+              <button type="button" class="pin-btn" id="s3-pin-last" aria-pressed="${st.lastOn}">last: ${st.lastOn ? 'ON' : 'OFF'}</button>
+            </div>
+          </div>
+          ${renderLinearSVG(3, st, false)}
+          <div class="stage-status-bar">${counterHtml}</div>
+        </div>
+
+        <div class="ops-row">
+          <button type="button" class="op-btn" id="s3-add-first" ${busyDis}>addFirst(${nextChar})</button>
+          <button type="button" class="op-btn" id="s3-rem-first" ${busyDis}>removeFirst()</button>
+          <button type="button" class="op-btn" id="s3-add-last" ${busyDis}>addLast(${nextChar})</button>
+          <button type="button" class="op-btn" id="s3-rem-last" ${busyDis}>removeLast()</button>
+          <button type="button" class="op-btn good-btn" id="s3-good">Show a good design</button>
+        </div>
+
+        ${renderVerdictBox(st, analysis, 'You remove at BOTH ends, so you need links in both directions.')}
+
+        <div class="puzzle-extra">
+          <p class="small-note">The array version (ring buffer) was covered earlier in the course.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStep4(st) {
+    const unlocked = st.predicted !== null;
+    const analysis = getRingAnalysis(st);
+    const nextChar = nextLetter(st);
+    const busyDis = appState.busy ? 'disabled' : '';
+    const counterHtml = st.stepCounterText
+      ? `<span class="step-counter ${st.stepCounterTone}">${escapeHtml(st.stepCounterText)}</span>`
+      : `<span class="step-counter">Nodes: ${st.nodes.length}</span>`;
+
+    const predictHtml = renderPredictBox(
+      's4',
+      'With one-way links around the circle, which operation will be slow?',
+      [
+        { val: 'next', label: 'next()' },
+        { val: 'insert', label: 'insert()' },
+        { val: 'remove', label: 'remove()' }
+      ],
+      st,
+      'remove',
+      '<strong>Answer: remove()</strong> (and <code>previous()</code>). With one-way links, reaching the node before <code>current</code> walks <code>n − 1</code> links around the circle.'
+    );
+
+    return `
+      ${predictHtml}
+      <div class="puzzle-area ${unlocked ? '' : 'locked'}">
+        <div class="control-block controls-top">
+          <div class="control-label">1. Link direction around the circle</div>
+          <div class="btn-group">
+            <button type="button" class="toggle-btn" id="s4-dir-one" aria-pressed="${st.dir === 'one'}">↻ One-way circle</button>
+            <button type="button" class="toggle-btn" id="s4-dir-two" aria-pressed="${st.dir === 'two'}">↻↺ Two-way circle</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          ${renderRingSVG(st)}
+          <div class="stage-status-bar">${counterHtml}</div>
+        </div>
+
+        <div class="ops-row">
+          <button type="button" class="op-btn" id="s4-next" ${busyDis}>next()</button>
+          <button type="button" class="op-btn" id="s4-prev" ${busyDis}>previous()</button>
+          <button type="button" class="op-btn" id="s4-insert" ${busyDis}>insert(${nextChar}) after current</button>
+          <button type="button" class="op-btn" id="s4-remove" ${busyDis}>remove current</button>
+          <button type="button" class="op-btn good-btn" id="s4-good">Show a good design</button>
+        </div>
+
+        ${renderVerdictBox(st, analysis, 'Removing the current node needs its predecessor, so it needs prev links.')}
+      </div>
+    `;
+  }
+
+  function renderStep5() {
+    return `
+      <p class="rule-headline">You can only follow a link forward. So the end you REMOVE from must link inward, toward the rest of the list. ADDING only needs a reference to that end.</p>
+      <div class="table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th>Structure</th>
+              <th>Links needed</th>
+              <th>References kept</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Stack</td>
+              <td>one way (top → older)</td>
+              <td><code>top</code></td>
+            </tr>
+            <tr>
+              <td>Queue</td>
+              <td>one way (head → tail)</td>
+              <td><code>head</code>, <code>tail</code></td>
+            </tr>
+            <tr>
+              <td>Deque</td>
+              <td>both ways</td>
+              <td><code>first</code>, <code>last</code></td>
+            </tr>
+            <tr>
+              <td>Ring</td>
+              <td>both ways (or one way, if you only move forward and never remove)</td>
+              <td><code>current</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function wireStepListeners(step) {
+    const st = appState.steps[step];
+
+    function onSettingChange(feedbackText) {
+      cancelAnimations();
+      st.newNodeId = null;
+      st.walkIdx = null;
+      st.walkTrail = [];
+      st.stepCounterText = '';
+      st.stepCounterTone = '';
+      st.activeCodeLine = null;
+      st.testedOps = {};
+      if ('codeRevealed' in st) st.codeRevealed = false;
+      st.feedback = feedbackText;
+      render();
+    }
+
+    function wirePredictOption(id, val, feedbackMsg, nextFocusId) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', () => {
+        st.predicted = val;
+        st.feedback = feedbackMsg;
+        appState.pendingFocusId = nextFocusId;
+        appState.justUnlockedStep = step;
+        render();
+      });
+    }
+
+    const whyBtn = document.getElementById(`s${step}-why`);
+    if (whyBtn) {
+      whyBtn.addEventListener('click', () => {
+        st.whyOpen = !st.whyOpen;
+        render();
+      });
+    }
+
+    if (step === 1) {
+      wirePredictOption('s1-pred-older', 'older', 'Prediction checked. Now test your reference and link direction below.', 's1-dir-right');
+      wirePredictOption('s1-pred-newer', 'newer', 'Prediction checked. Now test your reference and link direction below.', 's1-dir-right');
+      document.getElementById('s1-dir-right').addEventListener('click', () => {
+        st.dir = 'right';
+        onSettingChange('Links now point toward newer nodes.');
+      });
+      document.getElementById('s1-dir-left').addEventListener('click', () => {
+        st.dir = 'left';
+        onSettingChange('Links now point toward older nodes.');
+      });
+      document.getElementById('s1-pin-left').addEventListener('click', () => {
+        st.refSide = 'left';
+        onSettingChange('Moved my reference to bottom (oldest).');
+      });
+      document.getElementById('s1-pin-right').addEventListener('click', () => {
+        st.refSide = 'right';
+        onSettingChange('Moved my reference to top (newest).');
+      });
+      document.getElementById('s1-push').addEventListener('click', () => runStackOp('push', 's1-push'));
+      document.getElementById('s1-pop').addEventListener('click', () => runStackOp('pop', 's1-pop'));
+      document.getElementById('s1-good').addEventListener('click', () => {
+        cancelAnimations();
+        st.newNodeId = null;
+        st.walkIdx = null;
+        st.walkTrail = [];
+        st.stepCounterText = '';
+        st.stepCounterTone = '';
+        st.activeCodeLine = null;
+        st.refSide = 'right';
+        st.dir = 'left';
+        const analysis = getStackAnalysis(st);
+        st.testedOps = { push: analysis.ops.push, pop: analysis.ops.pop };
+        st.explainRevealed = true;
+        st.codeRevealed = true;
+        st.feedback = 'Good design applied: top points to the newest node, and links point to older nodes.';
+        render();
+      });
+      document.getElementById('s1-array-toggle').addEventListener('click', () => {
+        st.arrayExpanded = !st.arrayExpanded;
+        render();
+      });
+    } else if (step === 2) {
+      wirePredictOption('s2-pred-right', 'right', 'Prediction checked. Try running remove() below with tail → head first.', 's2-remove');
+      wirePredictOption('s2-pred-left', 'left', 'Prediction checked. Try running remove() below to see what happens.', 's2-remove');
+      document.getElementById('s2-dir-right').addEventListener('click', () => {
+        st.dir = 'right';
+        onSettingChange('Links now point from head toward tail.');
+      });
+      document.getElementById('s2-dir-left').addEventListener('click', () => {
+        st.dir = 'left';
+        onSettingChange('Links now point from tail toward head.');
+      });
+      document.getElementById('s2-pin-head').addEventListener('click', () => {
+        st.headOn = !st.headOn;
+        onSettingChange(st.headOn ? 'head reference turned ON.' : 'head reference turned OFF.');
+      });
+      document.getElementById('s2-pin-tail').addEventListener('click', () => {
+        st.tailOn = !st.tailOn;
+        onSettingChange(st.tailOn ? 'tail reference turned ON.' : 'tail reference turned OFF.');
+      });
+      document.getElementById('s2-add').addEventListener('click', () => runQueueOp('add', 's2-add'));
+      document.getElementById('s2-remove').addEventListener('click', () => runQueueOp('remove', 's2-remove'));
+      document.getElementById('s2-good').addEventListener('click', () => {
+        cancelAnimations();
+        st.newNodeId = null;
+        st.walkIdx = null;
+        st.walkTrail = [];
+        st.stepCounterText = '';
+        st.stepCounterTone = '';
+        st.activeCodeLine = null;
+        st.headOn = true;
+        st.tailOn = true;
+        st.dir = 'right';
+        const analysis = getQueueAnalysis(st);
+        st.testedOps = { add: analysis.ops.add, remove: analysis.ops.remove };
+        st.explainRevealed = true;
+        st.codeRevealed = true;
+        st.feedback = 'Good design applied: head and tail kept, links pointing head → tail.';
+        render();
+      });
+    } else if (step === 3) {
+      wirePredictOption('s3-pred-yes', 'yes', 'Prediction checked. Try the one-way toggles below and watch which remove is slow.', 's3-rem-last');
+      wirePredictOption('s3-pred-no', 'no', 'Prediction checked. Test one-way and two-way links below.', 's3-rem-last');
+      document.getElementById('s3-dir-right').addEventListener('click', () => {
+        st.dir = 'right';
+        onSettingChange('Links point one way (→ first to last). Test removeLast().');
+      });
+      document.getElementById('s3-dir-left').addEventListener('click', () => {
+        st.dir = 'left';
+        onSettingChange('Links point one way (← last to first). Test removeFirst().');
+      });
+      document.getElementById('s3-dir-both').addEventListener('click', () => {
+        st.dir = 'both';
+        onSettingChange('Links point in both directions (prev and next).');
+      });
+      document.getElementById('s3-pin-first').addEventListener('click', () => {
+        st.firstOn = !st.firstOn;
+        onSettingChange(st.firstOn ? 'first reference turned ON.' : 'first reference turned OFF.');
+      });
+      document.getElementById('s3-pin-last').addEventListener('click', () => {
+        st.lastOn = !st.lastOn;
+        onSettingChange(st.lastOn ? 'last reference turned ON.' : 'last reference turned OFF.');
+      });
+      document.getElementById('s3-add-first').addEventListener('click', () => runDequeOp('addFirst', 's3-add-first'));
+      document.getElementById('s3-rem-first').addEventListener('click', () => runDequeOp('removeFirst', 's3-rem-first'));
+      document.getElementById('s3-add-last').addEventListener('click', () => runDequeOp('addLast', 's3-add-last'));
+      document.getElementById('s3-rem-last').addEventListener('click', () => runDequeOp('removeLast', 's3-rem-last'));
+      document.getElementById('s3-good').addEventListener('click', () => {
+        cancelAnimations();
+        st.newNodeId = null;
+        st.walkIdx = null;
+        st.walkTrail = [];
+        st.stepCounterText = '';
+        st.stepCounterTone = '';
+        st.firstOn = true;
+        st.lastOn = true;
+        st.dir = 'both';
+        const analysis = getDequeAnalysis(st);
+        st.testedOps = Object.assign({}, analysis.ops);
+        st.explainRevealed = true;
+        st.feedback = 'Good design applied: first and last kept with links in both directions.';
+        render();
+      });
+    } else if (step === 4) {
+      wirePredictOption('s4-pred-next', 'next', 'Prediction checked. Test the one-way ring operations below.', 's4-remove');
+      wirePredictOption('s4-pred-insert', 'insert', 'Prediction checked. Test the one-way ring operations below.', 's4-remove');
+      wirePredictOption('s4-pred-remove', 'remove', 'Prediction checked. Run remove current or previous() to verify.', 's4-remove');
+      document.getElementById('s4-dir-one').addEventListener('click', () => {
+        st.dir = 'one';
+        onSettingChange('One-way circle selected. Test the operations below.');
+      });
+      document.getElementById('s4-dir-two').addEventListener('click', () => {
+        st.dir = 'two';
+        onSettingChange('Two-way circle selected. Test the operations below.');
+      });
+      document.getElementById('s4-next').addEventListener('click', () => runRingOp('next', 's4-next'));
+      document.getElementById('s4-prev').addEventListener('click', () => runRingOp('previous', 's4-prev'));
+      document.getElementById('s4-insert').addEventListener('click', () => runRingOp('insert', 's4-insert'));
+      document.getElementById('s4-remove').addEventListener('click', () => runRingOp('remove', 's4-remove'));
+      document.getElementById('s4-good').addEventListener('click', () => {
+        cancelAnimations();
+        st.newNodeId = null;
+        st.walkIdx = null;
+        st.walkTrail = [];
+        st.stepCounterText = '';
+        st.stepCounterTone = '';
+        st.dir = 'two';
+        const analysis = getRingAnalysis(st);
+        st.testedOps = Object.assign({}, analysis.ops);
+        st.explainRevealed = true;
+        st.feedback = 'Good design applied: two-way links keep every ring operation O(1).';
+        render();
+      });
+    }
+  }
+
+  function render() {
+    const activeId = (document.activeElement && document.activeElement.id) ? document.activeElement.id : null;
+    const step = appState.step;
+    const meta = STEP_META[step];
+    const st = appState.steps[step];
+
+    document.getElementById('step-heading').textContent = meta.title;
+    document.getElementById('step-instruction').textContent = meta.instruction;
+
+    const resetBtn = document.getElementById('reset-btn');
+    resetBtn.hidden = step === 5;
+
+    document.querySelectorAll('.step-tab').forEach((btn) => {
+      const bStep = Number(btn.dataset.step);
+      const isActive = bStep === step;
+      btn.classList.toggle('active', isActive);
+      if (isActive) {
+        btn.setAttribute('aria-current', 'step');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
+    });
+
+    document.getElementById('prev-btn').disabled = step === 1;
+    document.getElementById('next-btn').disabled = step === 5;
+
+    const body = document.getElementById('step-body');
+    if (step === 1) body.innerHTML = renderStep1(st);
+    else if (step === 2) body.innerHTML = renderStep2(st);
+    else if (step === 3) body.innerHTML = renderStep3(st);
+    else if (step === 4) body.innerHTML = renderStep4(st);
+    else body.innerHTML = renderStep5();
+
+    setFeedback(st.feedback || '');
+    wireStepListeners(step);
+
+    // Scroll ONLY the <pre> box to keep the active code line visible (never scroll the page)
+    const pre = body.querySelector('.code-pre');
+    const activeLineEl = body.querySelector('.code-line.active');
+    if (pre && activeLineEl) {
+      const lineTop = activeLineEl.offsetTop;
+      const lineBottom = lineTop + activeLineEl.offsetHeight;
+      if (lineTop < pre.scrollTop) {
+        pre.scrollTop = lineTop;
+      } else if (lineBottom > pre.scrollTop + pre.clientHeight) {
+        pre.scrollTop = lineBottom - pre.clientHeight;
+      }
+    }
+
+    // Scroll the puzzle area into view ONCE right after a prediction unlocks it (instant)
+    if (appState.justUnlockedStep === step) {
+      appState.justUnlockedStep = null;
+      const puzzleEl = body.querySelector('.puzzle-area:not(.locked)');
+      if (puzzleEl) {
+        const rect = puzzleEl.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+          puzzleEl.scrollIntoView({ block: 'start', behavior: 'auto' });
+        }
+      }
+    }
+
+    // Restore keyboard focus without scrolling the page
+    let focusTargetId = null;
+    if (activeId) {
+      const candidate = document.getElementById(activeId);
+      if (candidate && !candidate.disabled) {
+        focusTargetId = activeId;
+      }
+    }
+    if (!focusTargetId && !appState.busy && appState.pendingFocusId) {
+      const pendingEl = document.getElementById(appState.pendingFocusId);
+      if (pendingEl && !pendingEl.disabled) {
+        focusTargetId = appState.pendingFocusId;
+      }
+      appState.pendingFocusId = null;
+    }
+    if (focusTargetId) {
+      const el = document.getElementById(focusTargetId);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+
+  function goToStep(nextStep) {
+    if (nextStep < 1 || nextStep > 5) return;
+    cancelAnimations();
+    appState.pendingFocusId = null;
+    appState.justUnlockedStep = null;
+    appState.step = nextStep;
+    render();
+  }
+
+  document.querySelectorAll('.step-tab').forEach((btn) => {
+    btn.addEventListener('click', () => goToStep(Number(btn.dataset.step)));
+  });
+
+  document.getElementById('prev-btn').addEventListener('click', () => goToStep(appState.step - 1));
+  document.getElementById('next-btn').addEventListener('click', () => goToStep(appState.step + 1));
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    cancelAnimations();
+    appState.pendingFocusId = null;
+    appState.justUnlockedStep = null;
+    const s = appState.step;
+    const cur = appState.steps[s];
+    appState.steps[s] = createStepState(s, cur.predicted, cur.explainRevealed);
+    appState.steps[s].feedback = 'Nodes and settings reset to A, B, C, D.';
+    render();
+  });
+
+  narrowQuery.addEventListener('change', () => render());
+  landscapeQuery.addEventListener('change', () => render());
+
+  render();
+})();
+</script>
+</body>
+</html>
