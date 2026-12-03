@@ -1,0 +1,3558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doubly linked list with an id-node — DoubleLinkedList3</title>
+<style>
+  :root {
+    --bg: #F1F2F4;
+    --panel: #FFFFFF;
+    --ink: #3D1F47;
+    --muted: #7A6C80;
+    --border: #D4CEDB;
+    --soft: #ECE7F0;
+    --id-fill: #E6DDEB;
+    --next: #138A8A;
+    --prev: #E3A008;
+    --prev-ink: #8C5E00;
+    --prev-soft: #FEF7DE;
+    --pulse: #E2473F;
+    --new-fill: #FFF3C4;
+    --ok-soft: #E6F4EE;
+    --ok-ink: #1D5E3A;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --anim-ms: 240ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --anim-ms: 0ms;
+    }
+    *, *::before, *::after {
+      transition-duration: 0.001ms !important;
+      animation-duration: 0.001ms !important;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.42;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  button {
+    font-family: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--panel);
+  }
+
+  .app {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 8px 10px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* Top Bar */
+  .topbar {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 6px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .topbar h1 {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .step-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .step-pill {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    font-weight: 700;
+    font-size: 0.94rem;
+    transition: background-color var(--anim-ms) ease, color var(--anim-ms) ease, border-color var(--anim-ms) ease;
+  }
+
+  .step-pill[aria-current="step"] {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+
+  .nav-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .nav-btn:hover:not(:disabled) {
+    background: var(--soft);
+  }
+
+  .nav-btn:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+
+  .nav-btn.primary {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .nav-btn.primary:hover:not(:disabled) {
+    background: #522C5F;
+  }
+
+  .reset-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+
+  .reset-btn:hover {
+    color: var(--ink);
+    background: var(--soft);
+  }
+
+  /* Step Header */
+  .step-head {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .step-head-text {
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+
+  .step-head h2 {
+    margin: 0;
+    font-size: 1.04rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .step-instr {
+    margin: 2px 0 0;
+    font-size: 0.92rem;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .step-head-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* Step 1: Why an id-node? */
+  .full-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .hook-lead {
+    margin: 0;
+    background: var(--id-fill);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  @media (min-width: 600px) {
+    .compare-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .cmp-box {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .cmp-box.is-good {
+    border-color: var(--next);
+    background: #FAFEFE;
+  }
+
+  .cmp-box h3 {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 800;
+  }
+
+  .cmp-box p {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--ink);
+  }
+
+  .cmp-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Main Stage (Steps 2-5) */
+  .stage {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    align-items: start;
+    min-width: 0;
+  }
+
+  @media (min-width: 900px), (min-width: 560px) and (max-height: 460px) {
+    .stage {
+      grid-template-columns: minmax(0, 1.38fr) minmax(260px, 1fr);
+      gap: 12px;
+    }
+  }
+
+  .diagram-panel {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 8px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 2px 4px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .leg-swatch {
+    width: 24px;
+    height: 10px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  svg#listSvg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .svg-hit {
+    cursor: pointer;
+    fill: transparent;
+    stroke: transparent;
+  }
+
+  .svg-hit:hover + .hit-ring,
+  .svg-hit:focus-visible + .hit-ring {
+    opacity: 0.9;
+  }
+
+  .hit-ring {
+    pointer-events: none;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.2;
+    stroke-dasharray: 5 4;
+    opacity: 0;
+    transition: opacity var(--anim-ms) ease;
+  }
+
+  .ptr-hl {
+    stroke: var(--ink) !important;
+    stroke-width: 4.5 !important;
+  }
+
+  /* Side / Control Column */
+  .side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .card.is-predict {
+    background: var(--prev-soft);
+    border: 2px solid var(--prev);
+  }
+
+  .prompt-text {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* Block A: Context */
+  .context-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .context-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .context-line {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .context-line code {
+    font-weight: 800;
+  }
+
+  .goal-flow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .goal-tag {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+  }
+
+  .goal-tag.is-after {
+    background: var(--new-fill);
+    border-color: var(--prev);
+  }
+
+  /* Block B: Line Card */
+  .line-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .prev-result {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .next-line-box {
+    background: var(--new-fill);
+    border: 1.5px solid var(--prev);
+    border-left: 4px solid var(--prev);
+    border-radius: 8px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .next-line-code {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .guess-summary {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .guess-ok {
+    color: var(--ok-ink);
+    font-weight: 800;
+  }
+
+  .guess-bad {
+    color: var(--prev-ink);
+    font-weight: 800;
+  }
+
+  .feedback-box {
+    font-size: 0.9rem;
+    color: var(--ink);
+  }
+
+  .feedback-box.is-hint {
+    color: var(--prev-ink);
+    background: var(--panel);
+    border: 1.5px solid var(--prev);
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-weight: 600;
+  }
+
+  .feedback-box.is-ok {
+    color: var(--ink);
+    background: var(--ok-soft);
+    border: 1px solid #A8D7C1;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-weight: 600;
+  }
+
+  /* Block C: Controls */
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .action-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 13px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .action-btn.compact {
+    padding: 6px 10px;
+    font-size: 0.82rem;
+    border-color: var(--border);
+    background: var(--bg);
+  }
+
+  .action-btn:hover:not(:disabled):not([aria-pressed="true"]):not(.primary) {
+    background: var(--soft);
+  }
+
+  .action-btn.primary {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .action-btn.primary:hover:not(:disabled),
+  .action-btn[aria-pressed="true"]:hover:not(:disabled) {
+    background: #522C5F;
+  }
+
+  .action-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .action-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .back-link-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 0.88rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .back-link-btn:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--soft);
+  }
+
+  .back-link-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* Step 3 Choice Grid */
+  .choice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  @media (min-width: 400px) {
+    .choice-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .choice-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-size: 0.88rem;
+    text-align: center;
+  }
+
+  .choice-btn:hover:not(:disabled),
+  .choice-btn:focus-visible:not(:disabled) {
+    background: var(--soft);
+  }
+
+  .choice-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .choice-btn.is-wrong-choice {
+    border: 2.5px solid var(--prev);
+    background: var(--panel);
+    color: var(--prev-ink);
+  }
+
+  /* Case tabs in Step 4 */
+  .case-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .case-tab {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--bg);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+    flex: 1 1 82px;
+    text-align: center;
+  }
+
+  .case-tab[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+  }
+
+  .case-tab:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* Yes/No Toggle pairs */
+  .toggle-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 8px;
+  }
+
+  .toggle-label {
+    font-size: 0.91rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .yn-group {
+    display: flex;
+    gap: 5px;
+  }
+
+  .yn-btn {
+    min-width: 54px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1.5px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .yn-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+
+  .yn-btn.ans-right {
+    background: var(--ok-soft);
+    border-color: var(--next);
+    color: var(--ok-ink);
+  }
+
+  .yn-btn.ans-wrong {
+    background: var(--prev-soft);
+    border-color: var(--prev);
+    color: var(--prev-ink);
+  }
+
+  /* Code Panel */
+  .code-toggle-btn {
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .collapse-tag {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  @media (max-width: 719px) {
+    .code-toggle-btn {
+      display: flex;
+    }
+    .code-panel.is-collapsed-mobile {
+      display: none;
+    }
+  }
+
+  .code-panel {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 0;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .code-title {
+    padding: 0 12px 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .code-lines {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    padding: 6px 0;
+    margin: 0;
+    min-width: max-content;
+  }
+
+  .code-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 2px 12px 2px 8px;
+    white-space: pre;
+    color: var(--ink);
+    border-left: 4px solid transparent;
+  }
+
+  .code-num {
+    width: 2.2ch;
+    text-align: right;
+    color: var(--muted);
+    user-select: none;
+    -webkit-user-select: none;
+    flex-shrink: 0;
+    font-size: 0.76rem;
+  }
+
+  .code-text {
+    white-space: pre;
+  }
+
+  .code-line.is-hl {
+    background: var(--new-fill);
+    border-left-color: var(--prev);
+    font-weight: 700;
+  }
+
+  .code-line.is-hl .code-num {
+    color: var(--ink);
+  }
+
+  .code-line.is-dim {
+    color: var(--muted);
+    opacity: 0.6;
+  }
+
+  /* Inspector Grid (Step 2) */
+  .inspect-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 6px;
+  }
+
+  .inspect-cell {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 0.86rem;
+  }
+
+  .inspect-cell .k {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+    display: block;
+  }
+
+  .inspect-cell .v {
+    font-family: var(--font-mono);
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  /* Step 6 Cost Summary */
+  .cost-intro {
+    margin: 0;
+    font-size: 0.94rem;
+    color: var(--ink);
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  @media (min-width: 680px) {
+    .summary-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .summary-row {
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.92rem;
+    border: 1.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .summary-row p {
+    margin: 0;
+  }
+
+  .summary-row.is-good {
+    background: var(--ok-soft);
+    border-color: var(--next);
+  }
+
+  .summary-row.is-cost {
+    background: var(--id-fill);
+    border-color: var(--border);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--soft);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+
+  @media (max-width: 559px) {
+    .topbar {
+      padding: 6px 8px;
+    }
+    .topbar h1 {
+      font-size: 0.95rem;
+    }
+    .step-pill {
+      min-width: 44px;
+      padding: 0 9px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="title-wrap">
+      <h1>Doubly linked list with an id-node</h1>
+    </div>
+    <div class="top-actions">
+      <nav class="step-pills" aria-label="Steps">
+        <button type="button" class="step-pill" data-step="1" aria-current="step">1</button>
+        <button type="button" class="step-pill" data-step="2">2</button>
+        <button type="button" class="step-pill" data-step="3">3</button>
+        <button type="button" class="step-pill" data-step="4">4</button>
+        <button type="button" class="step-pill" data-step="5">5</button>
+        <button type="button" class="step-pill" data-step="6">6</button>
+      </nav>
+      <button type="button" class="nav-btn" id="backBtn">Back</button>
+      <button type="button" class="nav-btn primary" id="nextBtn">Next</button>
+    </div>
+  </header>
+
+  <section class="step-head">
+    <div class="step-head-text">
+      <h2 id="stepTitle">1. Why an id-node?</h2>
+      <p class="step-instr" id="stepInstr">Compare a list with and without an id-node.</p>
+    </div>
+    <div class="step-head-btns">
+      <button type="button" class="reset-btn" id="resetStepBtn">Reset</button>
+    </div>
+  </section>
+
+  <!-- Step 1: Why an id-node? (no diagram) -->
+  <section id="step1Stage" class="full-stage"></section>
+
+  <!-- Main Stage for Steps 2-5 -->
+  <main class="stage" id="mainStage" hidden>
+    <section class="diagram-panel" aria-label="Linked list diagram">
+      <div class="legend-bar">
+        <span class="leg-item">
+          <svg class="leg-swatch" viewBox="0 0 28 10" aria-hidden="true">
+            <line x1="1" y1="5" x2="21" y2="5" stroke="#138A8A" stroke-width="2.5"></line>
+            <polygon points="21,1.5 27,5 21,8.5" fill="#138A8A"></polygon>
+          </svg>
+          <span>next (solid)</span>
+        </span>
+        <span class="leg-item">
+          <svg class="leg-swatch" viewBox="0 0 28 10" aria-hidden="true">
+            <line x1="1" y1="5" x2="21" y2="5" stroke="#E3A008" stroke-width="2.5" stroke-dasharray="4 3"></line>
+            <polygon points="21,1.5 27,5 21,8.5" fill="#E3A008"></polygon>
+          </svg>
+          <span>prev (dashed)</span>
+        </span>
+        <span class="leg-item">
+          <svg class="leg-swatch" viewBox="0 0 28 10" aria-hidden="true">
+            <line x1="1" y1="5" x2="21" y2="5" stroke="#3D1F47" stroke-width="2.5"></line>
+            <polygon points="21,1.5 27,5 21,8.5" fill="#3D1F47"></polygon>
+          </svg>
+          <span>first / last (from List L)</span>
+        </span>
+        <span class="leg-item">
+          <svg class="leg-swatch" viewBox="0 0 24 10" aria-hidden="true">
+            <line x1="2" y1="5" x2="18" y2="5" stroke="#7A6C80" stroke-width="2.5"></line>
+            <line x1="18" y1="1.5" x2="18" y2="8.5" stroke="#7A6C80" stroke-width="2.5"></line>
+          </svg>
+          <span>null (EOL)</span>
+        </span>
+      </div>
+      <svg id="listSvg" viewBox="0 0 560 332" role="group" aria-label="Doubly linked list with id-node"></svg>
+    </section>
+
+    <div class="side-col">
+      <section class="card" id="controlCard"></section>
+
+      <button type="button" class="code-toggle-btn" id="codeToggleBtn" aria-expanded="false" aria-controls="codePanel">
+        <span>Java 21 code (DoubleLinkedList3)</span>
+        <span class="collapse-tag" id="codeToggleLabel">Show code</span>
+      </button>
+      <section class="code-panel is-collapsed-mobile" id="codePanel" aria-label="Java code panel"></section>
+    </div>
+  </main>
+
+  <!-- Step 6: Cost summary (no diagram) -->
+  <section id="step6Stage" class="full-stage" hidden></section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const COLORS = {
+    bg: "#F1F2F4",
+    panel: "#FFFFFF",
+    ink: "#3D1F47",
+    muted: "#7A6C80",
+    border: "#D4CEDB",
+    idFill: "#E6DDEB",
+    next: "#138A8A",
+    prev: "#E3A008",
+    prevInk: "#8C5E00",
+    pulse: "#E2473F",
+    newFill: "#FFF3C4",
+    div: "#8C7596"
+  };
+
+  const CODE_LIST_FIELDS = [
+    "public class DoubleLinkedList3<E> {",
+    "  private DoubleLinkedList3Node<E> first;",
+    "  private DoubleLinkedList3Node<E> last;",
+    "  public static final DoubleLinkedList3Node EOL = null;",
+    "  // Each node stores: prev | element | next",
+    "}"
+  ];
+
+  const CODE_NODE_CLASS = [
+    "public class DoubleLinkedList3Node<E> {",
+    "  DoubleLinkedList3Node<E> prev;",
+    "  DoubleLinkedList3Node<E> next;",
+    "  E element;",
+    "  public DoubleLinkedList3Node(E x) {",
+    "    element = x;",
+    "    prev = DoubleLinkedList3.EOL;",
+    "    next = DoubleLinkedList3.EOL;",
+    "  }",
+    "  public DoubleLinkedList3Node<E> prev() { return prev; }",
+    "  public DoubleLinkedList3Node<E> next() { return next; }",
+    "  public E getElement() { return element; }",
+    "}"
+  ];
+
+  const CODE_INSERT = [
+    "public void insert(DoubleLinkedList3Node<E> p, E x) {",
+    "  DoubleLinkedList3Node<E> n = new DoubleLinkedList3Node<>(x);",
+    "  if (p != EOL) {",
+    "    n.next = p;",
+    "    n.prev = p.prev;",
+    "    p.prev = n;",
+    "    if (p == this.first)",
+    "      this.first = n;",
+    "    else",
+    "      n.prev.next = n;",
+    "  } else {",
+    "    n.next = EOL;",
+    "    n.prev = this.last;",
+    "    if (this.last == EOL)",
+    "      this.first = n;",
+    "    else",
+    "      n.prev.next = n;",
+    "    this.last = n;",
+    "  }",
+    "}"
+  ];
+
+  const CODE_DELETE = [
+    "public E delete(DoubleLinkedList3Node<E> p) {",
+    "  if (p == EOL) throw new NullPointerException();",
+    "  E x = p.element;",
+    "  if (p.next != EOL)",
+    "    p.next.prev = p.prev;",
+    "  else",
+    "    this.last = p.prev;",
+    "  if (p.prev != EOL)",
+    "    p.prev.next = p.next;",
+    "  else",
+    "    this.first = p.next;",
+    "  p.next = EOL;",
+    "  p.prev = EOL;",
+    "  return x;",
+    "}"
+  ];
+
+  const STEPS = [
+    {
+      num: 1,
+      title: "1. Why an id-node?",
+      instr: "Compare a list with and without an id-node."
+    },
+    {
+      num: 2,
+      title: "2. Anatomy",
+      instr: "Tap List L or any node to see its fields."
+    },
+    {
+      num: 3,
+      title: "3. Insert in the middle",
+      instr: "Trace how insert places X before C."
+    },
+    {
+      num: 4,
+      title: "4. Edge cases",
+      instr: "Predict whether first and last change, then step through."
+    },
+    {
+      num: 5,
+      title: "5. Delete",
+      instr: "Pick a node in the diagram, predict, then step through."
+    },
+    {
+      num: 6,
+      title: "6. Cost summary",
+      instr: "Review what is O(1), what costs O(n), and check your understanding."
+    }
+  ];
+
+  const state = {
+    step: 1,
+    codeOpenMobile: false,
+    animating: false,
+    animToken: 0,
+
+    // Step 1: Why an id-node?
+    s1Demo: "empty", // 'empty' | 'front'
+
+    // Step 2: Anatomy
+    s2Selected: null, // 'id' | 'A' | 'B' | 'C' | 'D'
+    s2Acted: false,
+
+    // Step 3: Insert in the middle — insert(p=C, X) on A-B-C
+    s3Idx: 0, // 0..6 in S3_WALK
+    s3NodeCreated: false,
+    s3Skipped: [],
+    s3Done: false,
+    s3Settled: false,
+    s3LastResult: null, // { label, text }
+    s3Hint: "",
+    s3WrongBtn: null,
+    s3PreviewPtr: null,
+    s3Badges: {}, // ptrId -> code line number
+    s3Ptrs: {
+      nNext: null,
+      nPrev: null,
+      cPrev: "B",
+      bNext: "C"
+    },
+    s3History: [],
+
+    // Step 4: Edge cases
+    s4Case: "front", // 'front' | 'end' | 'empty'
+    s4PredFirst: null,
+    s4PredLast: null,
+    s4Cursor: 0,
+    s4Started: false,
+    s4Ran: false,
+    s4LastResult: null, // { label, text }
+    s4Skipped: [],
+    s4Badges: {},
+    s4Reason: "",
+    s4PtrState: null,
+    s4History: [],
+
+    // Step 5: Delete
+    s5Nodes: ["A", "B", "C", "D"],
+    s5Selected: "B",
+    s5OnlyMode: false,
+    s5PredFirst: null,
+    s5PredLast: null,
+    s5Cursor: 0,
+    s5Started: false,
+    s5Ran: false,
+    s5Detached: false,
+    s5Tidied: false,
+    s5LastResult: null, // { label, text }
+    s5Skipped: [],
+    s5Badges: {},
+    s5Reason: "",
+    s5Bypasses: null,
+    s5History: [],
+
+    // Step 6: Cost summary quiz
+    s6Quiz: [null, null, null]
+  };
+
+  // DOM refs
+  const stepTitleEl = document.getElementById("stepTitle");
+  const stepInstrEl = document.getElementById("stepInstr");
+  const backBtn = document.getElementById("backBtn");
+  const nextBtn = document.getElementById("nextBtn");
+  const resetStepBtn = document.getElementById("resetStepBtn");
+  const stepPills = Array.from(document.querySelectorAll(".step-pill"));
+  const step1StageEl = document.getElementById("step1Stage");
+  const mainStageEl = document.getElementById("mainStage");
+  const step6StageEl = document.getElementById("step6Stage");
+  const listSvg = document.getElementById("listSvg");
+  const controlCard = document.getElementById("controlCard");
+  const codePanel = document.getElementById("codePanel");
+  const codeToggleBtn = document.getElementById("codeToggleBtn");
+  const codeToggleLabel = document.getElementById("codeToggleLabel");
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function svgEl(tag, attrs, parent) {
+    const el = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) {
+        el.setAttribute(k, String(attrs[k]));
+      }
+    }
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function cloneData(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function pulseWait(ms) {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((res) => setTimeout(res, ms));
+  }
+
+  function sleep(ms) {
+    if (prefersReducedMotion() || ms <= 0) return Promise.resolve();
+    return new Promise((res) => setTimeout(res, ms));
+  }
+
+  function initStep4Case(caseName) {
+    state.s4Case = caseName;
+    state.s4PredFirst = null;
+    state.s4PredLast = null;
+    state.s4Cursor = 0;
+    state.s4Started = false;
+    state.s4Ran = false;
+    state.s4LastResult = null;
+    state.s4Skipped = [];
+    state.s4Badges = {};
+    state.s4Reason = "";
+    state.s4History = [];
+    if (caseName === "front") {
+      state.s4PtrState = {
+        nodeCreated: false,
+        first: "A",
+        last: "C",
+        nNext: null,
+        nPrev: null,
+        aPrev: "EOL",
+        cNext: "EOL"
+      };
+    } else if (caseName === "end") {
+      state.s4PtrState = {
+        nodeCreated: false,
+        first: "A",
+        last: "C",
+        nNext: null,
+        nPrev: null,
+        aPrev: "EOL",
+        cNext: "EOL"
+      };
+    } else {
+      state.s4PtrState = {
+        nodeCreated: false,
+        first: "EOL",
+        last: "EOL",
+        nNext: null,
+        nPrev: null
+      };
+    }
+  }
+
+  function initStep5State(onlyMode, selected) {
+    state.s5OnlyMode = !!onlyMode;
+    state.s5Nodes = onlyMode ? ["A"] : ["A", "B", "C", "D"];
+    state.s5Selected = onlyMode ? "A" : (selected || "B");
+    state.s5PredFirst = null;
+    state.s5PredLast = null;
+    state.s5Cursor = 0;
+    state.s5Started = false;
+    state.s5Ran = false;
+    state.s5Detached = false;
+    state.s5Tidied = false;
+    state.s5LastResult = null;
+    state.s5Skipped = [];
+    state.s5Badges = {};
+    state.s5Reason = "";
+    state.s5Bypasses = null;
+    state.s5History = [];
+  }
+
+  function resetCurrentStep() {
+    state.animToken += 1;
+    state.animating = false;
+    if (state.step === 1) {
+      state.s1Demo = "empty";
+    } else if (state.step === 2) {
+      state.s2Selected = null;
+      state.s2Acted = false;
+    } else if (state.step === 3) {
+      state.s3Idx = 0;
+      state.s3NodeCreated = false;
+      state.s3Skipped = [];
+      state.s3Done = false;
+      state.s3Settled = false;
+      state.s3LastResult = null;
+      state.s3Hint = "";
+      state.s3WrongBtn = null;
+      state.s3PreviewPtr = null;
+      state.s3Badges = {};
+      state.s3Ptrs = { nNext: null, nPrev: null, cPrev: "B", bNext: "C" };
+      state.s3History = [];
+    } else if (state.step === 4) {
+      initStep4Case(state.s4Case);
+    } else if (state.step === 5) {
+      initStep5State(false, "B");
+    } else if (state.step === 6) {
+      state.s6Quiz = [null, null, null];
+    }
+    render();
+  }
+
+  function goToStep(n) {
+    state.animToken += 1;
+    state.animating = false;
+    state.step = Math.max(1, Math.min(6, n));
+    if (state.step === 4 && !state.s4PtrState) initStep4Case("front");
+    render();
+  }
+
+  // Geometry helpers for SVG viewBox 560x332
+  function ensureArrowDefs(svg) {
+    const defs = svgEl("defs", {}, svg);
+    const markers = [
+      { id: "arr-ink", color: COLORS.ink },
+      { id: "arr-next", color: COLORS.next },
+      { id: "arr-prev", color: COLORS.prev },
+      { id: "arr-pulse", color: COLORS.pulse }
+    ];
+    for (const m of markers) {
+      const marker = svgEl("marker", {
+        id: m.id,
+        viewBox: "0 0 10 10",
+        refX: "8.2",
+        refY: "5",
+        markerWidth: "6.5",
+        markerHeight: "6.5",
+        orient: "auto-start-reverse"
+      }, defs);
+      svgEl("path", { d: "M 1 1.4 L 9 5 L 1 8.6 z", fill: m.color }, marker);
+    }
+  }
+
+  function drawIdNode(svg, cx, cy, opts) {
+    const o = opts || {};
+    const w = 184;
+    const h = 54;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const g = svgEl("g", {}, svg);
+
+    if (o.selected) {
+      svgEl("rect", {
+        x: x - 4, y: y - 4, width: w + 8, height: h + 8, rx: 11,
+        fill: "none",
+        stroke: COLORS.ink,
+        "stroke-width": 2.2,
+        opacity: 0.45
+      }, g);
+    }
+
+    svgEl("rect", {
+      x, y, width: w, height: h, rx: 8,
+      fill: COLORS.idFill,
+      stroke: COLORS.ink,
+      "stroke-width": o.selected ? 3.5 : 2.2
+    }, g);
+
+    svgEl("line", {
+      x1: x, y1: y + 23, x2: x + w, y2: y + 23,
+      stroke: COLORS.ink, "stroke-width": 1.4
+    }, g);
+    svgEl("line", {
+      x1: cx, y1: y + 23, x2: cx, y2: y + h,
+      stroke: COLORS.ink, "stroke-width": 1.4
+    }, g);
+
+    const tTitle = svgEl("text", {
+      x: cx, y: y + 16,
+      "text-anchor": "middle",
+      "font-size": 13,
+      "font-weight": 800,
+      fill: COLORS.ink
+    }, g);
+    tTitle.textContent = "List L";
+
+    const tFirst = svgEl("text", {
+      x: cx - w / 4, y: y + 43,
+      "text-anchor": "middle",
+      "font-size": 12.5,
+      "font-weight": 700,
+      fill: COLORS.ink
+    }, g);
+    tFirst.textContent = "first";
+
+    const tLast = svgEl("text", {
+      x: cx + w / 4, y: y + 43,
+      "text-anchor": "middle",
+      "font-size": 12.5,
+      "font-weight": 700,
+      fill: COLORS.ink
+    }, g);
+    tLast.textContent = "last";
+
+    return {
+      firstPort: { x: cx - w / 4, y: y + h },
+      lastPort: { x: cx + w / 4, y: y + h }
+    };
+  }
+
+  function drawListNode(svg, label, cx, cy, opts) {
+    const o = opts || {};
+    const w = o.w || 92;
+    const h = o.h || 48;
+    const comp = 23;
+    const x = cx - w / 2;
+    const y = cy - h / 2;
+    const g = svgEl("g", { opacity: o.opacity != null ? o.opacity : 1 }, svg);
+
+    const fill = o.selected
+      ? COLORS.idFill
+      : o.isNew
+        ? COLORS.newFill
+        : COLORS.panel;
+
+    svgEl("rect", {
+      x, y, width: w, height: h, rx: 7,
+      fill,
+      stroke: COLORS.ink,
+      "stroke-width": o.selected ? 3.5 : 2
+    }, g);
+
+    svgEl("line", {
+      x1: x + comp, y1: y, x2: x + comp, y2: y + h,
+      stroke: COLORS.div, "stroke-width": 1.3
+    }, g);
+    svgEl("line", {
+      x1: x + w - comp, y1: y, x2: x + w - comp, y2: y + h,
+      stroke: COLORS.div, "stroke-width": 1.3
+    }, g);
+
+    svgEl("circle", {
+      cx: x + comp / 2, cy: cy + 8, r: 3.2,
+      fill: COLORS.prev
+    }, g);
+    svgEl("circle", {
+      cx: x + w - comp / 2, cy: cy - 8, r: 3.2,
+      fill: COLORS.next
+    }, g);
+
+    const txt = svgEl("text", {
+      x: cx, y: cy + 6,
+      "text-anchor": "middle",
+      "font-size": 17,
+      "font-weight": 800,
+      fill: COLORS.ink
+    }, g);
+    txt.textContent = label;
+
+    return {
+      cx, cy, w, h, x, y, comp,
+      nextOut: { x: x + w, y: cy - 8 },
+      nextIn: { x: x, y: cy - 8 },
+      prevOut: { x: x, y: cy + 8 },
+      prevIn: { x: x + w, y: cy + 8 },
+      topLeft: { x: cx - 17, y },
+      topMid: { x: cx, y },
+      topRight: { x: cx + 17, y },
+      botLeft: { x: cx - 17, y: y + h },
+      botMid: { x: cx, y: y + h },
+      botRight: { x: cx + 17, y: y + h }
+    };
+  }
+
+  function drawTagPill(svg, label, cx, cy, bg) {
+    const g = svgEl("g", {}, svg);
+    const w = Math.max(28, label.length * 9 + 14);
+    svgEl("rect", {
+      x: cx - w / 2, y: cy - 11, width: w, height: 22, rx: 6,
+      fill: bg || COLORS.ink
+    }, g);
+    const t = svgEl("text", {
+      x: cx, y: cy + 4.5,
+      "text-anchor": "middle",
+      "font-size": 12.5,
+      "font-weight": 800,
+      fill: "#FFFFFF"
+    }, g);
+    t.textContent = label;
+  }
+
+  function drawBadge(svg, num, cx, cy) {
+    if (!num) return;
+    const g = svgEl("g", {}, svg);
+    svgEl("circle", {
+      cx, cy, r: 10.5,
+      fill: COLORS.ink,
+      stroke: "#FFFFFF",
+      "stroke-width": 1.6
+    }, g);
+    const t = svgEl("text", {
+      x: cx, y: cy + 4,
+      "text-anchor": "middle",
+      "font-size": 11.5,
+      "font-weight": 800,
+      fill: "#FFFFFF"
+    }, g);
+    t.textContent = String(num);
+  }
+
+  function drawNullStub(svg, origin, dx, dy, color, dashed, isPulse, ptrId) {
+    const c = isPulse ? COLORS.pulse : color;
+    const g = svgEl("g", ptrId ? { "data-ptr": ptrId } : {}, svg);
+    const endX = origin.x + dx;
+    const endY = origin.y + dy;
+    const attrs = {
+      x1: origin.x, y1: origin.y, x2: endX, y2: endY,
+      stroke: c, "stroke-width": isPulse ? 3.8 : 2.6,
+      "stroke-linecap": "round"
+    };
+    if (dashed) attrs["stroke-dasharray"] = "5 4";
+    if (ptrId) attrs["data-ptr-stroke"] = ptrId;
+    svgEl("line", attrs, g);
+
+    const len = Math.hypot(dx, dy) || 1;
+    const px = (-dy / len) * 6.5;
+    const py = (dx / len) * 6.5;
+    const barAttrs = {
+      x1: endX - px, y1: endY - py, x2: endX + px, y2: endY + py,
+      stroke: c, "stroke-width": isPulse ? 4 : 3,
+      "stroke-linecap": "round"
+    };
+    if (ptrId) barAttrs["data-ptr-stroke"] = ptrId;
+    svgEl("line", barAttrs, g);
+    return g;
+  }
+
+  function drawCurveArrow(svg, d, kind, isPulse, ptrId) {
+    const color = isPulse
+      ? COLORS.pulse
+      : kind === "next" ? COLORS.next : kind === "prev" ? COLORS.prev : COLORS.ink;
+    const markerId = isPulse
+      ? "arr-pulse"
+      : kind === "next" ? "arr-next" : kind === "prev" ? "arr-prev" : "arr-ink";
+    const attrs = {
+      d,
+      fill: "none",
+      stroke: color,
+      "stroke-width": isPulse ? 4 : 2.6,
+      "marker-end": `url(#${markerId})`
+    };
+    if (kind === "prev") attrs["stroke-dasharray"] = "6 4";
+    if (ptrId) attrs["data-ptr-stroke"] = ptrId;
+    return svgEl("path", attrs, svg);
+  }
+
+  function animatePathEndpoints(pathEl, p0a, c1a, c2a, p3a, p0b, c1b, c2b, p3b, durationMs, token) {
+    if (prefersReducedMotion() || !pathEl) return Promise.resolve();
+    return new Promise((resolve) => {
+      const start = performance.now();
+      function frame(now) {
+        if (state.animToken !== token) {
+          resolve();
+          return;
+        }
+        const raw = Math.min(1, (now - start) / durationMs);
+        const t = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+        const lerp = (a, b) => a + (b - a) * t;
+        const d = `M ${lerp(p0a.x, p0b.x).toFixed(1)} ${lerp(p0a.y, p0b.y).toFixed(1)} ` +
+                  `C ${lerp(c1a.x, c1b.x).toFixed(1)} ${lerp(c1a.y, c1b.y).toFixed(1)}, ` +
+                  `${lerp(c2a.x, c2b.x).toFixed(1)} ${lerp(c2a.y, c2b.y).toFixed(1)}, ` +
+                  `${lerp(p3a.x, p3b.x).toFixed(1)} ${lerp(p3a.y, p3b.y).toFixed(1)}`;
+        pathEl.setAttribute("d", d);
+        if (raw < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          resolve();
+        }
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function addSvgHitTarget(svg, x, y, w, h, label, onActivate) {
+    const hit = svgEl("rect", {
+      x, y, width: w, height: h, rx: 10,
+      class: "svg-hit",
+      role: "button",
+      tabindex: "0",
+      "aria-label": label
+    }, svg);
+    svgEl("rect", {
+      x: x + 3, y: y + 3, width: w - 6, height: h - 6, rx: 8,
+      class: "hit-ring"
+    }, svg);
+    hit.addEventListener("click", (e) => {
+      e.preventDefault();
+      onActivate();
+    });
+    hit.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onActivate();
+      }
+    });
+  }
+
+  function buildYesNoRow(labelText, selectedVal, correctVal, revealed, onSelect) {
+    const row = document.createElement("div");
+    row.className = "toggle-row";
+    const lbl = document.createElement("span");
+    lbl.className = "toggle-label";
+    lbl.textContent = labelText;
+    row.appendChild(lbl);
+
+    const grp = document.createElement("div");
+    grp.className = "yn-group";
+    [{ v: true, t: "Yes" }, { v: false, t: "No" }].forEach((opt) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "yn-btn";
+      b.textContent = opt.t;
+      b.setAttribute("aria-pressed", selectedVal === opt.v ? "true" : "false");
+      if (revealed) {
+        b.disabled = true;
+        if (opt.v === correctVal) b.classList.add("ans-right");
+        else if (selectedVal === opt.v) b.classList.add("ans-wrong");
+      } else {
+        b.addEventListener("click", () => onSelect(opt.v));
+      }
+      grp.appendChild(b);
+    });
+    row.appendChild(grp);
+    return row;
+  }
+
+  function createGuessSummaryEl(predFirst, predLast, ansFirst, ansLast, revealed) {
+    const p = document.createElement("p");
+    p.className = "guess-summary";
+    if (!revealed) {
+      p.textContent = `Your guess — first changes: ${predFirst ? "Yes" : "No"} · last changes: ${predLast ? "Yes" : "No"}`;
+      return p;
+    }
+
+    const fmt = (pred, ans) => {
+      const ok = pred === ans;
+      const span = document.createElement("span");
+      span.className = ok ? "guess-ok" : "guess-bad";
+      span.textContent = ok
+        ? `✓ ${pred ? "Yes" : "No"}`
+        : `✗ ${pred ? "Yes" : "No"} (correct: ${ans ? "Yes" : "No"})`;
+      return span;
+    };
+
+    p.appendChild(document.createTextNode("Your guess — first changes: "));
+    p.appendChild(fmt(predFirst, ansFirst));
+    p.appendChild(document.createTextNode(" · last changes: "));
+    p.appendChild(fmt(predLast, ansLast));
+    return p;
+  }
+
+  // =========================================================================
+  // STEP 1: WHY AN ID-NODE? (No diagram)
+  // =========================================================================
+  function renderStep1() {
+    clearEl(step1StageEl);
+
+    const lead = document.createElement("p");
+    lead.className = "hook-lead";
+    lead.innerHTML = "The id-node is the list object itself. It always exists and holds two fields: <code>first</code> and <code>last</code>.";
+    step1StageEl.appendChild(lead);
+
+    const toggleRow = document.createElement("div");
+    toggleRow.className = "btn-row";
+    [
+      { id: "empty", label: "Problem 1: Empty list" },
+      { id: "front", label: "Problem 2: Front changes" }
+    ].forEach((tab) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "action-btn";
+      b.setAttribute("aria-pressed", state.s1Demo === tab.id ? "true" : "false");
+      b.textContent = tab.label;
+      b.addEventListener("click", () => {
+        state.s1Demo = tab.id;
+        renderStep1();
+      });
+      toggleRow.appendChild(b);
+    });
+    step1StageEl.appendChild(toggleRow);
+
+    const grid = document.createElement("div");
+    grid.className = "compare-grid";
+
+    const leftBox = document.createElement("div");
+    leftBox.className = "cmp-box";
+    if (state.s1Demo === "empty") {
+      leftBox.innerHTML = `
+        <h3>Without an id-node (SingleLinkedList): empty list = null</h3>
+        <svg class="cmp-svg" viewBox="0 0 260 92" aria-label="Without an id-node, an empty list is null">
+          <rect x="14" y="24" width="44" height="36" rx="7" fill="#FFFFFF" stroke="#3D1F47" stroke-width="2"></rect>
+          <text x="36" y="47" text-anchor="middle" font-size="14" font-weight="800" fill="#3D1F47">L</text>
+          <line x1="58" y1="42" x2="108" y2="42" stroke="#8C5E00" stroke-width="2.6"></line>
+          <line x1="108" y1="32" x2="108" y2="52" stroke="#8C5E00" stroke-width="3"></line>
+          <text x="122" y="47" font-size="13" font-weight="800" fill="#8C5E00">null (no object!)</text>
+        </svg>
+        <p>Calling <code>L.insert(...)</code> on <code>null</code> crashes with <code>NullPointerException</code>.</p>
+      `;
+    } else {
+      leftBox.innerHTML = `
+        <h3>Without an id-node (SingleLinkedList): L changes at the front</h3>
+        <svg class="cmp-svg" viewBox="0 0 260 92" aria-label="Without an id-node, L reference changes when front changes">
+          <rect x="10" y="26" width="38" height="34" rx="7" fill="#FFFFFF" stroke="#8C5E00" stroke-width="2.4"></rect>
+          <text x="29" y="48" text-anchor="middle" font-size="14" font-weight="800" fill="#3D1F47">L</text>
+          <line x1="48" y1="43" x2="80" y2="43" stroke="#8C5E00" stroke-width="2.4"></line>
+          <rect x="82" y="26" width="46" height="34" rx="6" fill="#FFF3C4" stroke="#3D1F47" stroke-width="2"></rect>
+          <text x="105" y="48" text-anchor="middle" font-size="14" font-weight="800" fill="#3D1F47">Z</text>
+          <line x1="128" y1="43" x2="156" y2="43" stroke="#138A8A" stroke-width="2.4"></line>
+          <rect x="158" y="26" width="46" height="34" rx="6" fill="#FFFFFF" stroke="#3D1F47" stroke-width="2"></rect>
+          <text x="181" y="48" text-anchor="middle" font-size="14" font-weight="800" fill="#3D1F47">A</text>
+          <text x="130" y="80" text-anchor="middle" font-size="12" font-weight="700" fill="#8C5E00">Caller must write L = insert(...)</text>
+        </svg>
+        <p>Every caller holding <code>L</code> has to reassign its own reference when the front changes.</p>
+      `;
+    }
+
+    const rightBox = document.createElement("div");
+    rightBox.className = "cmp-box is-good";
+    if (state.s1Demo === "empty") {
+      rightBox.innerHTML = `
+        <h3>With an id-node (DoubleLinkedList3): first = last = null</h3>
+        <svg class="cmp-svg" viewBox="0 0 260 92" aria-label="With an id-node, List L stays a real object when empty">
+          <rect x="50" y="10" width="160" height="48" rx="8" fill="#E6DDEB" stroke="#3D1F47" stroke-width="2.2"></rect>
+          <line x1="50" y1="30" x2="210" y2="30" stroke="#3D1F47" stroke-width="1.4"></line>
+          <line x1="130" y1="30" x2="130" y2="58" stroke="#3D1F47" stroke-width="1.4"></line>
+          <text x="130" y="24" text-anchor="middle" font-size="12.5" font-weight="800" fill="#3D1F47">List L</text>
+          <text x="90" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#3D1F47">first</text>
+          <text x="170" y="48" text-anchor="middle" font-size="12" font-weight="700" fill="#3D1F47">last</text>
+          <line x1="90" y1="58" x2="90" y2="78" stroke="#3D1F47" stroke-width="2.4"></line>
+          <line x1="82" y1="78" x2="98" y2="78" stroke="#3D1F47" stroke-width="2.8"></line>
+          <line x1="170" y1="58" x2="170" y2="78" stroke="#3D1F47" stroke-width="2.4"></line>
+          <line x1="162" y1="78" x2="178" y2="78" stroke="#3D1F47" stroke-width="2.8"></line>
+        </svg>
+        <p><code>L</code> is always a real object, so you can still call <code>L.insert(...)</code> on an empty list.</p>
+      `;
+    } else {
+      rightBox.innerHTML = `
+        <h3>With an id-node (DoubleLinkedList3): L never changes</h3>
+        <svg class="cmp-svg" viewBox="0 0 260 92" aria-label="With an id-node, L never changes when front changes">
+          <rect x="50" y="6" width="160" height="40" rx="8" fill="#E6DDEB" stroke="#138A8A" stroke-width="2.4"></rect>
+          <text x="130" y="21" text-anchor="middle" font-size="12" font-weight="800" fill="#3D1F47">List L (same object)</text>
+          <text x="90" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3D1F47">first</text>
+          <text x="170" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3D1F47">last</text>
+          <line x1="90" y1="46" x2="72" y2="62" stroke="#3D1F47" stroke-width="2.2"></line>
+          <line x1="170" y1="46" x2="188" y2="62" stroke="#3D1F47" stroke-width="2.2"></line>
+          <rect x="46" y="62" width="52" height="24" rx="5" fill="#FFF3C4" stroke="#3D1F47" stroke-width="1.8"></rect>
+          <text x="72" y="79" text-anchor="middle" font-size="13" font-weight="800" fill="#3D1F47">Z</text>
+          <line x1="98" y1="74" x2="162" y2="74" stroke="#138A8A" stroke-width="2.2"></line>
+          <rect x="162" y="62" width="52" height="24" rx="5" fill="#FFFFFF" stroke="#3D1F47" stroke-width="1.8"></rect>
+          <text x="188" y="79" text-anchor="middle" font-size="13" font-weight="800" fill="#3D1F47">A</text>
+        </svg>
+        <p><code>L</code> stays fixed; only <code>L.first</code> and <code>L.last</code> update inside it.</p>
+      `;
+    }
+
+    grid.appendChild(leftBox);
+    grid.appendChild(rightBox);
+    step1StageEl.appendChild(grid);
+  }
+
+  // =========================================================================
+  // STEP 2: ANATOMY
+  // =========================================================================
+  function renderStep2() {
+    clearEl(listSvg);
+    ensureArrowDefs(listSvg);
+    const idPos = drawIdNode(listSvg, 280, 42, { selected: state.s2Selected === "id" });
+    const xs = [92, 217, 342, 467];
+    const labels = ["A", "B", "C", "D"];
+    const nodes = labels.map((lbl, i) =>
+      drawListNode(listSvg, lbl, xs[i], 186, { w: 86, h: 48, selected: state.s2Selected === lbl })
+    );
+
+    drawCurveArrow(
+      listSvg,
+      `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 112, ${nodes[0].topMid.x} 110, ${nodes[0].topMid.x} ${nodes[0].topMid.y}`,
+      "id"
+    );
+    drawCurveArrow(
+      listSvg,
+      `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 112, ${nodes[3].topMid.x} 110, ${nodes[3].topMid.x} ${nodes[3].topMid.y}`,
+      "id"
+    );
+
+    drawNullStub(listSvg, nodes[0].prevOut, -22, 0, COLORS.prev, true);
+    drawNullStub(listSvg, nodes[3].nextOut, 22, 0, COLORS.next, false);
+
+    for (let i = 0; i < 3; i++) {
+      const a = nodes[i];
+      const b = nodes[i + 1];
+      drawCurveArrow(listSvg, `M ${a.nextOut.x} ${a.nextOut.y} L ${b.nextIn.x} ${b.nextIn.y}`, "next");
+      drawCurveArrow(listSvg, `M ${b.prevOut.x} ${b.prevOut.y} L ${a.prevIn.x} ${a.prevIn.y}`, "prev");
+    }
+
+    const nA = nodes[0];
+    const callouts = [
+      { tx: 48, ty: 268, lx1: 48, ly1: 253, lx2: nA.x + 11.5, ly2: nA.y + nA.h + 2, text: "prev", color: COLORS.prevInk },
+      { tx: 102, ty: 288, lx1: 102, ly1: 273, lx2: nA.cx, ly2: nA.y + nA.h + 2, text: "element", color: COLORS.ink },
+      { tx: 156, ty: 268, lx1: 156, ly1: 253, lx2: nA.x + nA.w - 11.5, ly2: nA.y + nA.h + 2, text: "next", color: COLORS.next }
+    ];
+    callouts.forEach((c) => {
+      svgEl("line", {
+        x1: c.lx1, y1: c.ly1, x2: c.lx2, y2: c.ly2,
+        stroke: COLORS.muted, "stroke-width": 1.3, "stroke-dasharray": "3 3"
+      }, listSvg);
+      const t = svgEl("text", {
+        x: c.tx, y: c.ty,
+        "text-anchor": "middle",
+        "font-size": 12,
+        "font-weight": 800,
+        fill: c.color
+      }, listSvg);
+      t.textContent = c.text;
+    });
+
+    addSvgHitTarget(listSvg, 180, 2, 200, 96, "Inspect List L id-node", () => {
+      state.s2Selected = "id";
+      state.s2Acted = true;
+      render();
+    });
+    labels.forEach((lbl, i) => {
+      addSvgHitTarget(listSvg, xs[i] - 49, 138, 98, 96, `Inspect node ${lbl}`, () => {
+        state.s2Selected = lbl;
+        state.s2Acted = true;
+        render();
+      });
+    });
+
+    listSvg.setAttribute(
+      "aria-label",
+      "List L: first points to A, last points to D. Nodes: A doubly linked with B, C, D." +
+      (state.s2Selected ? ` Selected: ${state.s2Selected === "id" ? "List L" : "Node " + state.s2Selected}.` : "")
+    );
+
+    // Control Card
+    clearEl(controlCard);
+    controlCard.className = "card";
+    const titleP = document.createElement("p");
+    titleP.className = "prompt-text";
+    titleP.textContent = state.s2Selected === "id"
+      ? "List L (id-node)"
+      : state.s2Selected
+        ? `Node ${state.s2Selected}`
+        : "Nothing selected yet";
+    controlCard.appendChild(titleP);
+
+    if (state.s2Selected === "id") {
+      const grid = document.createElement("div");
+      grid.className = "inspect-grid";
+      grid.innerHTML =
+        `<div class="inspect-cell"><span class="k">first</span><span class="v">Node A</span></div>` +
+        `<div class="inspect-cell"><span class="k">last</span><span class="v">Node D</span></div>`;
+      controlCard.appendChild(grid);
+    } else if (state.s2Selected) {
+      const idx = labels.indexOf(state.s2Selected);
+      const prevTxt = idx === 0 ? "EOL (null)" : `Node ${labels[idx - 1]}`;
+      const nextTxt = idx === 3 ? "EOL (null)" : `Node ${labels[idx + 1]}`;
+      const grid = document.createElement("div");
+      grid.className = "inspect-grid";
+      grid.innerHTML =
+        `<div class="inspect-cell"><span class="k">prev</span><span class="v">${prevTxt}</span></div>` +
+        `<div class="inspect-cell"><span class="k">element</span><span class="v">"${state.s2Selected}"</span></div>` +
+        `<div class="inspect-cell"><span class="k">next</span><span class="v">${nextTxt}</span></div>`;
+      controlCard.appendChild(grid);
+    }
+
+    if (state.s2Acted) {
+      const fb = document.createElement("div");
+      fb.className = "feedback-box is-ok";
+      fb.setAttribute("aria-live", "polite");
+      fb.textContent = state.s2Selected === "id"
+        ? "List L itself never changes. Only its first and last fields do."
+        : "Each node links both ways: prev points back, next points forward. EOL means there is no node there.";
+      controlCard.appendChild(fb);
+    }
+
+    if (state.s2Selected && state.s2Selected !== "id") {
+      renderCodePanel("DoubleLinkedList3Node<E>", CODE_NODE_CLASS, [2, 3, 4], null);
+    } else if (state.s2Selected === "id") {
+      renderCodePanel("DoubleLinkedList3 (the id-node)", CODE_LIST_FIELDS, [2, 3], null);
+    } else {
+      renderCodePanel("DoubleLinkedList3 (the id-node)", CODE_LIST_FIELDS, null, null);
+    }
+  }
+
+  // =========================================================================
+  // STEP 3: INSERT IN THE MIDDLE — insert(p = C, X)
+  // =========================================================================
+  const S3_WALK = [
+    {
+      kind: "auto",
+      line: 2,
+      desc: "A new node X is created. Its prev and next start as EOL."
+    },
+    {
+      kind: "auto",
+      line: 3,
+      desc: "p is C, not EOL, so we take the first branch.",
+      skips: [11, 12, 13, 14, 15, 16, 17, 18]
+    },
+    {
+      kind: "predict",
+      line: 4,
+      target: "nNext",
+      desc: "X.next now points to C.",
+      badgePos: { x: 448, y: 248 }
+    },
+    {
+      kind: "predict",
+      line: 5,
+      target: "nPrev",
+      desc: "X.prev now points to B (C's old prev).",
+      badgePos: { x: 302, y: 248 }
+    },
+    {
+      kind: "predict",
+      line: 6,
+      target: "cPrev",
+      desc: "C.prev now points back to X instead of B.",
+      badgePos: { x: 412, y: 222 }
+    },
+    {
+      kind: "auto",
+      line: 7,
+      desc: "Is C the first node? No, so we go to the else-part.",
+      skips: [8]
+    },
+    {
+      kind: "predict",
+      line: 10,
+      target: "bNext",
+      desc: "n.prev is B, so B.next now points to X.",
+      badgePos: { x: 342, y: 214 }
+    }
+  ];
+
+  const S3_CHOICES = [
+    { id: "nNext", label: "X.next" },
+    { id: "nPrev", label: "X.prev" },
+    { id: "bNext", label: "B.next" },
+    { id: "cPrev", label: "C.prev" },
+    { id: "lFirst", label: "L.first" },
+    { id: "lLast", label: "L.last" }
+  ];
+
+  const S3_HINTS = {
+    lFirst: "first still points to A because we are inserting in the middle, not at the front.",
+    lLast: "last still points to C because C stays at the end.",
+    nNext: "Check the left side of the assignment: this line is not changing X.next.",
+    nPrev: "Look closely at whether the code writes .next or .prev on n, or updates a neighbour.",
+    cPrev: "C is p. Only update p.prev when the line writes p.prev = ...",
+    bNext: "B is n.prev. Only update B.next once the line writes n.prev.next = n."
+  };
+
+  function highlightStep3Ptr(ptrId) {
+    const els = listSvg.querySelectorAll("[data-ptr-stroke]");
+    els.forEach((el) => {
+      if (ptrId && el.getAttribute("data-ptr-stroke") === ptrId) {
+        el.classList.add("ptr-hl");
+      } else {
+        el.classList.remove("ptr-hl");
+      }
+    });
+  }
+
+  function drawStep3Scene(pulseTarget) {
+    ensureArrowDefs(listSvg);
+    const idPos = drawIdNode(listSvg, 280, 34);
+
+    if (state.s3Settled) {
+      const xs = [86, 215, 345, 474];
+      const a = drawListNode(listSvg, "A", xs[0], 186, { w: 86, h: 48 });
+      const b = drawListNode(listSvg, "B", xs[1], 186, { w: 86, h: 48 });
+      const x = drawListNode(listSvg, "X", xs[2], 186, { w: 86, h: 48, isNew: true });
+      const c = drawListNode(listSvg, "C", xs[3], 186, { w: 86, h: 48 });
+
+      drawCurveArrow(listSvg, `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 106, ${a.topMid.x} 106, ${a.topMid.x} ${a.topMid.y}`, "id");
+      drawCurveArrow(listSvg, `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 106, ${c.topMid.x} 106, ${c.topMid.x} ${c.topMid.y}`, "id");
+      drawNullStub(listSvg, a.prevOut, -22, 0, COLORS.prev, true);
+      drawNullStub(listSvg, c.nextOut, 22, 0, COLORS.next, false);
+
+      const pairs = [[a, b], [b, x], [x, c]];
+      for (const [u, v] of pairs) {
+        drawCurveArrow(listSvg, `M ${u.nextOut.x} ${u.nextOut.y} L ${v.nextIn.x} ${v.nextIn.y}`, "next");
+        drawCurveArrow(listSvg, `M ${v.prevOut.x} ${v.prevOut.y} L ${u.prevIn.x} ${u.prevIn.y}`, "prev");
+      }
+      listSvg.setAttribute("aria-label", "List L: first points to A, last points to C. Settled list: A, B, X, C.");
+      return;
+    }
+
+    const a = drawListNode(listSvg, "A", 90, 180, { w: 92, h: 48 });
+    const b = drawListNode(listSvg, "B", 280, 180, { w: 92, h: 48 });
+    const c = drawListNode(listSvg, "C", 470, 180, { w: 92, h: 48 });
+    drawTagPill(listSvg, "p", 488, 222, COLORS.ink);
+
+    let n = null;
+    if (state.s3NodeCreated) {
+      n = drawListNode(listSvg, "X", 375, 274, { w: 92, h: 48, isNew: true });
+      drawTagPill(listSvg, "n", 375, 316, COLORS.muted);
+    }
+
+    drawCurveArrow(
+      listSvg,
+      `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 102, ${a.topMid.x} 102, ${a.topMid.x} ${a.topMid.y}`,
+      "id",
+      pulseTarget === "lFirst",
+      "lFirst"
+    );
+    drawCurveArrow(
+      listSvg,
+      `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 102, ${c.topMid.x} 102, ${c.topMid.x} ${c.topMid.y}`,
+      "id",
+      pulseTarget === "lLast",
+      "lLast"
+    );
+
+    drawNullStub(listSvg, a.prevOut, -22, 0, COLORS.prev, true);
+    drawNullStub(listSvg, c.nextOut, 22, 0, COLORS.next, false);
+
+    drawCurveArrow(listSvg, `M ${a.nextOut.x} ${a.nextOut.y} L ${b.nextIn.x} ${b.nextIn.y}`, "next");
+    drawCurveArrow(listSvg, `M ${b.prevOut.x} ${b.prevOut.y} L ${a.prevIn.x} ${a.prevIn.y}`, "prev");
+
+    let bNextEl;
+    if (state.s3Ptrs.bNext === "C") {
+      bNextEl = drawCurveArrow(
+        listSvg,
+        `M ${b.nextOut.x} ${b.nextOut.y} C 355 150, 395 150, ${c.nextIn.x} ${c.nextIn.y}`,
+        "next",
+        pulseTarget === "bNext",
+        "bNext"
+      );
+    } else {
+      bNextEl = drawCurveArrow(
+        listSvg,
+        `M ${b.nextOut.x} ${b.nextOut.y} C 336 206, 350 222, ${n.topLeft.x} ${n.topLeft.y}`,
+        "next",
+        pulseTarget === "bNext",
+        "bNext"
+      );
+    }
+
+    let cPrevEl;
+    if (state.s3Ptrs.cPrev === "B") {
+      cPrevEl = drawCurveArrow(
+        listSvg,
+        `M ${c.prevOut.x} ${c.prevOut.y} C 395 210, 355 210, ${b.prevIn.x} ${b.prevIn.y}`,
+        "prev",
+        pulseTarget === "cPrev",
+        "cPrev"
+      );
+    } else {
+      cPrevEl = drawCurveArrow(
+        listSvg,
+        `M ${c.prevOut.x} ${c.prevOut.y} C 414 218, 400 226, ${n.topRight.x} ${n.topRight.y}`,
+        "prev",
+        pulseTarget === "cPrev",
+        "cPrev"
+      );
+    }
+
+    if (n) {
+      if (state.s3Ptrs.nNext === "C") {
+        drawCurveArrow(
+          listSvg,
+          `M ${n.nextOut.x} ${n.nextOut.y} C 446 264, 446 232, ${c.botLeft.x - 4} ${c.botLeft.y}`,
+          "next",
+          pulseTarget === "nNext",
+          "nNext"
+        );
+      } else {
+        drawNullStub(listSvg, n.nextOut, 22, 0, COLORS.next, false, pulseTarget === "nNext", "nNext");
+      }
+
+      if (state.s3Ptrs.nPrev === "B") {
+        drawCurveArrow(
+          listSvg,
+          `M ${n.prevOut.x} ${n.prevOut.y} C 300 278, 294 240, ${b.botRight.x - 3} ${b.botRight.y}`,
+          "prev",
+          pulseTarget === "nPrev",
+          "nPrev"
+        );
+      } else {
+        drawNullStub(listSvg, n.prevOut, -22, 0, COLORS.prev, true, pulseTarget === "nPrev", "nPrev");
+      }
+    }
+
+    S3_WALK.forEach((st) => {
+      if (st.target && state.s3Badges[st.target]) {
+        drawBadge(listSvg, state.s3Badges[st.target], st.badgePos.x, st.badgePos.y);
+      }
+    });
+
+    if (state.s3PreviewPtr && !pulseTarget) {
+      highlightStep3Ptr(state.s3PreviewPtr);
+    }
+
+    listSvg.setAttribute(
+      "aria-label",
+      "List L: first points to A, last points to C. Nodes A, B, C with p on C." +
+      (state.s3NodeCreated ? " New node X is under the gap between B and C." : "")
+    );
+
+    return { bNextEl, cPrevEl };
+  }
+
+  function pushStep3Snapshot() {
+    state.s3History.push({
+      s3Idx: state.s3Idx,
+      s3NodeCreated: state.s3NodeCreated,
+      s3Skipped: state.s3Skipped.slice(),
+      s3Done: state.s3Done,
+      s3Settled: state.s3Settled,
+      s3LastResult: cloneData(state.s3LastResult),
+      s3Hint: state.s3Hint,
+      s3WrongBtn: state.s3WrongBtn,
+      s3PreviewPtr: state.s3PreviewPtr,
+      s3Badges: cloneData(state.s3Badges),
+      s3Ptrs: cloneData(state.s3Ptrs)
+    });
+  }
+
+  function backStep3Line() {
+    if (state.animating || state.s3History.length === 0) return;
+    const snap = state.s3History.pop();
+    Object.assign(state, snap);
+    render();
+  }
+
+  function runStep3AutoLine() {
+    if (state.animating || state.s3Done) return;
+    const stepDef = S3_WALK[state.s3Idx];
+    if (!stepDef || stepDef.kind !== "auto") return;
+    pushStep3Snapshot();
+    if (stepDef.line === 2) {
+      state.s3NodeCreated = true;
+    }
+    if (stepDef.skips) {
+      state.s3Skipped = Array.from(new Set(state.s3Skipped.concat(stepDef.skips)));
+    }
+    state.s3LastResult = { label: `Line ${stepDef.line}`, text: stepDef.desc };
+    state.s3Hint = "";
+    state.s3WrongBtn = null;
+    state.s3PreviewPtr = null;
+    state.s3Idx += 1;
+    render();
+  }
+
+  async function runStep3PredictLine() {
+    if (state.animating || state.s3Done) return;
+    const stepDef = S3_WALK[state.s3Idx];
+    if (!stepDef || stepDef.kind !== "predict") return;
+
+    pushStep3Snapshot();
+    const token = ++state.animToken;
+    state.animating = true;
+    state.s3Hint = "";
+    state.s3WrongBtn = null;
+    state.s3PreviewPtr = null;
+    render();
+
+    const target = stepDef.target;
+
+    clearEl(listSvg);
+    const els = drawStep3Scene(target);
+    await pulseWait(280);
+    if (state.animToken !== token) return;
+
+    if (target === "nNext") state.s3Ptrs.nNext = "C";
+    if (target === "nPrev") state.s3Ptrs.nPrev = "B";
+    if (target === "cPrev") {
+      if (els.cPrevEl) {
+        await animatePathEndpoints(
+          els.cPrevEl,
+          { x: 424, y: 188 }, { x: 395, y: 210 }, { x: 355, y: 210 }, { x: 326, y: 188 },
+          { x: 424, y: 188 }, { x: 414, y: 218 }, { x: 400, y: 226 }, { x: 392, y: 250 },
+          400, token
+        );
+      }
+      state.s3Ptrs.cPrev = "X";
+    }
+    if (target === "bNext") {
+      if (els.bNextEl) {
+        await animatePathEndpoints(
+          els.bNextEl,
+          { x: 326, y: 172 }, { x: 355, y: 150 }, { x: 395, y: 150 }, { x: 424, y: 172 },
+          { x: 326, y: 172 }, { x: 336, y: 206 }, { x: 350, y: 222 }, { x: 358, y: 250 },
+          400, token
+        );
+      }
+      state.s3Ptrs.bNext = "X";
+    }
+    if (target === "nNext" || target === "nPrev") {
+      clearEl(listSvg);
+      drawStep3Scene(target);
+      await sleep(220);
+    }
+    if (state.animToken !== token) return;
+
+    state.s3Badges[target] = stepDef.line;
+    state.s3LastResult = { label: `Line ${stepDef.line}`, text: stepDef.desc };
+    state.s3Idx += 1;
+
+    if (state.s3Idx >= S3_WALK.length) {
+      state.s3Done = true;
+      clearEl(listSvg);
+      drawStep3Scene(null);
+      await sleep(500);
+      if (state.animToken !== token) return;
+      state.s3Settled = true;
+    }
+
+    state.animating = false;
+    render();
+  }
+
+  function handleStep3Choice(chosen) {
+    if (state.animating || state.s3Done) return;
+    const stepDef = S3_WALK[state.s3Idx];
+    if (!stepDef || stepDef.kind !== "predict") return;
+    if (chosen === stepDef.target) {
+      runStep3PredictLine();
+    } else {
+      state.s3Hint = S3_HINTS[chosen] || "Not that pointer. Read the highlighted line again.";
+      state.s3WrongBtn = chosen;
+      state.s3PreviewPtr = chosen;
+      render();
+    }
+  }
+
+  function renderStep3() {
+    clearEl(listSvg);
+    drawStep3Scene(null);
+
+    const curStep = !state.s3Done ? S3_WALK[state.s3Idx] : null;
+    const isPredict = !!(curStep && curStep.kind === "predict");
+    clearEl(controlCard);
+    controlCard.className = isPredict ? "card is-predict" : "card";
+
+    // Block A — Context line (plus Before/After goal until the first line has been run)
+    const blockA = document.createElement("div");
+    blockA.className = "context-block";
+    if (state.s3Idx === 0) {
+      const flow = document.createElement("div");
+      flow.className = "goal-flow";
+      flow.innerHTML =
+        `<span class="goal-tag">Before: A ⇄ B ⇄ C</span>` +
+        `<span aria-hidden="true">→</span>` +
+        `<span class="goal-tag is-after">After: A ⇄ B ⇄ X ⇄ C</span>`;
+      blockA.appendChild(flow);
+    }
+    const ctxLine = document.createElement("p");
+    ctxLine.className = "context-line";
+    ctxLine.innerHTML = `<code>insert(p = C, X)</code> — X goes between B and C.`;
+    blockA.appendChild(ctxLine);
+    controlCard.appendChild(blockA);
+
+    // Block B — Line card (or Done box)
+    const blockB = document.createElement("div");
+    blockB.className = "line-card";
+    blockB.setAttribute("aria-live", "polite");
+    if (state.s3LastResult) {
+      const prev = document.createElement("p");
+      prev.className = "prev-result";
+      prev.textContent = `✓ ${state.s3LastResult.label}: ${state.s3LastResult.text}`;
+      blockB.appendChild(prev);
+    }
+
+    if (!state.s3Done && curStep) {
+      const box = document.createElement("div");
+      box.className = "next-line-box";
+      const codeEl = document.createElement("div");
+      codeEl.className = "next-line-code";
+      codeEl.textContent = `Line ${curStep.line} · ${CODE_INSERT[curStep.line - 1].trim()}`;
+      box.appendChild(codeEl);
+      blockB.appendChild(box);
+
+      if (curStep.kind === "predict") {
+        const cGrid = document.createElement("div");
+        cGrid.className = "choice-grid";
+        S3_CHOICES.forEach((ch) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "choice-btn" + (state.s3WrongBtn === ch.id ? " is-wrong-choice" : "");
+          btn.textContent = ch.label;
+          btn.disabled = state.animating;
+          btn.addEventListener("mouseenter", () => highlightStep3Ptr(ch.id));
+          btn.addEventListener("mouseleave", () => highlightStep3Ptr(state.s3PreviewPtr));
+          btn.addEventListener("focus", () => highlightStep3Ptr(ch.id));
+          btn.addEventListener("blur", () => highlightStep3Ptr(state.s3PreviewPtr));
+          btn.addEventListener("click", () => handleStep3Choice(ch.id));
+          cGrid.appendChild(btn);
+        });
+        blockB.appendChild(cGrid);
+
+        if (state.s3Hint) {
+          const hint = document.createElement("div");
+          hint.className = "feedback-box is-hint";
+          hint.textContent = state.s3Hint;
+          blockB.appendChild(hint);
+        }
+      }
+    } else {
+      const doneBox = document.createElement("div");
+      doneBox.className = "feedback-box is-ok";
+      doneBox.textContent = "Done. X now sits between B and C: 4 pointer changes, no walking, so insert is O(1).";
+      blockB.appendChild(doneBox);
+    }
+    controlCard.appendChild(blockB);
+
+    // Block C — Controls
+    const blockC = document.createElement("div");
+    blockC.className = "btn-row";
+    if (!state.s3Done && curStep && curStep.kind === "auto") {
+      const runBtn = document.createElement("button");
+      runBtn.type = "button";
+      runBtn.className = "action-btn primary";
+      runBtn.textContent = `Run line ${curStep.line}`;
+      runBtn.disabled = state.animating;
+      runBtn.addEventListener("click", runStep3AutoLine);
+      blockC.appendChild(runBtn);
+    }
+    if (state.s3History.length > 0) {
+      const backLineBtn = document.createElement("button");
+      backLineBtn.type = "button";
+      backLineBtn.className = "back-link-btn";
+      backLineBtn.textContent = "Back";
+      backLineBtn.disabled = state.animating;
+      backLineBtn.addEventListener("click", backStep3Line);
+      blockC.appendChild(backLineBtn);
+    }
+    if (blockC.children.length > 0) controlCard.appendChild(blockC);
+
+    const hlLine = curStep ? curStep.line : null;
+    renderCodePanel("insert(p = C, X)", CODE_INSERT, hlLine, state.s3Skipped);
+  }
+
+  // =========================================================================
+  // STEP 4: EDGE CASES
+  // =========================================================================
+  const S4_CONFIG = {
+    front: {
+      title: "Front: insert(p = A, Z)",
+      contextHtml: `<code>insert(p = A, Z)</code> — Z goes before A, the current first node.`,
+      ansFirst: true,
+      ansLast: false,
+      reason: "A was the first node, so List L.first moves to Z while List L.last stays on C.",
+      steps: [
+        { line: 2, ptr: null, desc: "A new node Z is created. Its prev and next start as EOL.", fn: (st) => { st.nodeCreated = true; } },
+        { line: 3, ptr: null, desc: "p is A, not EOL, so we take the first branch.", skips: [11, 12, 13, 14, 15, 16, 17, 18] },
+        { line: 4, ptr: "nNext", badge: "nNext", desc: "Z.next now points to A.", fn: (st) => { st.nNext = "A"; } },
+        { line: 5, ptr: "nPrev", badge: "nPrev", desc: "Z.prev is set to A.prev, which is still EOL." },
+        { line: 6, ptr: "aPrev", badge: "aPrev", desc: "A.prev now points back to Z.", fn: (st) => { st.aPrev = "Z"; } },
+        { line: 7, ptr: null, desc: "p (A) is the first node, so we enter the if-part.", skips: [9, 10] },
+        { line: 8, ptr: "first", badge: "first", desc: "List L.first now points to Z.", fn: (st) => { st.first = "Z"; } }
+      ]
+    },
+    end: {
+      title: "End: insert(p = EOL, Y)",
+      contextHtml: `<code>insert(p = EOL, Y)</code> — p is EOL, so Y goes at the end.`,
+      ansFirst: false,
+      ansLast: true,
+      reason: "Inserting with p == EOL appends after C, so List L.last moves to Y while List L.first stays on A.",
+      steps: [
+        { line: 2, ptr: null, desc: "A new node Y is created. Its prev and next start as EOL.", fn: (st) => { st.nodeCreated = true; } },
+        { line: 3, ptr: null, desc: "p is EOL, so the if-part is skipped and we go to the else-part.", skips: [4, 5, 6, 7, 8, 9, 10] },
+        { line: 12, ptr: "nNext", badge: "nNext", desc: "Y goes at the end, so Y.next is set to EOL." },
+        { line: 13, ptr: "nPrev", badge: "nPrev", desc: "Y.prev now points to C (this.last).", fn: (st) => { st.nPrev = "C"; } },
+        { line: 14, ptr: null, desc: "this.last is C (not EOL), so we go to the else-part.", skips: [15] },
+        { line: 17, ptr: "cNext", badge: "cNext", desc: "n.prev is C, so C.next now points to Y.", fn: (st) => { st.cNext = "Y"; } },
+        { line: 18, ptr: "last", badge: "last", desc: "List L.last now points to Y.", fn: (st) => { st.last = "Y"; } }
+      ]
+    },
+    empty: {
+      title: "Empty list: insert(p = EOL, A)",
+      contextHtml: `<code>insert(p = EOL, A)</code> — p is EOL and the list is empty, so A becomes the only node.`,
+      ansFirst: true,
+      ansLast: true,
+      reason: "When the list is empty (this.last == EOL), the single new node A becomes both first and last.",
+      steps: [
+        { line: 2, ptr: null, desc: "A new node A is created. Its prev and next start as EOL.", fn: (st) => { st.nodeCreated = true; } },
+        { line: 3, ptr: null, desc: "p is EOL, so the if-part is skipped and we go to the else-part.", skips: [4, 5, 6, 7, 8, 9, 10] },
+        { line: 12, ptr: "nNext", badge: "nNext", desc: "A.next is set to EOL." },
+        { line: 13, ptr: "nPrev", badge: "nPrev", desc: "A.prev is set to this.last, which is EOL." },
+        { line: 14, ptr: null, desc: "this.last is EOL (empty list), so we enter the if-part.", skips: [16, 17] },
+        { line: 15, ptr: "first", badge: "first", desc: "List L.first now points to A.", fn: (st) => { st.first = "A"; } },
+        { line: 18, ptr: "last", badge: "last", desc: "List L.last also points to A — A is the only node.", fn: (st) => { st.last = "A"; } }
+      ]
+    }
+  };
+
+  function drawStep4Scene(pulseTarget) {
+    ensureArrowDefs(listSvg);
+    const st = state.s4PtrState;
+    const idPos = drawIdNode(listSvg, 280, 34);
+
+    if (state.s4Case === "empty") {
+      let n = null;
+      if (st.nodeCreated) {
+        n = drawListNode(listSvg, "A", 280, 210, { w: 96, h: 48, isNew: true });
+        drawTagPill(listSvg, "n", 280, 258, COLORS.muted);
+        drawNullStub(listSvg, n.prevOut, -22, 0, COLORS.prev, true, pulseTarget === "nPrev");
+        drawNullStub(listSvg, n.nextOut, 22, 0, COLORS.next, false, pulseTarget === "nNext");
+        drawBadge(listSvg, state.s4Badges.nPrev, 200, 218);
+        drawBadge(listSvg, state.s4Badges.nNext, 360, 202);
+      }
+
+      if (st.first === "EOL" || !n) {
+        drawNullStub(listSvg, idPos.firstPort, 0, 34, COLORS.ink, false, pulseTarget === "first");
+      } else {
+        drawCurveArrow(
+          listSvg,
+          `M ${idPos.firstPort.x} ${idPos.firstPort.y} C 220 120, 240 135, ${n.topLeft.x} ${n.topLeft.y}`,
+          "id",
+          pulseTarget === "first"
+        );
+      }
+
+      if (st.last === "EOL" || !n) {
+        drawNullStub(listSvg, idPos.lastPort, 0, 34, COLORS.ink, false, pulseTarget === "last");
+      } else {
+        drawCurveArrow(
+          listSvg,
+          `M ${idPos.lastPort.x} ${idPos.lastPort.y} C 340 120, 320 135, ${n.topRight.x} ${n.topRight.y}`,
+          "id",
+          pulseTarget === "last"
+        );
+      }
+
+      drawBadge(listSvg, state.s4Badges.first, 224, 125);
+      drawBadge(listSvg, state.s4Badges.last, 336, 125);
+      listSvg.setAttribute(
+        "aria-label",
+        `Empty list case: List L first points to ${st.first}, last points to ${st.last}.` +
+        (st.nodeCreated ? " New node A is shown." : "")
+      );
+      return;
+    }
+
+    if (state.s4Case === "front") {
+      const xs = [212, 340, 468];
+      const a = drawListNode(listSvg, "A", xs[0], 186, { w: 82, h: 48 });
+      const b = drawListNode(listSvg, "B", xs[1], 186, { w: 82, h: 48 });
+      const c = drawListNode(listSvg, "C", xs[2], 186, { w: 82, h: 48 });
+      drawTagPill(listSvg, "p", 212, 232, COLORS.ink);
+
+      let z = null;
+      if (st.nodeCreated) {
+        z = drawListNode(listSvg, "Z", 84, 186, { w: 82, h: 48, isNew: true });
+        drawTagPill(listSvg, "n", 84, 232, COLORS.muted);
+      }
+
+      const firstTarget = (st.first === "Z" && z) ? z : a;
+      drawCurveArrow(
+        listSvg,
+        `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 106, ${firstTarget.topMid.x} 106, ${firstTarget.topMid.x} ${firstTarget.topMid.y}`,
+        "id",
+        pulseTarget === "first"
+      );
+      drawCurveArrow(
+        listSvg,
+        `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 106, ${c.topMid.x} 106, ${c.topMid.x} ${c.topMid.y}`,
+        "id"
+      );
+
+      drawCurveArrow(listSvg, `M ${b.nextOut.x} ${b.nextOut.y} L ${c.nextIn.x} ${c.nextIn.y}`, "next");
+      drawCurveArrow(listSvg, `M ${c.prevOut.x} ${c.prevOut.y} L ${b.prevIn.x} ${b.prevIn.y}`, "prev");
+      drawCurveArrow(listSvg, `M ${a.nextOut.x} ${a.nextOut.y} L ${b.nextIn.x} ${b.nextIn.y}`, "next");
+      drawCurveArrow(listSvg, `M ${b.prevOut.x} ${b.prevOut.y} L ${a.prevIn.x} ${a.prevIn.y}`, "prev");
+      drawNullStub(listSvg, c.nextOut, 20, 0, COLORS.next, false);
+
+      if (z) {
+        if (st.nNext === "A") {
+          drawCurveArrow(listSvg, `M ${z.nextOut.x} ${z.nextOut.y} L ${a.nextIn.x} ${a.nextIn.y}`, "next", pulseTarget === "nNext");
+        } else {
+          drawNullStub(listSvg, z.nextOut, 16, 0, COLORS.next, false, pulseTarget === "nNext");
+        }
+        drawNullStub(listSvg, z.prevOut, -18, 0, COLORS.prev, true, pulseTarget === "nPrev");
+        if (st.aPrev === "Z") {
+          drawCurveArrow(listSvg, `M ${a.prevOut.x} ${a.prevOut.y} L ${z.prevIn.x} ${z.prevIn.y}`, "prev", pulseTarget === "aPrev");
+        } else {
+          drawNullStub(listSvg, a.prevOut, -16, 0, COLORS.prev, true, pulseTarget === "aPrev");
+        }
+      } else {
+        drawNullStub(listSvg, a.prevOut, -20, 0, COLORS.prev, true, pulseTarget === "aPrev");
+      }
+
+      drawBadge(listSvg, state.s4Badges.nNext, 148, 156);
+      drawBadge(listSvg, state.s4Badges.nPrev, 22, 212);
+      drawBadge(listSvg, state.s4Badges.aPrev, 148, 214);
+      drawBadge(listSvg, state.s4Badges.first, 146, 108);
+      listSvg.setAttribute(
+        "aria-label",
+        `Front insert case: List L first points to ${st.first}, last points to ${st.last}. Nodes A, B, C with p on A` +
+        (st.nodeCreated ? " and new node Z." : ".")
+      );
+      return;
+    }
+
+    // End case
+    const xs = [78, 200, 322];
+    const a = drawListNode(listSvg, "A", xs[0], 186, { w: 80, h: 48 });
+    const b = drawListNode(listSvg, "B", xs[1], 186, { w: 80, h: 48 });
+    const c = drawListNode(listSvg, "C", xs[2], 186, { w: 80, h: 48 });
+    let y = null;
+    if (st.nodeCreated) {
+      y = drawListNode(listSvg, "Y", 466, 186, { w: 80, h: 48, isNew: true });
+      drawTagPill(listSvg, "n", 466, 232, COLORS.muted);
+    }
+
+    drawCurveArrow(
+      listSvg,
+      `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 106, ${a.topMid.x} 106, ${a.topMid.x} ${a.topMid.y}`,
+      "id"
+    );
+    const lastTarget = (st.last === "Y" && y) ? y : c;
+    drawCurveArrow(
+      listSvg,
+      `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 106, ${lastTarget.topMid.x} 106, ${lastTarget.topMid.x} ${lastTarget.topMid.y}`,
+      "id",
+      pulseTarget === "last"
+    );
+
+    drawNullStub(listSvg, a.prevOut, -20, 0, COLORS.prev, true);
+    drawCurveArrow(listSvg, `M ${a.nextOut.x} ${a.nextOut.y} L ${b.nextIn.x} ${b.nextIn.y}`, "next");
+    drawCurveArrow(listSvg, `M ${b.prevOut.x} ${b.prevOut.y} L ${a.prevIn.x} ${a.prevIn.y}`, "prev");
+    drawCurveArrow(listSvg, `M ${b.nextOut.x} ${b.nextOut.y} L ${c.nextIn.x} ${c.nextIn.y}`, "next");
+    drawCurveArrow(listSvg, `M ${c.prevOut.x} ${c.prevOut.y} L ${b.prevIn.x} ${b.prevIn.y}`, "prev");
+
+    if (y) {
+      drawNullStub(listSvg, y.nextOut, 18, 0, COLORS.next, false, pulseTarget === "nNext");
+      if (st.nPrev === "C") {
+        drawCurveArrow(listSvg, `M ${y.prevOut.x} ${y.prevOut.y} L ${c.prevIn.x} ${c.prevIn.y}`, "prev", pulseTarget === "nPrev");
+      } else {
+        drawNullStub(listSvg, y.prevOut, -16, 0, COLORS.prev, true, pulseTarget === "nPrev");
+      }
+      if (st.cNext === "Y") {
+        drawCurveArrow(listSvg, `M ${c.nextOut.x} ${c.nextOut.y} L ${y.nextIn.x} ${y.nextIn.y}`, "next", pulseTarget === "cNext");
+      } else {
+        drawNullStub(listSvg, c.nextOut, 16, 0, COLORS.next, false, pulseTarget === "cNext");
+      }
+    } else {
+      drawNullStub(listSvg, c.nextOut, 18, 0, COLORS.next, false, pulseTarget === "cNext");
+    }
+
+    drawBadge(listSvg, state.s4Badges.nNext, 526, 160);
+    drawBadge(listSvg, state.s4Badges.nPrev, 394, 214);
+    drawBadge(listSvg, state.s4Badges.cNext, 394, 156);
+    drawBadge(listSvg, state.s4Badges.last, 412, 108);
+    listSvg.setAttribute(
+      "aria-label",
+      `End insert case: List L first points to ${st.first}, last points to ${st.last}. Nodes A, B, C` +
+      (st.nodeCreated ? " and new node Y." : ".")
+    );
+  }
+
+  function backStep4Line() {
+    if (state.animating || state.s4History.length === 0) return;
+    const snap = state.s4History.pop();
+    Object.assign(state, snap);
+    render();
+  }
+
+  async function stepStep4NextLine() {
+    if (state.animating || state.s4Ran) return;
+    if (state.s4PredFirst === null || state.s4PredLast === null) return;
+
+    const cfg = S4_CONFIG[state.s4Case];
+    const stepDef = cfg.steps[state.s4Cursor];
+    if (!stepDef) return;
+
+    state.s4History.push({
+      s4Cursor: state.s4Cursor,
+      s4Started: state.s4Started,
+      s4Ran: state.s4Ran,
+      s4LastResult: cloneData(state.s4LastResult),
+      s4Skipped: state.s4Skipped.slice(),
+      s4Badges: cloneData(state.s4Badges),
+      s4Reason: state.s4Reason,
+      s4PtrState: cloneData(state.s4PtrState)
+    });
+
+    const token = ++state.animToken;
+    state.animating = true;
+    state.s4Started = true;
+    render();
+
+    if (stepDef.ptr) {
+      clearEl(listSvg);
+      drawStep4Scene(stepDef.ptr);
+      await pulseWait(280);
+      if (state.animToken !== token) return;
+    }
+
+    if (stepDef.fn) stepDef.fn(state.s4PtrState);
+    if (stepDef.badge) state.s4Badges[stepDef.badge] = stepDef.line;
+    if (stepDef.skips) {
+      state.s4Skipped = Array.from(new Set(state.s4Skipped.concat(stepDef.skips)));
+    }
+    state.s4LastResult = { label: `Line ${stepDef.line}`, text: stepDef.desc };
+    state.s4Cursor += 1;
+
+    if (state.s4Cursor >= cfg.steps.length) {
+      state.s4Ran = true;
+      const matchFirst = state.s4PredFirst === cfg.ansFirst;
+      const matchLast = state.s4PredLast === cfg.ansLast;
+      const prefix = (matchFirst && matchLast) ? "Spot on. " : "Compare with your guess: ";
+      state.s4Reason = prefix + cfg.reason;
+    }
+
+    state.animating = false;
+    render();
+  }
+
+  function renderStep4() {
+    clearEl(listSvg);
+    drawStep4Scene(null);
+
+    const cfg = S4_CONFIG[state.s4Case];
+    const predsReady = state.s4PredFirst !== null && state.s4PredLast !== null;
+    const isPredict = !state.s4Started;
+    const nextStep = (!state.s4Ran && state.s4Started) ? cfg.steps[state.s4Cursor] : null;
+
+    clearEl(controlCard);
+    controlCard.className = isPredict ? "card is-predict" : "card";
+
+    // Block A — Case tabs (hidden during run) + one-line context
+    const blockA = document.createElement("div");
+    blockA.className = "context-block";
+    if (!state.s4Started || state.s4Ran) {
+      const tabs = document.createElement("div");
+      tabs.className = "case-tabs";
+      [
+        { id: "front", label: "Front" },
+        { id: "end", label: "End" },
+        { id: "empty", label: "Empty list" }
+      ].forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "case-tab";
+        btn.disabled = state.animating;
+        btn.setAttribute("aria-pressed", state.s4Case === c.id ? "true" : "false");
+        btn.textContent = c.label;
+        btn.addEventListener("click", () => {
+          state.animToken += 1;
+          state.animating = false;
+          initStep4Case(c.id);
+          render();
+        });
+        tabs.appendChild(btn);
+      });
+      blockA.appendChild(tabs);
+    }
+    const ctxLine = document.createElement("p");
+    ctxLine.className = "context-line";
+    ctxLine.innerHTML = cfg.contextHtml;
+    blockA.appendChild(ctxLine);
+    controlCard.appendChild(blockA);
+
+    // Block B — Predictions OR Line card
+    const blockB = document.createElement("div");
+    blockB.className = "line-card";
+    blockB.setAttribute("aria-live", "polite");
+    if (!state.s4Started) {
+      const tg = document.createElement("div");
+      tg.className = "toggle-grid";
+      tg.appendChild(buildYesNoRow("Does first change?", state.s4PredFirst, cfg.ansFirst, false, (v) => {
+        state.s4PredFirst = v;
+        render();
+      }));
+      tg.appendChild(buildYesNoRow("Does last change?", state.s4PredLast, cfg.ansLast, false, (v) => {
+        state.s4PredLast = v;
+        render();
+      }));
+      blockB.appendChild(tg);
+      if (predsReady) {
+        const firstLine = cfg.steps[0].line;
+        const box = document.createElement("div");
+        box.className = "next-line-box";
+        const codeEl = document.createElement("div");
+        codeEl.className = "next-line-code";
+        codeEl.textContent = `Line ${firstLine} · ${CODE_INSERT[firstLine - 1].trim()}`;
+        box.appendChild(codeEl);
+        blockB.appendChild(box);
+      }
+    } else {
+      blockB.appendChild(
+        createGuessSummaryEl(state.s4PredFirst, state.s4PredLast, cfg.ansFirst, cfg.ansLast, state.s4Ran)
+      );
+      if (state.s4LastResult) {
+        const prev = document.createElement("p");
+        prev.className = "prev-result";
+        prev.textContent = `✓ ${state.s4LastResult.label}: ${state.s4LastResult.text}`;
+        blockB.appendChild(prev);
+      }
+      if (nextStep) {
+        const box = document.createElement("div");
+        box.className = "next-line-box";
+        const codeEl = document.createElement("div");
+        codeEl.className = "next-line-code";
+        codeEl.textContent = `Line ${nextStep.line} · ${CODE_INSERT[nextStep.line - 1].trim()}`;
+        box.appendChild(codeEl);
+        blockB.appendChild(box);
+      } else if (state.s4Ran && state.s4Reason) {
+        const fb = document.createElement("div");
+        fb.className = "feedback-box is-ok";
+        fb.textContent = state.s4Reason;
+        blockB.appendChild(fb);
+      }
+    }
+    controlCard.appendChild(blockB);
+
+    // Block C — Controls
+    const blockC = document.createElement("div");
+    blockC.className = "btn-row";
+    const primaryBtn = document.createElement("button");
+    primaryBtn.type = "button";
+    primaryBtn.className = "action-btn primary";
+    if (state.s4Ran) {
+      primaryBtn.textContent = "Replay";
+      primaryBtn.disabled = state.animating;
+      primaryBtn.addEventListener("click", () => {
+        const pf = state.s4PredFirst;
+        const pl = state.s4PredLast;
+        initStep4Case(state.s4Case);
+        state.s4PredFirst = pf;
+        state.s4PredLast = pl;
+        render();
+      });
+    } else if (!predsReady) {
+      primaryBtn.textContent = "Answer both questions first";
+      primaryBtn.disabled = true;
+    } else {
+      const targetLine = cfg.steps[state.s4Cursor].line;
+      primaryBtn.textContent = `Run line ${targetLine}`;
+      primaryBtn.disabled = state.animating;
+      primaryBtn.addEventListener("click", stepStep4NextLine);
+    }
+    blockC.appendChild(primaryBtn);
+
+    if (state.s4History.length > 0) {
+      const backLineBtn = document.createElement("button");
+      backLineBtn.type = "button";
+      backLineBtn.className = "back-link-btn";
+      backLineBtn.textContent = "Back";
+      backLineBtn.disabled = state.animating;
+      backLineBtn.addEventListener("click", backStep4Line);
+      blockC.appendChild(backLineBtn);
+    }
+    controlCard.appendChild(blockC);
+
+    const hlLine = !state.s4Ran ? cfg.steps[state.s4Cursor].line : null;
+    renderCodePanel(cfg.title, CODE_INSERT, hlLine, state.s4Skipped);
+  }
+
+  // =========================================================================
+  // STEP 5: DELETE
+  // =========================================================================
+  function getStep5Expected() {
+    const idx = state.s5Nodes.indexOf(state.s5Selected);
+    return {
+      firstChanges: idx === 0,
+      lastChanges: idx === state.s5Nodes.length - 1
+    };
+  }
+
+  function buildStep5Script() {
+    const list = state.s5Nodes;
+    const sel = state.s5Selected;
+    const selIdx = list.indexOf(sel);
+    const hasNext = selIdx < list.length - 1;
+    const hasPrev = selIdx > 0;
+    const steps = [
+      {
+        lines: [2, 3],
+        btnLabel: "Run lines 2–3",
+        resLabel: "Lines 2–3",
+        ptr: null,
+        desc: `p is ${sel}, not EOL, so no exception. We save "${sel}" in x to return it at the end.`
+      }
+    ];
+
+    if (hasNext) {
+      const nextName = list[selIdx + 1];
+      steps.push({
+        lines: [4],
+        btnLabel: "Run line 4",
+        resLabel: "Line 4",
+        ptr: null,
+        desc: `p.next is ${nextName} (not EOL), so we enter the if-part.`,
+        skips: [6, 7]
+      });
+      steps.push({
+        lines: [5],
+        btnLabel: "Run line 5",
+        resLabel: "Line 5",
+        ptr: "nextBypass",
+        badge: "b1",
+        badgeLine: 5,
+        desc: hasPrev
+          ? `${nextName}.prev now skips ${sel} and points to ${list[selIdx - 1]}.`
+          : `${nextName}.prev now points to EOL.`,
+        fn: (bp) => { bp.nextBypassed = true; }
+      });
+    } else {
+      steps.push({
+        lines: [4],
+        btnLabel: "Run line 4",
+        resLabel: "Line 4",
+        ptr: null,
+        desc: `p.next is EOL (${sel} is last), so the if-part is skipped and we go to the else-part.`,
+        skips: [5]
+      });
+      steps.push({
+        lines: [7],
+        btnLabel: "Run line 7",
+        resLabel: "Line 7",
+        ptr: "last",
+        badge: "b1",
+        badgeLine: 7,
+        desc: hasPrev
+          ? `List L.last now points to ${list[selIdx - 1]}.`
+          : "List L.last is now EOL (the list is empty).",
+        fn: (bp) => { bp.nextBypassed = true; }
+      });
+    }
+
+    if (hasPrev) {
+      const prevName = list[selIdx - 1];
+      steps.push({
+        lines: [8],
+        btnLabel: "Run line 8",
+        resLabel: "Line 8",
+        ptr: null,
+        desc: `p.prev is ${prevName} (not EOL), so we enter the if-part.`,
+        skips: [10, 11]
+      });
+      steps.push({
+        lines: [9],
+        btnLabel: "Run line 9",
+        resLabel: "Line 9",
+        ptr: "prevBypass",
+        badge: "b2",
+        badgeLine: 9,
+        desc: hasNext
+          ? `${prevName}.next now skips ${sel} and points to ${list[selIdx + 1]}.`
+          : `${prevName}.next now points to EOL.`,
+        fn: (bp) => { bp.prevBypassed = true; }
+      });
+    } else {
+      steps.push({
+        lines: [8],
+        btnLabel: "Run line 8",
+        resLabel: "Line 8",
+        ptr: null,
+        desc: `p.prev is EOL (${sel} is first), so the if-part is skipped and we go to the else-part.`,
+        skips: [9]
+      });
+      steps.push({
+        lines: [11],
+        btnLabel: "Run line 11",
+        resLabel: "Line 11",
+        ptr: "first",
+        badge: "b2",
+        badgeLine: 11,
+        desc: hasNext
+          ? `List L.first now points to ${list[selIdx + 1]}.`
+          : "List L.first is now EOL (the list is empty).",
+        fn: (bp) => { bp.prevBypassed = true; }
+      });
+    }
+
+    steps.push({
+      lines: [12],
+      btnLabel: "Run line 12",
+      resLabel: "Line 12",
+      ptr: "pNext",
+      badge: "b3",
+      badgeLine: 12,
+      desc: `Clear ${sel}.next to EOL.`,
+      fn: (bp) => { bp.pNextDetached = true; }
+    });
+    steps.push({
+      lines: [13],
+      btnLabel: "Run line 13",
+      resLabel: "Line 13",
+      ptr: "pPrev",
+      badge: "b4",
+      badgeLine: 13,
+      desc: `Clear ${sel}.prev to EOL. ${sel} is now detached.`,
+      fn: (bp) => { bp.pPrevDetached = true; }
+    });
+    steps.push({
+      lines: [14],
+      btnLabel: "Run line 14",
+      resLabel: "Line 14",
+      ptr: null,
+      desc: `The deleted element ("${sel}") is returned.`,
+      finishDetach: true
+    });
+
+    return steps;
+  }
+
+  function drawStep5Scene(pulseTarget) {
+    ensureArrowDefs(listSvg);
+    const idPos = drawIdNode(listSvg, 280, 34);
+
+    if (state.s5Tidied) {
+      const remaining = state.s5Nodes.filter((lbl) => lbl !== state.s5Selected);
+      if (remaining.length === 0) {
+        drawNullStub(listSvg, idPos.firstPort, 0, 34, COLORS.ink, false);
+        drawNullStub(listSvg, idPos.lastPort, 0, 34, COLORS.ink, false);
+        listSvg.setAttribute("aria-label", "List L is now empty: first points to EOL, last points to EOL.");
+        return;
+      }
+      const stepX = remaining.length === 3 ? 136 : 125;
+      const startX = 280 - ((remaining.length - 1) * stepX) / 2;
+      const nodes = remaining.map((lbl, i) =>
+        drawListNode(listSvg, lbl, startX + i * stepX, 186, { w: 86, h: 48 })
+      );
+      drawCurveArrow(
+        listSvg,
+        `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 106, ${nodes[0].topMid.x} 106, ${nodes[0].topMid.x} ${nodes[0].topMid.y}`,
+        "id"
+      );
+      drawCurveArrow(
+        listSvg,
+        `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 106, ${nodes[nodes.length - 1].topMid.x} 106, ${nodes[nodes.length - 1].topMid.x} ${nodes[nodes.length - 1].topMid.y}`,
+        "id"
+      );
+      drawNullStub(listSvg, nodes[0].prevOut, -22, 0, COLORS.prev, true);
+      drawNullStub(listSvg, nodes[nodes.length - 1].nextOut, 22, 0, COLORS.next, false);
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const u = nodes[i];
+        const v = nodes[i + 1];
+        drawCurveArrow(listSvg, `M ${u.nextOut.x} ${u.nextOut.y} L ${v.nextIn.x} ${v.nextIn.y}`, "next");
+        drawCurveArrow(listSvg, `M ${v.prevOut.x} ${v.prevOut.y} L ${u.prevIn.x} ${u.prevIn.y}`, "prev");
+      }
+      listSvg.setAttribute(
+        "aria-label",
+        `List L after tidying: first points to ${remaining[0]}, last points to ${remaining[remaining.length - 1]}. Remaining nodes: ${remaining.join(", ")}.`
+      );
+      return;
+    }
+
+    const list = state.s5Nodes;
+    const selIdx = list.indexOf(state.s5Selected);
+    const bp = state.s5Bypasses || {
+      nextBypassed: false,
+      prevBypassed: false,
+      pNextDetached: false,
+      pPrevDetached: false
+    };
+
+    const xs = list.length === 1 ? [280] : [92, 217, 342, 467];
+    const nodes = list.map((lbl, i) => {
+      const isTarget = lbl === state.s5Selected;
+      const cy = isTarget && state.s5Detached ? 270 : 186;
+      const op = isTarget && state.s5Detached ? 0.42 : 1;
+      return drawListNode(listSvg, lbl, xs[i], cy, {
+        w: 86, h: 48,
+        selected: isTarget && !state.s5Detached,
+        opacity: op
+      });
+    });
+
+    if (selIdx >= 0 && !state.s5Detached) {
+      drawTagPill(listSvg, "p", xs[selIdx], 230, COLORS.ink);
+    }
+
+    const firstIdx = (bp.prevBypassed && selIdx === 0) ? 1 : 0;
+    const lastIdx = (bp.nextBypassed && selIdx === list.length - 1) ? list.length - 2 : list.length - 1;
+
+    if (firstIdx >= list.length) {
+      drawNullStub(listSvg, idPos.firstPort, 0, 34, COLORS.ink, false, pulseTarget === "first");
+    } else {
+      const fNode = nodes[firstIdx];
+      drawCurveArrow(
+        listSvg,
+        `M ${idPos.firstPort.x} ${idPos.firstPort.y} C ${idPos.firstPort.x - 30} 106, ${fNode.topMid.x} 106, ${fNode.topMid.x} ${fNode.topMid.y}`,
+        "id",
+        pulseTarget === "first"
+      );
+    }
+
+    if (lastIdx < 0) {
+      drawNullStub(listSvg, idPos.lastPort, 0, 34, COLORS.ink, false, pulseTarget === "last");
+    } else {
+      const lNode = nodes[lastIdx];
+      drawCurveArrow(
+        listSvg,
+        `M ${idPos.lastPort.x} ${idPos.lastPort.y} C ${idPos.lastPort.x + 30} 106, ${lNode.topMid.x} 106, ${lNode.topMid.x} ${lNode.topMid.y}`,
+        "id",
+        pulseTarget === "last"
+      );
+    }
+
+    if (list.length === 1) {
+      drawNullStub(listSvg, nodes[0].prevOut, -22, 0, COLORS.prev, true, pulseTarget === "pPrev");
+      drawNullStub(listSvg, nodes[0].nextOut, 22, 0, COLORS.next, false, pulseTarget === "pNext");
+    } else {
+      drawNullStub(listSvg, nodes[0].prevOut, -22, 0, COLORS.prev, true, selIdx === 0 && pulseTarget === "pPrev");
+      drawNullStub(listSvg, nodes[list.length - 1].nextOut, 22, 0, COLORS.next, false, selIdx === list.length - 1 && pulseTarget === "pNext");
+
+      for (let i = 0; i < list.length - 1; i++) {
+        const u = nodes[i];
+        const v = nodes[i + 1];
+        if (i === selIdx) {
+          if (bp.pNextDetached) {
+            drawNullStub(listSvg, u.nextOut, 16, 0, COLORS.next, false, pulseTarget === "pNext");
+          } else {
+            drawCurveArrow(listSvg, `M ${u.nextOut.x} ${u.nextOut.y} L ${v.nextIn.x} ${v.nextIn.y}`, "next", pulseTarget === "pNext");
+          }
+        } else if (i === selIdx - 1) {
+          if (bp.prevBypassed) {
+            if (selIdx + 1 < list.length) {
+              const target = nodes[selIdx + 1];
+              drawCurveArrow(
+                listSvg,
+                `M ${u.nextOut.x} ${u.nextOut.y} C ${u.nextOut.x + 40} 122, ${target.nextIn.x - 40} 122, ${target.nextIn.x} ${target.nextIn.y}`,
+                "next",
+                pulseTarget === "prevBypass"
+              );
+            } else {
+              drawNullStub(listSvg, u.nextOut, 20, 0, COLORS.next, false, pulseTarget === "prevBypass");
+            }
+          } else {
+            drawCurveArrow(listSvg, `M ${u.nextOut.x} ${u.nextOut.y} L ${v.nextIn.x} ${v.nextIn.y}`, "next", pulseTarget === "prevBypass");
+          }
+        } else {
+          drawCurveArrow(listSvg, `M ${u.nextOut.x} ${u.nextOut.y} L ${v.nextIn.x} ${v.nextIn.y}`, "next");
+        }
+
+        if (i + 1 === selIdx) {
+          if (bp.pPrevDetached) {
+            drawNullStub(listSvg, v.prevOut, -16, 0, COLORS.prev, true, pulseTarget === "pPrev");
+          } else {
+            drawCurveArrow(listSvg, `M ${v.prevOut.x} ${v.prevOut.y} L ${u.prevIn.x} ${u.prevIn.y}`, "prev", pulseTarget === "pPrev");
+          }
+        } else if (i === selIdx) {
+          if (bp.nextBypassed) {
+            if (selIdx - 1 >= 0) {
+              const target = nodes[selIdx - 1];
+              drawCurveArrow(
+                listSvg,
+                `M ${v.prevOut.x} ${v.prevOut.y} C ${v.prevOut.x - 40} 230, ${target.prevIn.x + 40} 230, ${target.prevIn.x} ${target.prevIn.y}`,
+                "prev",
+                pulseTarget === "nextBypass"
+              );
+            } else {
+              drawNullStub(listSvg, v.prevOut, -20, 0, COLORS.prev, true, pulseTarget === "nextBypass");
+            }
+          } else {
+            drawCurveArrow(listSvg, `M ${v.prevOut.x} ${v.prevOut.y} L ${u.prevIn.x} ${u.prevIn.y}`, "prev", pulseTarget === "nextBypass");
+          }
+        } else {
+          drawCurveArrow(listSvg, `M ${v.prevOut.x} ${v.prevOut.y} L ${u.prevIn.x} ${u.prevIn.y}`, "prev");
+        }
+      }
+    }
+
+    if (state.s5Badges.b1) {
+      if (selIdx < list.length - 1) {
+        drawBadge(listSvg, state.s5Badges.b1, xs[selIdx] + 28, 224);
+      } else {
+        drawBadge(listSvg, state.s5Badges.b1, list.length === 1 ? 336 : xs[selIdx] - 28, 108);
+      }
+    }
+    if (state.s5Badges.b2) {
+      if (selIdx > 0) {
+        drawBadge(listSvg, state.s5Badges.b2, xs[selIdx] - 28, 134);
+      } else {
+        drawBadge(listSvg, state.s5Badges.b2, list.length === 1 ? 224 : xs[selIdx] + 28, 108);
+      }
+    }
+    if (state.s5Badges.b3) {
+      drawBadge(listSvg, state.s5Badges.b3, xs[selIdx] + 60, state.s5Detached ? 258 : 162);
+    }
+    if (state.s5Badges.b4) {
+      drawBadge(listSvg, state.s5Badges.b4, xs[selIdx] - 60, state.s5Detached ? 282 : 210);
+    }
+
+    if (!state.animating && !state.s5Started) {
+      list.forEach((lbl, i) => {
+        addSvgHitTarget(listSvg, xs[i] - 49, 138, 98, 96, `Select node ${lbl} to delete`, () => {
+          initStep5State(state.s5OnlyMode, lbl);
+          render();
+        });
+      });
+    }
+
+    const fLabel = firstIdx >= list.length ? "EOL" : list[firstIdx];
+    const lLabel = lastIdx < 0 ? "EOL" : list[lastIdx];
+    listSvg.setAttribute(
+      "aria-label",
+      `Delete step: List L first points to ${fLabel}, last points to ${lLabel}. Nodes: ${list.join(", ")}. Target p = ${state.s5Selected}` +
+      (state.s5Detached ? " (detached)." : ".")
+    );
+  }
+
+  function backStep5Line() {
+    if (state.animating || state.s5History.length === 0) return;
+    const snap = state.s5History.pop();
+    Object.assign(state, snap);
+    render();
+  }
+
+  async function stepStep5NextLine() {
+    if (state.animating || state.s5Ran) return;
+    if (state.s5PredFirst === null || state.s5PredLast === null) return;
+
+    const script = buildStep5Script();
+    const stepDef = script[state.s5Cursor];
+    if (!stepDef) return;
+
+    state.s5History.push({
+      s5Cursor: state.s5Cursor,
+      s5Started: state.s5Started,
+      s5Ran: state.s5Ran,
+      s5Detached: state.s5Detached,
+      s5Tidied: state.s5Tidied,
+      s5LastResult: cloneData(state.s5LastResult),
+      s5Skipped: state.s5Skipped.slice(),
+      s5Badges: cloneData(state.s5Badges),
+      s5Reason: state.s5Reason,
+      s5Bypasses: cloneData(state.s5Bypasses)
+    });
+
+    if (!state.s5Bypasses) {
+      state.s5Bypasses = {
+        nextBypassed: false,
+        prevBypassed: false,
+        pNextDetached: false,
+        pPrevDetached: false
+      };
+    }
+
+    const token = ++state.animToken;
+    state.animating = true;
+    state.s5Started = true;
+    render();
+
+    if (stepDef.ptr) {
+      clearEl(listSvg);
+      drawStep5Scene(stepDef.ptr);
+      await pulseWait(280);
+      if (state.animToken !== token) return;
+    }
+
+    if (stepDef.fn) stepDef.fn(state.s5Bypasses);
+    if (stepDef.badge) state.s5Badges[stepDef.badge] = stepDef.badgeLine;
+    if (stepDef.finishDetach) state.s5Detached = true;
+    if (stepDef.skips) {
+      state.s5Skipped = Array.from(new Set(state.s5Skipped.concat(stepDef.skips)));
+    }
+    state.s5LastResult = { label: stepDef.resLabel, text: stepDef.desc };
+    state.s5Cursor += 1;
+
+    if (state.s5Cursor >= script.length) {
+      state.s5Ran = true;
+      const exp = getStep5Expected();
+      const ok = state.s5PredFirst === exp.firstChanges && state.s5PredLast === exp.lastChanges;
+      let reason;
+      if (exp.firstChanges && exp.lastChanges) {
+        reason = "Deleting the only node updates both first and last to null, leaving an empty list.";
+      } else if (exp.firstChanges) {
+        reason = "Deleting the first node updates this.first to p.next while this.last stays unchanged.";
+      } else if (exp.lastChanges) {
+        reason = "Deleting the last node updates this.last to p.prev while this.first stays unchanged.";
+      } else {
+        reason = "Middle node: both neighbours skip over it, and neither first nor last changes.";
+      }
+      state.s5Reason = (ok ? "Spot on. " : "Compare with your guess: ") + reason;
+    }
+
+    state.animating = false;
+    render();
+  }
+
+  function renderStep5() {
+    clearEl(listSvg);
+    drawStep5Scene(null);
+
+    const exp = getStep5Expected();
+    const script = buildStep5Script();
+    const predsReady = state.s5PredFirst !== null && state.s5PredLast !== null;
+    const isPredict = !state.s5Started;
+    const nextStep = (!state.s5Ran && state.s5Started) ? script[state.s5Cursor] : null;
+
+    clearEl(controlCard);
+    controlCard.className = isPredict ? "card is-predict" : "card";
+
+    // Block A — Context line + One-node/Four-node toggle (only before run starts)
+    const blockA = document.createElement("div");
+    blockA.className = "context-block";
+    const ctxRow = document.createElement("div");
+    ctxRow.className = "context-row";
+    const ctxLine = document.createElement("p");
+    ctxLine.className = "context-line";
+    ctxLine.innerHTML = state.s5OnlyMode
+      ? `<code>delete(p = ${state.s5Selected})</code> — only node in the list.`
+      : state.s5Started
+        ? `<code>delete(p = ${state.s5Selected})</code> — removing ${state.s5Selected} from the list.`
+        : `<code>delete(p = ${state.s5Selected})</code> — tap a node to choose <code>p</code>.`;
+    ctxRow.appendChild(ctxLine);
+
+    if (!state.s5Started) {
+      const modeBtn = document.createElement("button");
+      modeBtn.type = "button";
+      modeBtn.className = "action-btn compact";
+      modeBtn.textContent = state.s5OnlyMode ? "Four-node list" : "One-node list";
+      modeBtn.disabled = state.animating;
+      modeBtn.addEventListener("click", () => {
+        state.animToken += 1;
+        state.animating = false;
+        initStep5State(!state.s5OnlyMode, state.s5OnlyMode ? "B" : "A");
+        render();
+      });
+      ctxRow.appendChild(modeBtn);
+    }
+    blockA.appendChild(ctxRow);
+    controlCard.appendChild(blockA);
+
+    // Block B — Predictions OR Line card
+    const blockB = document.createElement("div");
+    blockB.className = "line-card";
+    blockB.setAttribute("aria-live", "polite");
+    if (!state.s5Started) {
+      const tg = document.createElement("div");
+      tg.className = "toggle-grid";
+      tg.appendChild(buildYesNoRow("Does first change?", state.s5PredFirst, exp.firstChanges, false, (v) => {
+        state.s5PredFirst = v;
+        render();
+      }));
+      tg.appendChild(buildYesNoRow("Does last change?", state.s5PredLast, exp.lastChanges, false, (v) => {
+        state.s5PredLast = v;
+        render();
+      }));
+      blockB.appendChild(tg);
+      if (predsReady) {
+        const box = document.createElement("div");
+        box.className = "next-line-box";
+        script[0].lines.forEach((ln) => {
+          const codeEl = document.createElement("div");
+          codeEl.className = "next-line-code";
+          codeEl.textContent = `Line ${ln} · ${CODE_DELETE[ln - 1].trim()}`;
+          box.appendChild(codeEl);
+        });
+        blockB.appendChild(box);
+      }
+    } else {
+      blockB.appendChild(
+        createGuessSummaryEl(state.s5PredFirst, state.s5PredLast, exp.firstChanges, exp.lastChanges, state.s5Ran)
+      );
+      if (state.s5LastResult) {
+        const prev = document.createElement("p");
+        prev.className = "prev-result";
+        prev.textContent = `✓ ${state.s5LastResult.label}: ${state.s5LastResult.text}`;
+        blockB.appendChild(prev);
+      }
+      if (nextStep) {
+        const box = document.createElement("div");
+        box.className = "next-line-box";
+        nextStep.lines.forEach((ln) => {
+          const codeEl = document.createElement("div");
+          codeEl.className = "next-line-code";
+          codeEl.textContent = `Line ${ln} · ${CODE_DELETE[ln - 1].trim()}`;
+          box.appendChild(codeEl);
+        });
+        blockB.appendChild(box);
+      } else if (state.s5Ran && state.s5Reason) {
+        const fb = document.createElement("div");
+        fb.className = "feedback-box is-ok";
+        fb.textContent = state.s5Reason;
+        blockB.appendChild(fb);
+      }
+    }
+    controlCard.appendChild(blockB);
+
+    // Block C — Controls
+    const blockC = document.createElement("div");
+    blockC.className = "btn-row";
+
+    if (!state.s5Ran) {
+      const primaryBtn = document.createElement("button");
+      primaryBtn.type = "button";
+      primaryBtn.className = "action-btn primary";
+      if (!predsReady) {
+        primaryBtn.textContent = "Answer both questions first";
+        primaryBtn.disabled = true;
+      } else {
+        primaryBtn.textContent = script[state.s5Cursor].btnLabel;
+        primaryBtn.disabled = state.animating;
+        primaryBtn.addEventListener("click", stepStep5NextLine);
+      }
+      blockC.appendChild(primaryBtn);
+
+      if (state.s5History.length > 0) {
+        const backLineBtn = document.createElement("button");
+        backLineBtn.type = "button";
+        backLineBtn.className = "back-link-btn";
+        backLineBtn.textContent = "Back";
+        backLineBtn.disabled = state.animating;
+        backLineBtn.addEventListener("click", backStep5Line);
+        blockC.appendChild(backLineBtn);
+      }
+    } else if (!state.s5Tidied) {
+      const tidyBtn = document.createElement("button");
+      tidyBtn.type = "button";
+      tidyBtn.className = "action-btn primary";
+      tidyBtn.textContent = "Tidy up";
+      tidyBtn.disabled = state.animating;
+      tidyBtn.addEventListener("click", () => {
+        state.s5Tidied = true;
+        render();
+      });
+      blockC.appendChild(tidyBtn);
+
+      const backLineBtn = document.createElement("button");
+      backLineBtn.type = "button";
+      backLineBtn.className = "back-link-btn";
+      backLineBtn.textContent = "Back";
+      backLineBtn.disabled = state.animating;
+      backLineBtn.addEventListener("click", backStep5Line);
+      blockC.appendChild(backLineBtn);
+    } else {
+      const againBtn = document.createElement("button");
+      againBtn.type = "button";
+      againBtn.className = "action-btn primary";
+      againBtn.textContent = "Try another node";
+      againBtn.disabled = state.animating;
+      againBtn.addEventListener("click", resetCurrentStep);
+      blockC.appendChild(againBtn);
+    }
+
+    controlCard.appendChild(blockC);
+
+    const hlLines = !state.s5Ran ? script[state.s5Cursor].lines : null;
+    renderCodePanel(`delete(p = ${state.s5Selected})`, CODE_DELETE, hlLines, state.s5Skipped);
+  }
+
+  // =========================================================================
+  // STEP 6: COST SUMMARY (No diagram)
+  // =========================================================================
+  const S6_QUESTIONS = [
+    {
+      q: "Is delete(p) O(1) if you hold p?",
+      ans: true,
+      explain: "Yes — you update p's two neighbours (or first/last) directly without walking."
+    },
+    {
+      q: "Is finding element 'C' O(1)?",
+      ans: false,
+      explain: "No — you must walk from first along next pointers, which is O(n)."
+    },
+    {
+      q: "Does List L ever change identity?",
+      ans: false,
+      explain: "No — List L is always the same id-node object; only its first and last fields change."
+    }
+  ];
+
+  function renderStep6() {
+    clearEl(step6StageEl);
+
+    const intro = document.createElement("p");
+    intro.className = "cost-intro";
+    intro.textContent = "The node itself is the position: you hold a node to insert before it or delete it.";
+    step6StageEl.appendChild(intro);
+
+    const sumGrid = document.createElement("div");
+    sumGrid.className = "summary-grid";
+
+    const goodBox = document.createElement("div");
+    goodBox.className = "summary-row is-good";
+    goodBox.innerHTML =
+      `<p><strong>Good:</strong> Insert before a node, delete a node, and moving to next or previous are <code>O(1)</code> when you already hold the node. The list grows without a size limit.</p>`;
+
+    const costBox = document.createElement("div");
+    costBox.className = "summary-row is-cost";
+    costBox.innerHTML =
+      `<p><strong>Cost:</strong> Each node stores two extra pointers (<code>prev</code> and <code>next</code>), and every insert creates a new node object. Finding an element or going to position <code>i</code> still means walking the list, which is <code>O(n)</code>.</p>`;
+
+    sumGrid.appendChild(goodBox);
+    sumGrid.appendChild(costBox);
+    step6StageEl.appendChild(sumGrid);
+
+    const quizCard = document.createElement("section");
+    quizCard.className = "card";
+    const qTitle = document.createElement("p");
+    qTitle.className = "prompt-text";
+    qTitle.textContent = "Quick check";
+    quizCard.appendChild(qTitle);
+
+    const tg = document.createElement("div");
+    tg.className = "toggle-grid";
+    S6_QUESTIONS.forEach((item, idx) => {
+      const picked = state.s6Quiz[idx];
+      const revealed = picked !== null;
+      const box = document.createElement("div");
+      box.style.display = "flex";
+      box.style.flexDirection = "column";
+      box.style.gap = "4px";
+      box.appendChild(buildYesNoRow(item.q, picked, item.ans, revealed, (val) => {
+        state.s6Quiz[idx] = val;
+        renderStep6();
+      }));
+      if (revealed) {
+        const exp = document.createElement("div");
+        exp.className = picked === item.ans ? "feedback-box is-ok" : "feedback-box is-hint";
+        exp.setAttribute("aria-live", "polite");
+        exp.textContent = (picked === item.ans ? "Correct. " : "Not quite. ") + item.explain;
+        box.appendChild(exp);
+      }
+      tg.appendChild(box);
+    });
+    quizCard.appendChild(tg);
+    step6StageEl.appendChild(quizCard);
+  }
+
+  // =========================================================================
+  // SHARED CODE PANEL & MAIN RENDER
+  // =========================================================================
+  function renderCodePanel(title, lines, hlLines, skippedLines) {
+    clearEl(codePanel);
+    const tDiv = document.createElement("div");
+    tDiv.className = "code-title";
+    tDiv.textContent = title;
+    codePanel.appendChild(tDiv);
+
+    const hlSet = new Set(
+      hlLines == null ? [] : Array.isArray(hlLines) ? hlLines : [hlLines]
+    );
+    const skipSet = new Set(skippedLines || []);
+
+    const linesDiv = document.createElement("div");
+    linesDiv.className = "code-lines";
+    lines.forEach((line, i) => {
+      const lineNum = i + 1;
+      const isHl = hlSet.has(lineNum);
+      const isSkipped = !isHl && skipSet.has(lineNum);
+
+      const row = document.createElement("div");
+      row.className = "code-line" + (isHl ? " is-hl" : isSkipped ? " is-dim" : "");
+
+      const numSpan = document.createElement("span");
+      numSpan.className = "code-num";
+      numSpan.setAttribute("aria-hidden", "true");
+      numSpan.textContent = String(lineNum);
+      row.appendChild(numSpan);
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "code-text";
+      textSpan.textContent = line;
+      row.appendChild(textSpan);
+
+      linesDiv.appendChild(row);
+    });
+    codePanel.appendChild(linesDiv);
+  }
+
+  function render() {
+    const info = STEPS[state.step - 1];
+    stepTitleEl.textContent = info.title;
+    stepInstrEl.textContent = info.instr;
+
+    stepPills.forEach((p) => {
+      const num = Number(p.dataset.step);
+      if (num === state.step) p.setAttribute("aria-current", "step");
+      else p.removeAttribute("aria-current");
+    });
+
+    backBtn.disabled = state.step === 1;
+    nextBtn.disabled = state.step === 6;
+    resetStepBtn.hidden = state.step === 1 || state.step === 6;
+
+    step1StageEl.hidden = state.step !== 1;
+    step6StageEl.hidden = state.step !== 6;
+    mainStageEl.hidden = state.step === 1 || state.step === 6;
+
+    if (state.step === 1) {
+      renderStep1();
+    } else if (state.step === 6) {
+      renderStep6();
+    } else {
+      if (state.step === 2) renderStep2();
+      if (state.step === 3) renderStep3();
+      if (state.step === 4) renderStep4();
+      if (state.step === 5) renderStep5();
+    }
+  }
+
+  // Events
+  stepPills.forEach((p) => {
+    p.addEventListener("click", () => goToStep(Number(p.dataset.step)));
+  });
+  backBtn.addEventListener("click", () => goToStep(state.step - 1));
+  nextBtn.addEventListener("click", () => goToStep(state.step + 1));
+  resetStepBtn.addEventListener("click", resetCurrentStep);
+
+  codeToggleBtn.addEventListener("click", () => {
+    state.codeOpenMobile = !state.codeOpenMobile;
+    codeToggleBtn.setAttribute("aria-expanded", String(state.codeOpenMobile));
+    codePanel.classList.toggle("is-collapsed-mobile", !state.codeOpenMobile);
+    codeToggleLabel.textContent = state.codeOpenMobile ? "Hide code" : "Show code";
+  });
+
+  initStep4Case("front");
+  render();
+})();
+</script>
+</body>
+</html>
