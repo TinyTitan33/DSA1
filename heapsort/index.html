@@ -1,0 +1,2673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Heapsort — Interactive Walkthrough</title>
+<style>
+  :root {
+    --bg: #1D1F23;
+    --surface: #25282E;
+    --surface-2: #2D3139;
+    --border: #3B404B;
+    --text: #ECEDEF;
+    --muted: #B6BCC7;
+    --heap: #A8DB4A;
+    --heap-bg: rgba(168, 219, 74, 0.16);
+    --sorted: #63B8E0;
+    --sorted-bg: rgba(99, 184, 224, 0.18);
+    --swap: #FF5C9E;
+    --swap-bg: rgba(255, 92, 158, 0.20);
+    --wall: #8B9099;
+    --rest-bg: rgba(139, 144, 153, 0.16);
+    --neutral-stroke: #5E6675;
+    --neutral-bg: #262A32;
+    --dark-ink: #141619;
+    --radius: 12px;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
+  }
+
+  button, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--sorted);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 8px 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Explicit top-to-bottom order */
+  .top-bar      { order: 1; }
+  .task-strip   { order: 2; }
+  .diagram-area { order: 3; }
+  .footer-bar   { order: 4; }
+
+  /* Top bar */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    min-height: 52px;
+  }
+
+  .step-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .step-badge {
+    flex-shrink: 0;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--heap);
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .dots {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+
+  .dot.done { background: var(--sorted); }
+  .dot.active { background: var(--heap); transform: scale(1.25); }
+
+  /* Buttons */
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.94rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: #353A44;
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-next-ready {
+    background: var(--heap);
+    border-color: var(--heap);
+    color: var(--dark-ink);
+    font-weight: 700;
+    animation: pulse-ring 1.7s infinite;
+  }
+
+  .btn-next-ready:hover:not(:disabled) {
+    background: #B8E760;
+  }
+
+  .btn-subtle {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--muted);
+    font-size: 0.88rem;
+    padding: 8px 12px;
+  }
+
+  .btn-subtle:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  /* Answer buttons always share identical styling */
+  .btn-answer {
+    background: var(--surface-2);
+    border-color: #4D5463;
+    color: var(--text);
+  }
+
+  @keyframes pulse-ring {
+    0%   { box-shadow: 0 0 0 0 rgba(168, 219, 74, 0.60); }
+    70%  { box-shadow: 0 0 0 8px rgba(168, 219, 74, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(168, 219, 74, 0); }
+  }
+
+  /* Task Strip */
+  .task-strip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .strip-rule,
+  .strip-feedback,
+  .strip-task {
+    margin: 0;
+    font-size: 0.92rem;
+  }
+
+  .strip-rule {
+    color: var(--text);
+  }
+
+  .strip-rule strong {
+    color: var(--text);
+  }
+
+  .strip-feedback {
+    background: #191B1F;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 9px;
+    color: var(--text);
+  }
+
+  .fb-tag {
+    font-weight: 700;
+    margin-right: 6px;
+  }
+
+  .strip-feedback.right {
+    border-color: var(--heap);
+  }
+  .strip-feedback.right .fb-tag {
+    color: var(--heap);
+  }
+
+  .strip-feedback.try-again {
+    border-color: var(--swap);
+  }
+  .strip-feedback.try-again .fb-tag {
+    color: #FF8BB8;
+  }
+
+  .strip-feedback.heres-how {
+    border-color: var(--sorted);
+  }
+  .strip-feedback.heres-how .fb-tag {
+    color: var(--sorted);
+  }
+
+  .strip-feedback.note {
+    border-color: var(--border);
+  }
+  .strip-feedback.note .fb-tag {
+    color: var(--muted);
+  }
+
+  .strip-task {
+    font-weight: 700;
+    color: var(--text);
+    padding-left: 8px;
+    border-left: 4px solid var(--heap);
+  }
+
+  .strip-task.watch {
+    border-left-color: var(--sorted);
+  }
+
+  .strip-task.done {
+    border-left-color: var(--heap);
+    color: var(--heap);
+  }
+
+  .strip-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .strip-answers:empty {
+    display: none;
+  }
+
+  /* Diagram Area */
+  .diagram-area {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+  }
+
+  .diagram-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .input-strip {
+    background: #1A1C20;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .input-strip-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .input-cells {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .input-cell {
+    min-width: 32px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1.5px solid var(--neutral-stroke);
+    background: var(--neutral-bg);
+    color: var(--text);
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .viz-pair {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .viz-pair.two-up {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .viz-box {
+    background: #1A1C20;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .viz-box.resolved-outline {
+    border: 2px solid var(--sorted);
+    box-shadow: 0 0 0 1px rgba(99, 184, 224, 0.35);
+  }
+
+  .viz-label {
+    width: 100%;
+    padding: 2px 6px 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .viz-box svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    max-width: 520px;
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.84rem;
+    color: var(--muted);
+    padding: 2px 2px 0;
+  }
+
+  .legend:empty {
+    display: none;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 2px solid currentColor;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .swatch.heap   { color: var(--heap);   background: var(--heap-bg); }
+  .swatch.circle { color: var(--heap);   background: var(--surface); border-radius: 50%; }
+  .swatch.sorted { color: var(--sorted); background: var(--sorted-bg); }
+  .swatch.swap   { color: var(--swap);   background: var(--swap-bg); }
+  .swatch.rest   { color: var(--wall);   background: var(--rest-bg); }
+  .swatch.free   { color: var(--wall);   background: transparent; border-style: dashed; }
+  .swatch.plain  { color: rgba(236, 237, 239, 0.78); background: transparent; border-width: 1.8px; }
+
+  .swatch-wall-line {
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--wall);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  /* Static In Java card (shown only after step completion) */
+  .java-card {
+    background: #191B1F;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .java-heading {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  .java-pre {
+    margin: 0;
+    padding: 8px;
+    background: #141619;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    overflow-x: auto;
+    color: var(--text);
+  }
+
+  /* Step 5 cards */
+  .step5-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .rules-card {
+    background: #191B1F;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .rules-card h2 {
+    margin: 0 0 8px;
+    font-size: 0.96rem;
+    color: var(--heap);
+  }
+
+  .rules-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.92rem;
+  }
+
+  .rules-list li.pending {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .rules-list li.filled {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  table.cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    background: #191B1F;
+  }
+
+  .cmp-table th, .cmp-table td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .cmp-table th {
+    background: var(--surface-2);
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .cmp-table tr.highlight-row td {
+    background: rgba(168, 219, 74, 0.12);
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .cmp-table tr.highlight-row td:first-child {
+    color: var(--heap);
+  }
+
+  /* Footer */
+  .footer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+  }
+
+  /* SVG interactive elements */
+  .svg-tap {
+    cursor: pointer;
+  }
+
+  .svg-tap:focus-visible {
+    outline: none;
+  }
+
+  .svg-tap:focus-visible .focus-halo {
+    stroke: var(--sorted);
+    stroke-width: 3;
+    opacity: 1;
+  }
+
+  @media (min-width: 540px) {
+    .dots {
+      display: flex;
+    }
+  }
+
+  /* Phone landscape: compact spacing, explicit order preserved */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .app {
+      padding: 4px 4px 6px;
+      gap: 4px;
+    }
+    .top-bar {
+      order: 1;
+      padding: 3px 8px;
+      min-height: 46px;
+    }
+    .task-strip {
+      order: 2;
+      padding: 4px 8px;
+      gap: 4px;
+    }
+    .diagram-area {
+      order: 3;
+      padding: 4px;
+    }
+    .footer-bar {
+      order: 4;
+      padding: 3px 8px;
+    }
+    .step-title {
+      font-size: 0.92rem;
+    }
+    .viz-pair.two-up {
+      gap: 4px;
+    }
+    .viz-box {
+      padding: 2px;
+      gap: 2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn-next-ready {
+      animation: none !important;
+    }
+    .btn {
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top-bar">
+    <div class="step-meta">
+      <span class="step-badge" id="step-badge">1 / 5</span>
+      <h1 class="step-title" id="step-title">Sorting with a PriorityQueue needs a second structure</h1>
+    </div>
+    <div class="dots" id="step-dots" aria-hidden="true"></div>
+    <button type="button" class="btn btn-subtle" id="restart-btn">Restart step</button>
+  </header>
+
+  <section class="task-strip" id="task-strip" aria-live="polite">
+    <p class="strip-rule" id="strip-rule"></p>
+    <p class="strip-feedback" id="strip-feedback" hidden></p>
+    <p class="strip-task" id="strip-task"></p>
+    <div class="strip-answers" id="strip-answers"></div>
+  </section>
+
+  <main class="diagram-area" id="diagram-area">
+    <div class="diagram-shell" id="diagram-shell">
+      <div class="input-strip" id="input-strip" hidden>
+        <span class="input-strip-label">Input list</span>
+        <div class="input-cells" id="input-cells"></div>
+      </div>
+
+      <div class="viz-pair" id="viz-pair">
+        <div class="viz-box" id="tree-box">
+          <div class="viz-label" id="tree-label"></div>
+          <svg id="tree-svg" viewBox="0 0 348 156" role="img" aria-label="Heap tree view"></svg>
+        </div>
+        <div class="viz-box" id="array-box">
+          <div class="viz-label" id="array-label"></div>
+          <svg id="array-svg" viewBox="0 0 348 156" role="img" aria-label="Array cells"></svg>
+        </div>
+      </div>
+
+      <div class="step5-box" id="step5-box" hidden>
+        <div class="rules-card" id="rules-card">
+          <h2>Heapsort rules</h2>
+          <ol class="rules-list" id="rules-list"></ol>
+        </div>
+        <div class="table-scroll" id="cmp-card" hidden>
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Best</th>
+                <th>Worst</th>
+                <th>Extra space</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Quicksort</td>
+                <td>O(n log n)</td>
+                <td>O(n&sup2;)</td>
+                <td>O(log n) typical (recursion)</td>
+              </tr>
+              <tr>
+                <td>Merge sort</td>
+                <td>O(n log n)</td>
+                <td>O(n log n)</td>
+                <td>O(n)</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>Heapsort (in place)</td>
+                <td>O(n log n)</td>
+                <td>O(n log n)</td>
+                <td>O(1)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="legend" id="legend" aria-label="Colour key"></div>
+
+      <section class="java-card" id="java-card" aria-label="In Java" hidden>
+        <h2 class="java-heading">In Java</h2>
+        <pre class="java-pre" id="java-pre"></pre>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer-bar">
+    <button type="button" class="btn" id="back-btn">&#8592; Back</button>
+    <button type="button" class="btn" id="next-btn" disabled>Next &#8594;</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const INITIAL_DATA = [5, 2, 8, 1, 9, 3];
+  // Expected states verified by computation:
+  // min-heap after adding all 6: [1, 2, 3, 5, 9, 8]
+  // max-heap after phase 1:      [9, 8, 5, 1, 2, 3]
+  // final sorted array:          [1, 2, 3, 5, 8, 9]
+
+  const COLORS = {
+    text: "#ECEDEF",
+    muted: "#B6BCC7",
+    border: "#3B404B",
+    heap: "#A8DB4A",
+    heapBg: "rgba(168, 219, 74, 0.18)",
+    sorted: "#63B8E0",
+    sortedBg: "rgba(99, 184, 224, 0.22)",
+    swap: "#FF5C9E",
+    swapBg: "rgba(255, 92, 158, 0.24)",
+    wall: "#8B9099",
+    restBg: "rgba(139, 144, 153, 0.16)",
+    neutralStroke: "#5E6675",
+    neutralBg: "#262A32",
+    cardBg: "#25282E",
+    edge: "#6E7480"
+  };
+
+  const STEP_TITLES = [
+    "Sorting with a PriorityQueue needs a second structure",
+    "In place, the largest value goes last first",
+    "Phase 1: build the max-heap in place",
+    "Phase 2: swap the top to the end, then fix down",
+    "Recap: what makes heapsort good"
+  ];
+
+  const CODE_STEP1 = [
+    "public static <E extends Comparable<? super E>> void heapSort(List<E> list) {",
+    "    PriorityQueue<E> pq = new PriorityQueue<>();",
+    "    for (E x : list) pq.add(x);        // n \u00d7 O(log n)",
+    "    list.clear();",
+    "    while (!pq.isEmpty())",
+    "        list.add(pq.poll());           // n \u00d7 O(log n)",
+    "}"
+  ].join("\n");
+
+  const CODE_STEP3 = [
+    "int n = a.length - 1;            // a[1..n]",
+    "for (int i = 2; i <= n; i++)     // phase 1",
+    "    fixUp(a, i);",
+    "// fixUp: while (i > 1 && a[i].compareTo(a[i/2]) > 0) { swap(a, i, i/2); i = i/2; }"
+  ].join("\n");
+
+  const CODE_STEP4 = [
+    "static <E extends Comparable<? super E>> void heapSort(E[] a) {",
+    "    int n = a.length - 1;                 // a[1..n]",
+    "    for (int i = 2; i <= n; i++)          // phase 1",
+    "        fixUp(a, i);",
+    "    for (int i = n; i >= 2; i--) {        // phase 2",
+    "        swap(a, 1, i);                    // largest -> end",
+    "        fixDown(a, 1, i - 1);             // heap = a[1..i-1]",
+    "    }",
+    "}",
+    "// fixDown: swap with the LARGER child while it is larger"
+  ].join("\n");
+
+  const VB_W = 348;
+  const VB_H = 156;
+  const ARR_XS = [29, 87, 145, 203, 261, 319];
+  const TREE_COORDS = {
+    1: { x: 174, y: 30 },
+    2: { x: 92,  y: 78 },
+    3: { x: 256, y: 78 },
+    4: { x: 46,  y: 126 },
+    5: { x: 134, y: 126 },
+    6: { x: 214, y: 126 }
+  };
+
+  const dom = {
+    stepBadge: document.getElementById("step-badge"),
+    stepTitle: document.getElementById("step-title"),
+    stepDots: document.getElementById("step-dots"),
+    restartBtn: document.getElementById("restart-btn"),
+    stripRule: document.getElementById("strip-rule"),
+    stripFeedback: document.getElementById("strip-feedback"),
+    stripTask: document.getElementById("strip-task"),
+    stripAnswers: document.getElementById("strip-answers"),
+    diagramShell: document.getElementById("diagram-shell"),
+    inputStrip: document.getElementById("input-strip"),
+    inputCells: document.getElementById("input-cells"),
+    vizPair: document.getElementById("viz-pair"),
+    treeBox: document.getElementById("tree-box"),
+    treeLabel: document.getElementById("tree-label"),
+    treeSvg: document.getElementById("tree-svg"),
+    arrayBox: document.getElementById("array-box"),
+    arrayLabel: document.getElementById("array-label"),
+    arraySvg: document.getElementById("array-svg"),
+    step5Box: document.getElementById("step5-box"),
+    rulesList: document.getElementById("rules-list"),
+    cmpCard: document.getElementById("cmp-card"),
+    legend: document.getElementById("legend"),
+    javaCard: document.getElementById("java-card"),
+    javaPre: document.getElementById("java-pre"),
+    backBtn: document.getElementById("back-btn"),
+    nextBtn: document.getElementById("next-btn")
+  };
+
+  let currentStep = 1;
+  let animToken = 0;
+  let isAnimating = false;
+  let state = {};
+  let lastLayoutKey = "";
+
+  // -------------------------------------------------------------------------
+  // Real heap algorithms (no hard-coded results)
+  // -------------------------------------------------------------------------
+  function minHeapAdd(heap, val) {
+    const next = heap.slice();
+    next.push(val);
+    let idx = next.length - 1;
+    while (idx > 0) {
+      const parent = Math.floor((idx - 1) / 2);
+      if (next[idx] >= next[parent]) break;
+      const tmp = next[idx];
+      next[idx] = next[parent];
+      next[parent] = tmp;
+      idx = parent;
+    }
+    return next;
+  }
+
+  function buildMinHeap(values) {
+    let heap = [];
+    for (let i = 0; i < values.length; i++) {
+      heap = minHeapAdd(heap, values[i]);
+    }
+    return heap;
+  }
+
+  function minHeapPoll(heap) {
+    if (heap.length === 0) return { value: null, nextHeap: [] };
+    const value = heap[0];
+    if (heap.length === 1) return { value: value, nextHeap: [] };
+    const nextHeap = heap.slice();
+    nextHeap[0] = nextHeap.pop();
+    let i = 0;
+    while (true) {
+      const l = 2 * i + 1;
+      const r = 2 * i + 2;
+      let sm = i;
+      if (l < nextHeap.length && nextHeap[l] < nextHeap[sm]) sm = l;
+      if (r < nextHeap.length && nextHeap[r] < nextHeap[sm]) sm = r;
+      if (sm === i) break;
+      const tmp = nextHeap[i];
+      nextHeap[i] = nextHeap[sm];
+      nextHeap[sm] = tmp;
+      i = sm;
+    }
+    return { value: value, nextHeap: nextHeap };
+  }
+
+  function buildMaxHeap(values) {
+    const arr = values.slice();
+    for (let i1 = 2; i1 <= arr.length; i1++) {
+      let cur = i1;
+      while (cur > 1) {
+        const p = Math.floor(cur / 2);
+        if (arr[cur - 1] <= arr[p - 1]) break;
+        const tmp = arr[cur - 1];
+        arr[cur - 1] = arr[p - 1];
+        arr[p - 1] = tmp;
+        cur = p;
+      }
+    }
+    return arr;
+  }
+
+  function largerChild1(idx1, heapSize, arr) {
+    const l = 2 * idx1;
+    const r = 2 * idx1 + 1;
+    if (l > heapSize) return null;
+    if (r > heapSize) return l;
+    return arr[r - 1] > arr[l - 1] ? r : l;
+  }
+
+  function simulateFixUp(arr, startIdx1) {
+    const sim = arr.slice();
+    const steps = [];
+    let cur = startIdx1;
+    while (cur > 1) {
+      const p = Math.floor(cur / 2);
+      if (sim[cur - 1] <= sim[p - 1]) break;
+      steps.push({ from1: cur, to1: p, childVal: sim[cur - 1], parentVal: sim[p - 1] });
+      const tmp = sim[cur - 1];
+      sim[cur - 1] = sim[p - 1];
+      sim[p - 1] = tmp;
+      cur = p;
+    }
+    return { steps: steps, finalIdx1: cur };
+  }
+
+  // -------------------------------------------------------------------------
+  // Layout & Accessibility helpers
+  // -------------------------------------------------------------------------
+  function getLayoutMetrics() {
+    const fallbackW = Math.max(300, window.innerWidth - 20);
+    const containerW = dom.diagramShell.clientWidth > 0 ? dom.diagramShell.clientWidth : fallbackW;
+    const landscape = window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
+    const hasTwo = currentStep === 1 || currentStep === 3 || currentStep === 4;
+    const gap = landscape ? 4 : 8;
+    const boxOverhead = landscape ? 6 : 10;
+    const halfBoxW = (containerW - gap) / 2 - boxOverhead;
+    const twoUp = hasTwo && halfBoxW >= 264;
+    const svgCssW = twoUp
+      ? Math.min(520, halfBoxW)
+      : Math.min(520, Math.max(240, containerW - boxOverhead));
+    const scale = svgCssW / VB_W;
+    const labelFont = Math.max(13, Math.ceil(12.5 / scale));
+    const valueFont = Math.max(15, Math.ceil(14.5 / scale));
+    return {
+      containerW: containerW,
+      twoUp: twoUp,
+      svgCssW: svgCssW,
+      scale: scale,
+      labelFont: labelFont,
+      valueFont: valueFont
+    };
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function wait(ms) {
+    const duration = prefersReducedMotion() ? 0 : ms;
+    if (duration <= 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, duration));
+  }
+
+  async function runLocked(fn) {
+    const token = ++animToken;
+    isAnimating = true;
+    updateChrome();
+    try {
+      await fn(token);
+    } finally {
+      if (token === animToken) {
+        isAnimating = false;
+        updateChrome();
+      }
+    }
+  }
+
+  function svgEl(tag, attrs, textContent) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) {
+      for (const k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) {
+          el.setAttribute(k, String(attrs[k]));
+        }
+      }
+    }
+    if (textContent !== undefined) {
+      el.textContent = textContent;
+    }
+    return el;
+  }
+
+  function makeTapGroup(el, label, onActivate) {
+    el.classList.add("svg-tap");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", label);
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (!isAnimating) onActivate();
+    });
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (!isAnimating) onActivate();
+      }
+    });
+    return el;
+  }
+
+  function setRule(text) {
+    dom.stripRule.innerHTML = "";
+    const strong = document.createElement("strong");
+    strong.textContent = "Rule: ";
+    dom.stripRule.appendChild(strong);
+    dom.stripRule.appendChild(document.createTextNode(text));
+  }
+
+  function setFeedback(kind, tagText, bodyText) {
+    if (!bodyText) {
+      dom.stripFeedback.hidden = true;
+      dom.stripFeedback.textContent = "";
+      dom.stripFeedback.className = "strip-feedback";
+      return;
+    }
+    dom.stripFeedback.hidden = false;
+    dom.stripFeedback.className = "strip-feedback " + kind;
+    dom.stripFeedback.innerHTML = "";
+    const tag = document.createElement("span");
+    tag.className = "fb-tag";
+    tag.textContent = tagText;
+    dom.stripFeedback.appendChild(tag);
+    dom.stripFeedback.appendChild(document.createTextNode(bodyText));
+  }
+
+  function setTask(mode, text) {
+    dom.stripTask.textContent = text;
+    dom.stripTask.className = "strip-task" + (mode ? " " + mode : "");
+  }
+
+  function setAnswers(items) {
+    dom.stripAnswers.innerHTML = "";
+    if (!items || items.length === 0) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-answer";
+      btn.textContent = item.label;
+      btn.disabled = isAnimating;
+      btn.addEventListener("click", () => {
+        if (!isAnimating) item.onClick();
+      });
+      dom.stripAnswers.appendChild(btn);
+    }
+  }
+
+  function renderLegend(items) {
+    dom.legend.innerHTML = "";
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const span = document.createElement("span");
+      span.className = "legend-item";
+      const sw = document.createElement("span");
+      if (it.kind === "wall") {
+        sw.className = "swatch-wall-line";
+      } else {
+        sw.className = "swatch " + it.kind;
+      }
+      span.appendChild(sw);
+      span.appendChild(document.createTextNode(it.label));
+      dom.legend.appendChild(span);
+    }
+  }
+
+  function renderJavaCard(codeStr) {
+    if (!codeStr) {
+      dom.javaCard.hidden = true;
+      dom.javaPre.textContent = "";
+      return;
+    }
+    dom.javaCard.hidden = false;
+    dom.javaPre.textContent = codeStr;
+  }
+
+  function updateChrome() {
+    dom.stepBadge.textContent = currentStep + " / 5";
+    dom.stepTitle.textContent = STEP_TITLES[currentStep - 1];
+
+    dom.stepDots.innerHTML = "";
+    for (let i = 1; i <= 5; i++) {
+      const d = document.createElement("span");
+      d.className = "dot" + (i < currentStep ? " done" : i === currentStep ? " active" : "");
+      dom.stepDots.appendChild(d);
+    }
+
+    dom.backBtn.disabled = currentStep === 1 || isAnimating;
+    dom.nextBtn.disabled = !state.stepDone || currentStep === 5 || isAnimating;
+    if (state.stepDone && currentStep < 5 && !isAnimating) {
+      dom.nextBtn.className = "btn btn-next-ready";
+    } else {
+      dom.nextBtn.className = "btn";
+    }
+
+    const answerBtns = dom.stripAnswers.querySelectorAll("button");
+    for (let i = 0; i < answerBtns.length; i++) {
+      answerBtns[i].disabled = isAnimating;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // SVG renderers
+  // -------------------------------------------------------------------------
+  function renderTreeSvg(opts) {
+    const metrics = getLayoutMetrics();
+    const arr = opts.arr;
+    const heapSize = opts.heapSize;
+    const swapIdxs = opts.swapIdxs || [];
+    const plainOutlineIdxs = opts.plainOutlineIdxs || [];
+    const pollIdx = opts.pollIdx !== undefined ? opts.pollIdx : -1;
+    const tappableIdxs = opts.tappableIdxs || [];
+    const onTapIdx = opts.onTapIdx;
+    const emptyText = opts.emptyText || "Heap is empty";
+
+    const svg = dom.treeSvg;
+    svg.innerHTML = "";
+    svg.setAttribute("viewBox", "0 0 " + VB_W + " " + VB_H);
+
+    if (heapSize <= 0) {
+      svg.appendChild(svgEl("text", {
+        x: VB_W / 2,
+        y: VB_H / 2 + 5,
+        "text-anchor": "middle",
+        fill: COLORS.muted,
+        "font-size": metrics.labelFont
+      }, emptyText));
+      return;
+    }
+
+    for (let idx1 = 2; idx1 <= heapSize; idx1++) {
+      const p1 = TREE_COORDS[Math.floor(idx1 / 2)];
+      const p2 = TREE_COORDS[idx1];
+      svg.appendChild(svgEl("line", {
+        x1: p1.x,
+        y1: p1.y,
+        x2: p2.x,
+        y2: p2.y,
+        stroke: COLORS.edge,
+        "stroke-width": 2.4
+      }));
+    }
+
+    for (let idx1 = 1; idx1 <= heapSize; idx1++) {
+      const i0 = idx1 - 1;
+      const pos = TREE_COORDS[idx1];
+      const v = arr[i0];
+      const isSwap = swapIdxs.indexOf(i0) !== -1;
+      const isPlain = plainOutlineIdxs.indexOf(i0) !== -1;
+      const isPoll = pollIdx === i0;
+      const isTap = tappableIdxs.indexOf(i0) !== -1;
+
+      const strokeCol = isSwap ? COLORS.swap : isPoll ? COLORS.sorted : COLORS.heap;
+      const fillCol = isSwap ? COLORS.swapBg : isPoll ? COLORS.sortedBg : COLORS.cardBg;
+
+      const g = svgEl("g");
+      g.appendChild(svgEl("circle", {
+        cx: pos.x,
+        cy: pos.y,
+        r: 29,
+        fill: "transparent"
+      }));
+
+      g.appendChild(svgEl("circle", {
+        cx: pos.x,
+        cy: pos.y,
+        r: 24,
+        fill: "none",
+        stroke: COLORS.sorted,
+        "stroke-width": 2.4,
+        opacity: 0,
+        class: "focus-halo"
+      }));
+
+      if (isTap) {
+        g.appendChild(svgEl("circle", {
+          cx: pos.x,
+          cy: pos.y,
+          r: 24,
+          fill: "none",
+          stroke: COLORS.heap,
+          "stroke-width": 2,
+          "stroke-dasharray": "4 3"
+        }));
+      } else if (isPlain) {
+        g.appendChild(svgEl("circle", {
+          cx: pos.x,
+          cy: pos.y,
+          r: 24,
+          fill: "none",
+          stroke: COLORS.text,
+          "stroke-width": 1.8,
+          opacity: 0.78
+        }));
+      }
+
+      g.appendChild(svgEl("circle", {
+        cx: pos.x,
+        cy: pos.y,
+        r: 20,
+        fill: fillCol,
+        stroke: strokeCol,
+        "stroke-width": (isSwap || isPoll) ? 3 : 2.3
+      }));
+
+      g.appendChild(svgEl("text", {
+        x: pos.x,
+        y: pos.y + Math.round(metrics.valueFont * 0.35),
+        "text-anchor": "middle",
+        fill: COLORS.text,
+        "font-size": metrics.valueFont,
+        "font-weight": "700"
+      }, String(v)));
+
+      if (isTap && onTapIdx && !isAnimating) {
+        makeTapGroup(g, "Heap node with value " + v, () => onTapIdx(i0));
+      }
+      svg.appendChild(g);
+    }
+  }
+
+  function renderArraySvg(opts) {
+    const metrics = getLayoutMetrics();
+    const arr = opts.arr;
+    const totalSlots = opts.totalSlots || arr.length;
+    const mode = opts.mode || "array"; // "array" | "output" | "neutral"
+    const blank = !!opts.blank;
+    const heapEnd = opts.heapEnd !== undefined ? opts.heapEnd : 0;
+    const sortedStart = opts.sortedStart !== undefined ? opts.sortedStart : totalSlots;
+    const wallAfter = opts.wallAfter;
+    const wallLabel = opts.wallLabel || "";
+    const swapIdxs = opts.swapIdxs || [];
+    const freedIdxs = opts.freedIdxs || [];
+    const plainOutlineIdxs = opts.plainOutlineIdxs || [];
+    const tappableIdxs = opts.tappableIdxs || [];
+    const onTapIdx = opts.onTapIdx;
+
+    const svg = dom.arraySvg;
+    svg.innerHTML = "";
+    svg.setAttribute("viewBox", "0 0 " + VB_W + " " + VB_H);
+
+    if (wallAfter !== null && wallAfter !== undefined && wallLabel) {
+      const wx = wallAfter <= 0
+        ? 4
+        : wallAfter >= totalSlots
+          ? 344
+          : (ARR_XS[wallAfter - 1] + ARR_XS[wallAfter]) / 2;
+      let anchor = "middle";
+      let lx = wx;
+      if (wx > 270) {
+        anchor = "end";
+        lx = 342;
+      } else if (wx < 78) {
+        anchor = "start";
+        lx = 6;
+      }
+      svg.appendChild(svgEl("text", {
+        x: lx,
+        y: 18,
+        "text-anchor": anchor,
+        fill: COLORS.text,
+        "font-size": metrics.labelFont,
+        "font-weight": "700"
+      }, wallLabel));
+    }
+
+    const bottomY = 126;
+    for (let i = 0; i < totalSlots; i++) {
+      const cx = ARR_XS[i];
+
+      if (mode === "output" && i >= arr.length) {
+        svg.appendChild(svgEl("rect", {
+          x: cx - 22,
+          y: 92,
+          width: 44,
+          height: 34,
+          rx: 5,
+          fill: "none",
+          stroke: COLORS.border,
+          "stroke-width": 1.8,
+          "stroke-dasharray": "4 3"
+        }));
+        svg.appendChild(svgEl("text", {
+          x: cx,
+          y: 147,
+          "text-anchor": "middle",
+          fill: COLORS.muted,
+          "font-size": metrics.labelFont,
+          "font-weight": "700"
+        }, String(i + 1)));
+        continue;
+      }
+
+      const v = arr[i];
+      const isFreed = freedIdxs.indexOf(i) !== -1;
+      const isSwap = swapIdxs.indexOf(i) !== -1;
+      const isPlain = plainOutlineIdxs.indexOf(i) !== -1;
+      const isSorted = !isFreed && (mode === "output" || (mode === "array" && i >= sortedStart));
+      const isHeap = !isFreed && mode === "array" && !isSorted && i < heapEnd;
+      const isTap = tappableIdxs.indexOf(i) !== -1;
+
+      let stroke = mode === "neutral" ? COLORS.neutralStroke : COLORS.wall;
+      let fill = mode === "neutral" ? COLORS.neutralBg : COLORS.restBg;
+      let marker = "";
+      let idxFill = COLORS.muted;
+
+      if (isFreed) {
+        stroke = COLORS.wall;
+        fill = "none";
+        marker = "free";
+        idxFill = COLORS.muted;
+      } else if (isSorted) {
+        stroke = COLORS.sorted;
+        fill = COLORS.sortedBg;
+        marker = "\u2713";
+        idxFill = COLORS.sorted;
+      } else if (isHeap) {
+        stroke = COLORS.heap;
+        fill = COLORS.heapBg;
+        marker = "H";
+        idxFill = COLORS.heap;
+      }
+      if (isSwap) {
+        stroke = COLORS.swap;
+        fill = COLORS.swapBg;
+      }
+
+      const h = blank ? 56 : (28 + v * 7.0); // uniform height in blank mode; otherwise scaled to value
+      const barY = bottomY - h;
+      const g = svgEl("g");
+
+      g.appendChild(svgEl("rect", {
+        x: cx - 29,
+        y: 24,
+        width: 58,
+        height: 124,
+        fill: "transparent"
+      }));
+
+      g.appendChild(svgEl("rect", {
+        x: cx - 25,
+        y: barY - 3,
+        width: 50,
+        height: h + 6,
+        rx: 7,
+        fill: "none",
+        stroke: COLORS.sorted,
+        "stroke-width": 2.4,
+        opacity: 0,
+        class: "focus-halo"
+      }));
+
+      if (isTap) {
+        g.appendChild(svgEl("rect", {
+          x: cx - 25,
+          y: barY - 3,
+          width: 50,
+          height: h + 6,
+          rx: 7,
+          fill: "none",
+          stroke: COLORS.heap,
+          "stroke-width": 2.2,
+          "stroke-dasharray": "4 3"
+        }));
+      } else if (isPlain) {
+        g.appendChild(svgEl("rect", {
+          x: cx - 25,
+          y: barY - 3,
+          width: 50,
+          height: h + 6,
+          rx: 7,
+          fill: "none",
+          stroke: COLORS.text,
+          "stroke-width": 1.8,
+          opacity: 0.78
+        }));
+      }
+
+      const barRectAttrs = {
+        x: cx - 22,
+        y: barY,
+        width: 44,
+        height: h,
+        rx: 5,
+        fill: fill,
+        stroke: stroke,
+        "stroke-width": isSwap ? 3 : 2.2
+      };
+      if (isFreed) {
+        barRectAttrs["stroke-dasharray"] = "4 3";
+      }
+      g.appendChild(svgEl("rect", barRectAttrs));
+
+      if (!blank) {
+        const textAttrs = {
+          x: cx,
+          y: barY + h / 2 + Math.round(metrics.valueFont * 0.35),
+          "text-anchor": "middle",
+          fill: COLORS.text,
+          "font-size": metrics.valueFont,
+          "font-weight": "700"
+        };
+        if (isFreed) {
+          textAttrs["fill-opacity"] = "0.35";
+        }
+        g.appendChild(svgEl("text", textAttrs, String(v)));
+      }
+
+      g.appendChild(svgEl("text", {
+        x: cx,
+        y: 147,
+        "text-anchor": "middle",
+        fill: idxFill,
+        "font-size": metrics.labelFont,
+        "font-weight": "700"
+      }, isFreed ? "free" : (marker ? (i + 1) + " " + marker : String(i + 1))));
+
+      if (isTap && onTapIdx && !isAnimating) {
+        makeTapGroup(
+          g,
+          "Array cell " + (i + 1) + ", value " + v + (isSorted ? ", sorted" : isHeap ? ", in heap" : ""),
+          () => onTapIdx(i)
+        );
+      }
+
+      svg.appendChild(g);
+    }
+
+    if (wallAfter !== null && wallAfter !== undefined) {
+      const wx = wallAfter <= 0
+        ? 2
+        : wallAfter >= totalSlots
+          ? 346
+          : (ARR_XS[wallAfter - 1] + ARR_XS[wallAfter]) / 2;
+      svg.appendChild(svgEl("line", {
+        x1: wx,
+        y1: 24,
+        x2: wx,
+        y2: 132,
+        stroke: COLORS.wall,
+        "stroke-width": 4.5,
+        "stroke-linecap": "round"
+      }));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 1: Sorting with a PriorityQueue needs a second structure
+  // -------------------------------------------------------------------------
+  function initStep1() {
+    state = {
+      input: INITIAL_DATA.slice(),
+      pq: buildMinHeap(INITIAL_DATA),
+      output: [],
+      phase: "q1", // "q1" | "watching" | "q2" | "done"
+      pollHighlightIdx: -1,
+      wrongCount: 0,
+      resolvePqOutline: false,
+      stepDone: false
+    };
+    setRule("poll() always removes the smallest value left in the PriorityQueue.");
+    setFeedback(
+      "note",
+      "Note:",
+      "We added all " + state.input.length + " values to a PriorityQueue (a min-heap). Each add takes O(log n)."
+    );
+    renderStep1();
+  }
+
+  function renderStep1() {
+    const metrics = getLayoutMetrics();
+    dom.inputStrip.hidden = false;
+    dom.inputCells.innerHTML = "";
+    for (let i = 0; i < state.input.length; i++) {
+      const cell = document.createElement("span");
+      cell.className = "input-cell";
+      cell.textContent = String(state.input[i]);
+      dom.inputCells.appendChild(cell);
+    }
+
+    dom.step5Box.hidden = true;
+    dom.vizPair.hidden = false;
+    dom.vizPair.className = "viz-pair" + (metrics.twoUp ? " two-up" : "");
+    dom.treeBox.hidden = false;
+    dom.arrayBox.hidden = false;
+    dom.treeBox.className = "viz-box" + (state.resolvePqOutline ? " resolved-outline" : "");
+    dom.arrayBox.className = "viz-box";
+
+    dom.treeLabel.textContent = "PriorityQueue (min-heap)";
+    dom.arrayLabel.textContent = "Output list (polled in order)";
+
+    renderTreeSvg({
+      arr: state.pq,
+      heapSize: state.pq.length,
+      pollIdx: state.pollHighlightIdx,
+      tappableIdxs: [],
+      emptyText: "PriorityQueue is empty"
+    });
+
+    renderArraySvg({
+      arr: state.output,
+      totalSlots: state.input.length,
+      mode: "output",
+      wallAfter: null
+    });
+
+    renderLegend([
+      { kind: "circle", label: "PriorityQueue node" },
+      { kind: "sorted", label: "Polled / output (\u2713)" }
+    ]);
+
+    if (isAnimating || state.phase === "watching") {
+      setAnswers([]);
+      renderJavaCard(null);
+    } else if (state.phase === "q1") {
+      const n = state.input.length;
+      const inputStr = state.input.join(", ");
+      const ascStr = state.input.slice().sort((a, b) => a - b).join(", ");
+      const descStr = state.input.slice().sort((a, b) => b - a).join(", ");
+      setTask(
+        "",
+        "Your turn: we call poll() " + n + " times and write each result into the output list. What will the output list look like?"
+      );
+      setAnswers([
+        { label: inputStr, onClick: () => handleStep1Q1("input", inputStr) },
+        { label: ascStr, onClick: () => handleStep1Q1("asc", ascStr) },
+        { label: descStr, onClick: () => handleStep1Q1("desc", descStr) }
+      ]);
+      renderJavaCard(null);
+    } else if (state.phase === "q2") {
+      const n = state.input.length;
+      const mid = Math.ceil(n / 2);
+      setTask("", "Your turn: at its fullest, how many values did the PriorityQueue hold?");
+      setAnswers([
+        { label: "1", onClick: () => handleStep1Q2(1) },
+        { label: String(mid), onClick: () => handleStep1Q2(mid) },
+        { label: String(n), onClick: () => handleStep1Q2(n) }
+      ]);
+      renderJavaCard(null);
+    } else {
+      setTask("done", "Step done: press Next.");
+      setAnswers([]);
+      renderJavaCard(CODE_STEP1);
+    }
+
+    updateChrome();
+  }
+
+  async function handleStep1Q1(kind, predictedStr) {
+    if (state.phase !== "q1") return;
+    if (kind === "asc") {
+      state.wrongCount = 0;
+      await runStep1Polls(predictedStr, "right", "Right!");
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "poll() always takes the smallest value that is left. What comes out first? What comes out second?"
+        );
+      } else {
+        await runStep1Polls(predictedStr, "heres-how", "Here's how:");
+      }
+    }
+  }
+
+  async function runStep1Polls(predictedStr, fbKind, fbTag) {
+    await runLocked(async (token) => {
+      state.phase = "watching";
+      setFeedback("", "", "");
+
+      while (state.pq.length > 0) {
+        const nextVal = state.pq[0];
+        state.pollHighlightIdx = 0;
+        setTask("watch", "Watch: poll() returns " + nextVal + ", the smallest value left.");
+        renderStep1();
+        await wait(400);
+        if (token !== animToken) return;
+
+        const polled = minHeapPoll(state.pq);
+        state.pq = polled.nextHeap;
+        state.pollHighlightIdx = -1;
+        state.output.push(polled.value);
+        renderStep1();
+        await wait(350);
+        if (token !== animToken) return;
+      }
+
+      state.phase = "q2";
+      state.wrongCount = 0;
+      setFeedback(
+        fbKind,
+        fbTag,
+        "You predicted [" + predictedStr + "]. The output is [" + state.output.join(", ") + "]."
+      );
+    });
+    if (currentStep === 1 && !isAnimating) {
+      renderStep1();
+    }
+  }
+
+  function handleStep1Q2(choiceNum) {
+    const n = state.input.length;
+    if (choiceNum === n) {
+      state.wrongCount = 0;
+      state.resolvePqOutline = true;
+      state.phase = "done";
+      state.stepDone = true;
+      setFeedback(
+        "right",
+        "Right!",
+        "All " + n + ": a second structure as big as the input. Heapsort can sort without it."
+      );
+      renderStep1();
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "How many values did we add to the PriorityQueue before the first poll?"
+        );
+      } else {
+        state.wrongCount = 0;
+        state.resolvePqOutline = true;
+        state.phase = "done";
+        state.stepDone = true;
+        setFeedback(
+          "heres-how",
+          "Here's how:",
+          "All " + n + ": a second structure as big as the input. Heapsort can sort without it."
+        );
+        renderStep1();
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 2: In place, the largest value goes last first
+  // -------------------------------------------------------------------------
+  function initStep2() {
+    const len = INITIAL_DATA.length;
+    state = {
+      arr: INITIAL_DATA.slice(),
+      heapEnd: len,
+      wallAfter: len,
+      freedIdxs: [],
+      highlightIdxs: [],
+      phase: "opening", // "opening" | "q1" | "q2" | "done"
+      wrongCount: 0,
+      stepDone: false
+    };
+    setRule("When the heap gives away one value, it shrinks by one cell.");
+    setFeedback("", "", "");
+    runStep2OpeningWatch();
+  }
+
+  async function runStep2OpeningWatch() {
+    await runLocked(async (token) => {
+      const lastCell = state.arr.length;
+      setTask(
+        "watch",
+        "Watch: the heap gives away one value, so the wall moves left and cell " + lastCell + " is freed."
+      );
+      renderStep2();
+      await wait(380);
+      if (token !== animToken) return;
+
+      state.heapEnd = lastCell - 1;
+      state.wallAfter = lastCell - 1;
+      state.freedIdxs = [lastCell - 1];
+      renderStep2();
+      await wait(420);
+      if (token !== animToken) return;
+
+      state.phase = "q1";
+    });
+    if (currentStep === 2 && !isAnimating) {
+      renderStep2();
+    }
+  }
+
+  function renderStep2() {
+    dom.inputStrip.hidden = true;
+    dom.step5Box.hidden = true;
+    dom.vizPair.hidden = false;
+    dom.vizPair.className = "viz-pair";
+    dom.treeBox.hidden = true;
+    dom.arrayBox.hidden = false;
+    dom.arrayBox.className = "viz-box";
+
+    const maxVal = Math.max.apply(null, state.arr);
+    const minVal = Math.min.apply(null, state.arr);
+    const lastCell = state.arr.length;
+    const hasMark = state.highlightIdxs.length > 0;
+    const hasFreed = state.freedIdxs.length > 0;
+
+    dom.arrayLabel.textContent = "Imagine: the heap fills all " + lastCell + " cells";
+
+    renderArraySvg({
+      arr: state.arr,
+      totalSlots: lastCell,
+      mode: "array",
+      blank: true,
+      heapEnd: state.heapEnd,
+      sortedStart: lastCell,
+      freedIdxs: state.freedIdxs,
+      swapIdxs: state.highlightIdxs,
+      wallAfter: state.wallAfter,
+      wallLabel: hasMark ? maxVal + " belongs here" : (hasFreed ? "heap | free" : "heap |")
+    });
+
+    const legendItems = [
+      { kind: "heap", label: "Heap (H)" },
+      { kind: "wall", label: "Wall" }
+    ];
+    if (hasFreed) {
+      legendItems.push({ kind: "free", label: "Freed cell" });
+    }
+    if (hasMark) {
+      legendItems.push({ kind: "swap", label: "Target cell" });
+    }
+    renderLegend(legendItems);
+
+    renderJavaCard(null);
+
+    if (isAnimating || state.phase === "opening") {
+      setAnswers([]);
+    } else if (state.phase === "q1") {
+      setTask(
+        "",
+        "Your turn: which value should go into freed cell " + lastCell + ", so it never has to move again?"
+      );
+      setAnswers([
+        { label: "the smallest (" + minVal + ")", onClick: () => handleStep2Q1("smallest") },
+        { label: "it doesn't matter", onClick: () => handleStep2Q1("any") },
+        { label: "the largest (" + maxVal + ")", onClick: () => handleStep2Q1("largest") }
+      ]);
+    } else if (state.phase === "q2") {
+      setTask(
+        "",
+        "Your turn: the heap gives away its root first. Which kind of heap should we build?"
+      );
+      setAnswers([
+        { label: "min-heap", onClick: () => handleStep2Q2("min") },
+        { label: "max-heap", onClick: () => handleStep2Q2("max") },
+        { label: "either works", onClick: () => handleStep2Q2("either") }
+      ]);
+    } else {
+      setTask("done", "Step done: press Next.");
+      setAnswers([]);
+    }
+
+    updateChrome();
+  }
+
+  function handleStep2Q1(choice) {
+    const maxVal = Math.max.apply(null, state.arr);
+    const lastIdx = state.arr.length - 1;
+
+    if (choice === "largest") {
+      state.wrongCount = 0;
+      state.highlightIdxs = [lastIdx];
+      state.phase = "q2";
+      setFeedback(
+        "right",
+        "Right!",
+        "Ascending order puts the largest value (" + maxVal + ") at the right end, in cell " + (lastIdx + 1) + "."
+      );
+      renderStep2();
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "In ascending order, which value sits at the right end?"
+        );
+      } else {
+        state.wrongCount = 0;
+        state.highlightIdxs = [lastIdx];
+        state.phase = "q2";
+        setFeedback(
+          "heres-how",
+          "Here's how:",
+          "In ascending order, the largest value (" + maxVal + ") belongs in cell " + (lastIdx + 1) + "."
+        );
+        renderStep2();
+      }
+    }
+  }
+
+  function handleStep2Q2(choice) {
+    const maxVal = Math.max.apply(null, state.arr);
+    const lastCell = state.arr.length;
+    if (choice === "max") {
+      state.wrongCount = 0;
+      state.highlightIdxs = [];
+      state.freedIdxs = [];
+      state.heapEnd = lastCell;
+      state.wallAfter = lastCell;
+      state.phase = "done";
+      state.stepDone = true;
+      setFeedback(
+        "right",
+        "Right!",
+        "Max-heap: every parent \u2265 its children, so the root is the largest. Everything from page 09 still works; 'better' now means 'larger'. Now we build that max-heap for real."
+      );
+      renderStep2();
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "Which heap has " + maxVal + " at its root?"
+        );
+      } else {
+        state.wrongCount = 0;
+        state.highlightIdxs = [];
+        state.freedIdxs = [];
+        state.heapEnd = lastCell;
+        state.wallAfter = lastCell;
+        state.phase = "done";
+        state.stepDone = true;
+        setFeedback(
+          "heres-how",
+          "Here's how:",
+          "Max-heap: every parent \u2265 its children, so the root is the largest. Everything from page 09 still works; 'better' now means 'larger'. Now we build that max-heap for real."
+        );
+        renderStep2();
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 3: Phase 1: build the max-heap in place
+  // -------------------------------------------------------------------------
+  function initStep3() {
+    state = {
+      arr: INITIAL_DATA.slice(),
+      heapSize: 1,
+      curIdx1: 1,
+      phase: "joining", // "joining" | "compare" | "predict_dest" | "done"
+      usedPrediction: false,
+      predSim: null,
+      wrongCount: 0,
+      stepDone: false
+    };
+    setRule("Fix up: while the new value is larger than its parent, swap them.");
+    setFeedback("note", "Note:", "Now we build the max-heap for real, starting with one value.");
+    advanceStep3Wall();
+  }
+
+  function renderStep3() {
+    const metrics = getLayoutMetrics();
+    dom.inputStrip.hidden = true;
+    dom.step5Box.hidden = true;
+    dom.vizPair.hidden = false;
+    dom.vizPair.className = "viz-pair" + (metrics.twoUp ? " two-up" : "");
+    dom.treeBox.hidden = false;
+    dom.arrayBox.hidden = false;
+    dom.treeBox.className = "viz-box";
+    dom.arrayBox.className = "viz-box";
+
+    dom.treeLabel.textContent = "Max-heap (" + state.heapSize + " of " + state.arr.length + ")";
+    dom.arrayLabel.textContent = "Array (cells 1.." + state.arr.length + ")";
+
+    let swapIdxs = [];
+    let tappable = [];
+    if (state.phase === "compare" && state.curIdx1 > 1) {
+      swapIdxs = [state.curIdx1 - 1, Math.floor(state.curIdx1 / 2) - 1];
+    } else if (state.phase === "predict_dest") {
+      swapIdxs = [state.curIdx1 - 1];
+      if (!isAnimating) {
+        for (let i0 = 0; i0 < state.heapSize; i0++) tappable.push(i0);
+      }
+    }
+
+    renderTreeSvg({
+      arr: state.arr,
+      heapSize: state.heapSize,
+      swapIdxs: swapIdxs,
+      tappableIdxs: tappable,
+      onTapIdx: handleStep3PredictTap
+    });
+
+    renderArraySvg({
+      arr: state.arr,
+      totalSlots: state.arr.length,
+      mode: "array",
+      heapEnd: state.heapSize,
+      sortedStart: state.arr.length,
+      swapIdxs: swapIdxs,
+      tappableIdxs: tappable,
+      wallAfter: state.heapSize,
+      wallLabel: state.heapSize < state.arr.length ? "heap | rest" : "heap |",
+      onTapIdx: handleStep3PredictTap
+    });
+
+    renderLegend([
+      { kind: "heap", label: "Heap (H)" },
+      { kind: "rest", label: "Rest" },
+      { kind: "wall", label: "Wall" },
+      { kind: "swap", label: "Compare / Swap" }
+    ]);
+
+    if (isAnimating || state.phase === "joining") {
+      setAnswers([]);
+      renderJavaCard(null);
+    } else if (state.phase === "predict_dest") {
+      const joinedVal = state.arr[state.curIdx1 - 1];
+      setTask("", "Your turn: tap the node where " + joinedVal + " will end up after fix up.");
+      setAnswers([]);
+      renderJavaCard(null);
+    } else if (state.phase === "compare") {
+      const cVal = state.arr[state.curIdx1 - 1];
+      const pVal = state.arr[Math.floor(state.curIdx1 / 2) - 1];
+      setTask("", "Your turn: compare " + cVal + " with its parent " + pVal + ".");
+      setAnswers([
+        { label: "Swap with parent", onClick: () => handleStep3Compare("swap") },
+        { label: "Stop", onClick: () => handleStep3Compare("stop") }
+      ]);
+      renderJavaCard(null);
+    } else {
+      setTask("done", "Step done: press Next.");
+      setAnswers([]);
+      renderJavaCard(CODE_STEP3);
+    }
+
+    updateChrome();
+  }
+
+  async function advanceStep3Wall() {
+    await runLocked(async (token) => {
+      state.phase = "joining";
+      state.wrongCount = 0;
+      const isFirstJoin = state.heapSize === 1;
+      state.heapSize += 1;
+      state.curIdx1 = state.heapSize;
+      const joinedVal = state.arr[state.curIdx1 - 1];
+      const joinMsg = isFirstJoin
+        ? "Watch: the wall moves right; " + joinedVal +
+          " joins the heap. It is already in the heap's next free cell, so nothing is copied."
+        : "Watch: the wall moves right; " + joinedVal + " joins the heap.";
+      setTask("watch", joinMsg);
+      renderStep3();
+      await wait(750);
+      if (token !== animToken) return;
+
+      const sim = simulateFixUp(state.arr, state.curIdx1);
+      if (!state.usedPrediction && sim.steps.length >= 2) {
+        state.usedPrediction = true;
+        state.predSim = sim;
+        state.phase = "predict_dest";
+      } else {
+        state.phase = "compare";
+      }
+    });
+    if (currentStep === 3 && !isAnimating) {
+      renderStep3();
+    }
+  }
+
+  async function handleStep3PredictTap(idx0) {
+    if (state.phase !== "predict_dest") return;
+    const tappedNode1 = idx0 + 1;
+    const tappedVal = state.arr[idx0];
+    const tappedSelf = idx0 === state.curIdx1 - 1;
+    const joinedVal = state.arr[state.curIdx1 - 1];
+    const finalIdx1 = state.predSim.finalIdx1;
+    const destOrigVal = state.arr[finalIdx1 - 1];
+
+    if (tappedNode1 === finalIdx1) {
+      state.wrongCount = 0;
+      await runStep3PredictedSwaps(tappedVal, tappedSelf, joinedVal, finalIdx1, destOrigVal, "right", "Right!");
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          joinedVal + " keeps swapping while it is larger than its parent. Follow it up the tree."
+        );
+      } else {
+        await runStep3PredictedSwaps(tappedVal, tappedSelf, joinedVal, finalIdx1, destOrigVal, "heres-how", "Here's how:");
+      }
+    }
+  }
+
+  async function runStep3PredictedSwaps(tappedVal, tappedSelf, joinedVal, finalIdx1, destOrigVal, fbKind, fbTag) {
+    await runLocked(async (token) => {
+      state.phase = "compare";
+      while (state.curIdx1 > 1) {
+        const pIdx1 = Math.floor(state.curIdx1 / 2);
+        const cVal = state.arr[state.curIdx1 - 1];
+        const pVal = state.arr[pIdx1 - 1];
+        if (cVal <= pVal) break;
+        setTask("watch", "Watch: " + cVal + " > " + pVal + ", so swap " + cVal + " and " + pVal + ".");
+        renderStep3();
+        await wait(750);
+        if (token !== animToken) return;
+
+        state.arr[state.curIdx1 - 1] = pVal;
+        state.arr[pIdx1 - 1] = cVal;
+        state.curIdx1 = pIdx1;
+      }
+
+      const whoText = tappedSelf
+        ? "You tapped " + joinedVal + " itself; "
+        : "You tapped " + tappedVal + "; ";
+      const whereText = finalIdx1 === 1
+        ? "at the root."
+        : "where " + destOrigVal + " was.";
+      setFeedback(
+        fbKind,
+        fbTag,
+        whoText + joinedVal + " ended " + whereText
+      );
+      state.wrongCount = 0;
+    });
+    if (currentStep === 3 && !isAnimating) {
+      await finishStep3Round();
+    }
+  }
+
+  async function handleStep3Compare(choice) {
+    const cIdx1 = state.curIdx1;
+    const pIdx1 = Math.floor(cIdx1 / 2);
+    const cVal = state.arr[cIdx1 - 1];
+    const pVal = state.arr[pIdx1 - 1];
+    const shouldSwap = cVal > pVal;
+
+    if (choice === "swap" && shouldSwap) {
+      state.wrongCount = 0;
+      await performStep3Swap(cIdx1, pIdx1, "right", "Right!");
+    } else if (choice === "stop" && !shouldSwap) {
+      state.wrongCount = 0;
+      const extra = state.heapSize >= state.arr.length
+        ? " Phase 1 built the max-heap [" + state.arr.join(", ") + "]."
+        : "";
+      setFeedback(
+        "right",
+        "Right!",
+        cVal + " < " + pVal + ", so the max-heap rule already holds." + extra
+      );
+      await finishStep3Round();
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "Which is larger: the new value (" + cVal + ") or its parent (" + pVal + ")?"
+        );
+      } else if (shouldSwap) {
+        await performStep3Swap(cIdx1, pIdx1, "heres-how", "Here's how:");
+      } else {
+        const extra = state.heapSize >= state.arr.length
+          ? " Phase 1 built the max-heap [" + state.arr.join(", ") + "]."
+          : "";
+        setFeedback(
+          "heres-how",
+          "Here's how:",
+          cVal + " < " + pVal + ", so fix up stops here." + extra
+        );
+        await finishStep3Round();
+      }
+    }
+  }
+
+  async function performStep3Swap(cIdx1, pIdx1, fbKind, fbTag) {
+    let finishedNow = false;
+    await runLocked(async (token) => {
+      const cVal = state.arr[cIdx1 - 1];
+      const pVal = state.arr[pIdx1 - 1];
+      setTask("watch", "Watch: " + cVal + " > " + pVal + ", so swap " + cVal + " and " + pVal + ".");
+      renderStep3();
+      await wait(750);
+      if (token !== animToken) return;
+
+      state.arr[cIdx1 - 1] = pVal;
+      state.arr[pIdx1 - 1] = cVal;
+      state.curIdx1 = pIdx1;
+      state.wrongCount = 0;
+
+      if (state.curIdx1 === 1) {
+        setFeedback(
+          fbKind,
+          fbTag,
+          cVal + " > " + pVal + ", so " + cVal + " swapped up and reached the root."
+        );
+        finishedNow = true;
+      } else {
+        setFeedback(
+          fbKind,
+          fbTag,
+          cVal + " > " + pVal + ", so " + cVal + " swapped up. Compare it with its new parent."
+        );
+      }
+    });
+    if (currentStep === 3 && !isAnimating) {
+      if (finishedNow) {
+        await finishStep3Round();
+      } else {
+        renderStep3();
+      }
+    }
+  }
+
+  async function finishStep3Round() {
+    if (state.heapSize >= state.arr.length) {
+      state.phase = "done";
+      state.stepDone = true;
+      renderStep3();
+    } else {
+      await advanceStep3Wall();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 4: Phase 2: swap the top to the end, then fix down
+  // -------------------------------------------------------------------------
+  function initStep4() {
+    const built = buildMaxHeap(INITIAL_DATA);
+    state = {
+      arr: built,
+      heapSize: built.length,
+      sortedStart: built.length,
+      roundsDone: 0,
+      curIdx1: 1,
+      phase: "watching", // "pick_swap" | "fixdown" | "watching" | "done"
+      swapHighlight: [],
+      wrongCount: 0,
+      stepDone: false
+    };
+    setRule("Phase 2 repeats: the largest value joins the sorted part, then fix down repairs the heap.");
+    setFeedback(
+      "note",
+      "Note:",
+      "Starting from the max-heap [" + state.arr.join(", ") + "]. No cell is sorted yet."
+    );
+    runStep4Round1Watch();
+  }
+
+  async function runStep4Round1Watch() {
+    await runLocked(async (token) => {
+      const last0 = state.heapSize - 1;
+      const rootVal = state.arr[0];
+      const lastVal = state.arr[last0];
+
+      state.swapHighlight = [0, last0];
+      setTask(
+        "watch",
+        "Watch: the root (" + rootVal + ") is the largest, so it swaps with the last heap cell (" +
+        state.heapSize + ") and joins the sorted part."
+      );
+      renderStep4();
+      await wait(750);
+      if (token !== animToken) return;
+
+      state.arr[0] = lastVal;
+      state.arr[last0] = rootVal;
+      state.heapSize -= 1;
+      state.sortedStart -= 1;
+      state.curIdx1 = 1;
+      state.swapHighlight = [];
+      state.phase = "fixdown";
+      setFeedback(
+        "note",
+        "Note:",
+        rootVal + " moved to sorted cell " + (last0 + 1) + ". Now fix down " + lastVal + "."
+      );
+    });
+    if (currentStep === 4 && !isAnimating) {
+      renderStep4();
+    }
+  }
+
+  function renderStep4() {
+    const metrics = getLayoutMetrics();
+    dom.inputStrip.hidden = true;
+    dom.step5Box.hidden = true;
+    dom.vizPair.hidden = false;
+    dom.vizPair.className = "viz-pair" + (metrics.twoUp ? " two-up" : "");
+    dom.treeBox.hidden = false;
+    dom.arrayBox.hidden = false;
+    dom.treeBox.className = "viz-box";
+    dom.arrayBox.className = "viz-box";
+
+    dom.treeLabel.textContent = state.heapSize > 0
+      ? "Max-heap (cells 1.." + state.heapSize + ")"
+      : "Max-heap (empty)";
+    dom.arrayLabel.textContent = "Array (cells 1.." + state.arr.length + ")";
+
+    let tappable = [];
+    let hl = state.swapHighlight.slice();
+    let plainChildren = [];
+
+    if (state.phase === "pick_swap" && !isAnimating) {
+      for (let i0 = 0; i0 < state.heapSize; i0++) tappable.push(i0);
+    } else if (state.phase === "fixdown") {
+      if (hl.length === 0) {
+        hl = [state.curIdx1 - 1];
+        const l = 2 * state.curIdx1;
+        const r = 2 * state.curIdx1 + 1;
+        if (l <= state.heapSize) plainChildren.push(l - 1);
+        if (r <= state.heapSize) plainChildren.push(r - 1);
+      }
+    }
+
+    renderTreeSvg({
+      arr: state.arr,
+      heapSize: state.heapSize,
+      swapIdxs: hl,
+      plainOutlineIdxs: plainChildren,
+      tappableIdxs: tappable,
+      onTapIdx: handleStep4TapIdx,
+      emptyText: "Heap is empty: every value is sorted"
+    });
+
+    renderArraySvg({
+      arr: state.arr,
+      totalSlots: state.arr.length,
+      mode: "array",
+      heapEnd: state.heapSize,
+      sortedStart: state.sortedStart,
+      swapIdxs: hl,
+      plainOutlineIdxs: plainChildren,
+      tappableIdxs: tappable,
+      wallAfter: state.heapSize,
+      wallLabel: state.heapSize > 0 ? "heap | sorted" : "| sorted",
+      onTapIdx: handleStep4TapIdx
+    });
+
+    const step4Legend = [
+      { kind: "heap", label: "Heap (H)" },
+      { kind: "sorted", label: "Sorted (\u2713)" },
+      { kind: "wall", label: "Wall" },
+      { kind: "swap", label: "Compare / Swap" }
+    ];
+    if (state.phase === "fixdown" && plainChildren.length > 0) {
+      step4Legend.push({ kind: "plain", label: "Children to compare" });
+    }
+    renderLegend(step4Legend);
+
+    if (isAnimating || state.phase === "watching") {
+      setAnswers([]);
+      renderJavaCard(null);
+    } else if (state.phase === "pick_swap") {
+      setTask("", "Your turn: tap the value that joins the sorted part next.");
+      setAnswers([]);
+      renderJavaCard(null);
+    } else if (state.phase === "fixdown") {
+      const curVal = state.arr[state.curIdx1 - 1];
+      const l = 2 * state.curIdx1;
+      const r = 2 * state.curIdx1 + 1;
+      const btns = [];
+      if (l <= state.heapSize) {
+        btns.push({ label: "Swap with " + state.arr[l - 1], onClick: () => handleStep4FixdownChoice("swap_" + l) });
+      }
+      if (r <= state.heapSize) {
+        btns.push({ label: "Swap with " + state.arr[r - 1], onClick: () => handleStep4FixdownChoice("swap_" + r) });
+      }
+      btns.push({ label: "Stop", onClick: () => handleStep4FixdownChoice("stop") });
+      setTask("", "Your turn: fix down " + curVal + ". What happens next?");
+      setAnswers(btns);
+      renderJavaCard(null);
+    } else {
+      setTask("done", "Step done: press Next.");
+      setAnswers([]);
+      renderJavaCard(CODE_STEP4);
+    }
+
+    updateChrome();
+  }
+
+  async function handleStep4TapIdx(idx0) {
+    if (state.phase !== "pick_swap") return;
+    if (idx0 === 0) {
+      state.wrongCount = 0;
+      await performStep4RootSwap("right", "Right!", state.arr[0] + " is at the root, so it is the largest value in the heap.");
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "The sorted part takes the largest value in the heap. Where does a max-heap keep it?"
+        );
+      } else {
+        await performStep4RootSwap(
+          "heres-how",
+          "Here's how:",
+          "A max-heap keeps the largest value (" + state.arr[0] + ") at the root (cell 1)."
+        );
+      }
+    }
+  }
+
+  async function handleStep4FixdownChoice(choice) {
+    if (state.phase !== "fixdown") return;
+    const lc1 = largerChild1(state.curIdx1, state.heapSize, state.arr);
+    if (!lc1) return;
+    const curVal = state.arr[state.curIdx1 - 1];
+    const lcVal = state.arr[lc1 - 1];
+    const shouldSwap = lcVal > curVal;
+    const l = 2 * state.curIdx1;
+    const r = 2 * state.curIdx1 + 1;
+    const hasTwo = r <= state.heapSize;
+
+    const isRight = (shouldSwap && choice === "swap_" + lc1) || (!shouldSwap && choice === "stop");
+    if (isRight) {
+      state.wrongCount = 0;
+      if (shouldSwap) {
+        await performStep4FixdownSwap(state.curIdx1, lc1, "right", "Right!");
+      } else {
+        setFeedback(
+          "right",
+          "Right!",
+          curVal + " is larger than its children, so the max-heap is restored."
+        );
+        await finishStep4Round();
+      }
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback(
+          "try-again",
+          "Try again:",
+          "Compare " + curVal + " with " + (hasTwo ? "both children" : "its child") + ". Only the larger child may move up."
+        );
+      } else if (shouldSwap) {
+        await performStep4FixdownSwap(state.curIdx1, lc1, "heres-how", "Here's how:");
+      } else {
+        setFeedback(
+          "heres-how",
+          "Here's how:",
+          curVal + " is already larger than its children, so fix down stops."
+        );
+        await finishStep4Round();
+      }
+    }
+  }
+
+  async function performStep4RootSwap(fbKind, fbTag, preReason) {
+    let roundDoneImmediately = false;
+    await runLocked(async (token) => {
+      const last0 = state.heapSize - 1;
+      const rootVal = state.arr[0];
+      const lastVal = state.arr[last0];
+
+      setFeedback(fbKind, fbTag, preReason);
+      state.swapHighlight = [0, last0];
+      setTask(
+        "watch",
+        "Watch: " + rootVal + " swaps with cell " + state.heapSize + ", just left of the wall."
+      );
+      renderStep4();
+      await wait(750);
+      if (token !== animToken) return;
+
+      state.arr[0] = lastVal;
+      state.arr[last0] = rootVal;
+      state.heapSize -= 1;
+      state.sortedStart -= 1;
+      state.curIdx1 = 1;
+      state.swapHighlight = [];
+      state.wrongCount = 0;
+
+      if (2 * state.curIdx1 <= state.heapSize) {
+        state.phase = "fixdown";
+        setFeedback(
+          fbKind,
+          fbTag,
+          preReason + " " + rootVal + " landed in sorted cell " + (last0 + 1) + ". Now fix down " + lastVal + "."
+        );
+      } else {
+        setFeedback(
+          fbKind,
+          fbTag,
+          preReason + " " + rootVal + " landed in sorted cell " + (last0 + 1) + "."
+        );
+        roundDoneImmediately = true;
+      }
+    });
+    if (currentStep === 4 && !isAnimating) {
+      if (roundDoneImmediately) {
+        await finishStep4Round();
+      } else {
+        renderStep4();
+      }
+    }
+  }
+
+  async function performStep4FixdownSwap(parent1, child1, fbKind, fbTag) {
+    let hitLeaf = false;
+    await runLocked(async (token) => {
+      const pVal = state.arr[parent1 - 1];
+      const cVal = state.arr[child1 - 1];
+
+      state.swapHighlight = [parent1 - 1, child1 - 1];
+      setTask(
+        "watch",
+        "Watch: swap " + pVal + " with its larger child " + cVal + "."
+      );
+      renderStep4();
+      await wait(750);
+      if (token !== animToken) return;
+
+      state.arr[parent1 - 1] = cVal;
+      state.arr[child1 - 1] = pVal;
+      state.curIdx1 = child1;
+      state.swapHighlight = [];
+      state.wrongCount = 0;
+
+      if (2 * state.curIdx1 > state.heapSize) {
+        setFeedback(
+          fbKind,
+          fbTag,
+          cVal + " moved up, and " + pVal + " reached a leaf."
+        );
+        hitLeaf = true;
+      } else {
+        setFeedback(
+          fbKind,
+          fbTag,
+          cVal + " is the larger child, so it moved up. Check " + pVal + " again."
+        );
+      }
+    });
+    if (currentStep === 4 && !isAnimating) {
+      if (hitLeaf) {
+        await finishStep4Round();
+      } else {
+        renderStep4();
+      }
+    }
+  }
+
+  async function finishStep4Round() {
+    state.roundsDone += 1;
+    state.wrongCount = 0;
+    state.swapHighlight = [];
+
+    if (state.roundsDone < 3) {
+      state.phase = "pick_swap";
+      renderStep4();
+      return;
+    }
+
+    // After round 3, keep round 3's feedback visible and auto-play rounds 4 & 5 as Watch
+    await runLocked(async (token) => {
+      state.phase = "watching";
+      while (state.heapSize > 1) {
+        const last0 = state.heapSize - 1;
+        const rootVal = state.arr[0];
+        const lastVal = state.arr[last0];
+
+        state.swapHighlight = [0, last0];
+        setTask(
+          "watch",
+          "Watch: swap root " + rootVal + " with cell " + state.heapSize + " (" + lastVal + "); " +
+          rootVal + " joins the sorted part."
+        );
+        renderStep4();
+        await wait(750);
+        if (token !== animToken) return;
+
+        state.arr[0] = lastVal;
+        state.arr[last0] = rootVal;
+        state.heapSize -= 1;
+        state.sortedStart -= 1;
+        state.curIdx1 = 1;
+        state.swapHighlight = [];
+        renderStep4();
+
+        while (2 * state.curIdx1 <= state.heapSize) {
+          const lc1 = largerChild1(state.curIdx1, state.heapSize, state.arr);
+          const curVal = state.arr[state.curIdx1 - 1];
+          const lcVal = state.arr[lc1 - 1];
+          if (lcVal > curVal) {
+            state.swapHighlight = [state.curIdx1 - 1, lc1 - 1];
+            setTask("watch", "Watch: swap " + curVal + " down with larger child " + lcVal + ".");
+            renderStep4();
+            await wait(750);
+            if (token !== animToken) return;
+
+            state.arr[state.curIdx1 - 1] = lcVal;
+            state.arr[lc1 - 1] = curVal;
+            state.curIdx1 = lc1;
+            state.swapHighlight = [];
+            renderStep4();
+          } else {
+            break;
+          }
+        }
+      }
+
+      // Final element at cell 1 joins the sorted part
+      const finalVal = state.arr[0];
+      state.heapSize = 0;
+      state.sortedStart = 0;
+      setTask("watch", "Watch: " + finalVal + " is the last value left, so it is sorted too.");
+      renderStep4();
+      await wait(750);
+      if (token !== animToken) return;
+
+      state.phase = "done";
+      state.stepDone = true;
+    });
+    if (currentStep === 4 && !isAnimating && state.phase === "done") {
+      renderStep4();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 5: Recap: what makes heapsort good
+  // -------------------------------------------------------------------------
+  const STEP5_QUESTIONS = [
+    {
+      prompt: "Your turn: which heap do we build to sort ascending?",
+      options: ["min-heap", "either works", "max-heap"],
+      correct: "max-heap",
+      ruleLine: "Build a max-heap so the largest value is always at the root.",
+      rightReason: "A max-heap keeps the largest value at the root, ready to swap to the right end.",
+      hint: "Which value must reach the right end first?"
+    },
+    {
+      prompt: "Your turn: how much extra space does in-place heapsort need?",
+      options: ["O(1)", "O(log n)", "O(n)"],
+      correct: "O(1)",
+      ruleLine: "No second array: the heap and the sorted part share one array.",
+      rightReason: "In-place heapsort reuses the same array and only moves the wall.",
+      hint: "Did we need any second array or PriorityQueue?"
+    },
+    {
+      prompt: "Your turn: what is heapsort's worst-case time?",
+      options: ["O(n)", "O(n log n)", "O(n\u00b2)"],
+      correct: "O(n log n)",
+      ruleLine: "O(n log n) even in the worst case.",
+      rightReason: "About n fix up steps plus n fix down steps at O(log n) each gives O(n log n) in the worst case.",
+      hint: "Each fix up or fix down costs O(log n), and there are about n of each."
+    }
+  ];
+
+  function initStep5() {
+    state = {
+      qIdx: 0,
+      filledRules: [],
+      wrongCount: 0,
+      stepDone: false
+    };
+    setRule("Answer from what you did in steps 1\u20134.");
+    setFeedback("", "", "");
+    renderStep5();
+  }
+
+  function renderStep5() {
+    dom.inputStrip.hidden = true;
+    dom.vizPair.hidden = true;
+    dom.treeBox.hidden = true;
+    dom.arrayBox.hidden = true;
+    dom.legend.innerHTML = "";
+    renderJavaCard(null);
+    dom.step5Box.hidden = false;
+
+    dom.rulesList.innerHTML = "";
+    for (let i = 0; i < STEP5_QUESTIONS.length; i++) {
+      const li = document.createElement("li");
+      if (i < state.filledRules.length) {
+        li.className = "filled";
+        li.textContent = state.filledRules[i];
+      } else {
+        li.className = "pending";
+        li.textContent = "Rule " + (i + 1) + " — answer below to fill";
+      }
+      dom.rulesList.appendChild(li);
+    }
+
+    dom.cmpCard.hidden = !state.stepDone;
+
+    if (!state.stepDone) {
+      const q = STEP5_QUESTIONS[state.qIdx];
+      setTask("", q.prompt);
+      setAnswers(q.options.map((opt) => ({
+        label: opt,
+        onClick: () => handleStep5Answer(opt)
+      })));
+    } else {
+      setTask("done", "Step done.");
+      setAnswers([]);
+    }
+
+    updateChrome();
+  }
+
+  function handleStep5Answer(choice) {
+    const q = STEP5_QUESTIONS[state.qIdx];
+    if (choice === q.correct) {
+      state.wrongCount = 0;
+      state.filledRules.push(q.ruleLine);
+      state.qIdx += 1;
+      if (state.qIdx >= STEP5_QUESTIONS.length) {
+        state.stepDone = true;
+      }
+      setFeedback("right", "Right!", q.rightReason);
+      renderStep5();
+    } else {
+      state.wrongCount += 1;
+      if (state.wrongCount === 1) {
+        setFeedback("try-again", "Try again:", q.hint);
+      } else {
+        state.wrongCount = 0;
+        state.filledRules.push(q.ruleLine);
+        state.qIdx += 1;
+        if (state.qIdx >= STEP5_QUESTIONS.length) {
+          state.stepDone = true;
+        }
+        setFeedback("heres-how", "Here's how:", q.rightReason);
+        renderStep5();
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Navigation & ResizeObserver
+  // -------------------------------------------------------------------------
+  function renderCurrentStep() {
+    if (currentStep === 1) renderStep1();
+    else if (currentStep === 2) renderStep2();
+    else if (currentStep === 3) renderStep3();
+    else if (currentStep === 4) renderStep4();
+    else renderStep5();
+  }
+
+  function goToStep(stepNum) {
+    animToken += 1;
+    isAnimating = false;
+    currentStep = Math.max(1, Math.min(5, stepNum));
+    if (currentStep === 1) initStep1();
+    else if (currentStep === 2) initStep2();
+    else if (currentStep === 3) initStep3();
+    else if (currentStep === 4) initStep4();
+    else initStep5();
+  }
+
+  function handleResize() {
+    const m = getLayoutMetrics();
+    const key = [m.twoUp, m.labelFont, m.valueFont].join("|");
+    if (key !== lastLayoutKey) {
+      lastLayoutKey = key;
+      renderCurrentStep();
+    }
+  }
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(handleResize);
+    ro.observe(dom.diagramShell);
+  }
+  window.addEventListener("resize", handleResize);
+
+  dom.backBtn.addEventListener("click", () => {
+    if (!isAnimating) goToStep(currentStep - 1);
+  });
+  dom.nextBtn.addEventListener("click", () => {
+    if (!isAnimating && state.stepDone) goToStep(currentStep + 1);
+  });
+  dom.restartBtn.addEventListener("click", () => goToStep(currentStep));
+
+  goToStep(1);
+})();
+</script>
+</body>
+</html>
