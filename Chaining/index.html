@@ -1,0 +1,3016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chaining: a list in every slot</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #F6F3FA;
+    --surface: #FFFFFF;
+    --surface-soft: #EFEAF6;
+    --ink: #2D2340;
+    --ink-muted: #4A3E60;
+    --action: #6A47B0;
+    --action-dark: #543494;
+    --action-soft: #ECE4FA;
+    --chain: #1C8C7E;
+    --chain-dark: #136B60;
+    --chain-soft: #E8F6F4;
+    --alert: #C8384F;
+    --alert-dark: #A8283D;
+    --alert-soft: #FCEBEF;
+    --neutral: #DCD5E6;
+    --neutral-dark: #B9AECC;
+    --radius: 10px;
+    --radius-sm: 7px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.35;
+    overflow-x: hidden;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--action);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 1100px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 4px 8px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* 1. Top bar: ONE line */
+  .topbar {
+    order: 1;
+    background: var(--surface);
+    border: 1.5px solid var(--neutral);
+    border-radius: var(--radius);
+    padding: 1px 6px;
+    min-height: 46px;
+    max-height: 50px;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .step-heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .step-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--action-soft);
+    color: var(--action-dark);
+    font-weight: 700;
+    font-size: 12px;
+    white-space: nowrap;
+    border: 1px solid var(--action);
+    flex-shrink: 0;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--neutral-dark);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--surface-soft);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--action);
+    border-color: var(--action);
+    color: #FFFFFF;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--action-dark);
+    border-color: var(--action-dark);
+  }
+
+  .btn-answer {
+    border-color: var(--action);
+    background: #FFFFFF;
+    color: var(--ink);
+  }
+
+  .btn-answer:hover:not(:disabled) {
+    background: var(--action-soft);
+  }
+
+  .btn-pulse {
+    box-shadow: 0 0 0 0 rgba(106, 71, 176, 0.48);
+    animation: pulseRing 1.6s infinite;
+  }
+
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(106, 71, 176, 0.48); }
+    70% { box-shadow: 0 0 0 7px rgba(106, 71, 176, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(106, 71, 176, 0); }
+  }
+
+  /* 2. Task strip */
+  .task-strip {
+    order: 2;
+    background: var(--surface);
+    border: 1.5px solid var(--neutral);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .rule-line {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    line-height: 1.25;
+  }
+
+  .feedback-line {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .fb-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #FFFFFF;
+    flex-shrink: 0;
+  }
+
+  .fb-tag.is-good {
+    background: var(--chain-dark);
+  }
+
+  .fb-tag.is-hint {
+    background: var(--alert);
+  }
+
+  .fb-tag.is-reveal {
+    background: var(--action);
+  }
+
+  .task-line {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+    background: var(--action-soft);
+    border-left: 3.5px solid var(--action);
+    padding: 3px 7px;
+    border-radius: 4px;
+  }
+
+  .answer-area {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  /* 2x5 slot grid in vertical mode */
+  .slot-choice-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    width: 100%;
+  }
+
+  .slot-choice-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 3px 2px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--action);
+    background: #FFFFFF;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .slot-choice-btn:hover:not(:disabled) {
+    background: var(--action-soft);
+  }
+
+  .slot-choice-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .arrival-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 4px;
+  }
+
+  .arrival-chip {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--neutral-dark);
+    background: var(--surface-soft);
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  /* 3. Diagram panel */
+  .diagram-panel {
+    order: 3;
+    background: var(--surface);
+    border: 1.5px solid var(--neutral);
+    border-radius: var(--radius);
+    padding: 4px 7px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .diagram-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 8px;
+    margin-bottom: 3px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    line-height: 1.25;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .legend-node {
+    display: inline-flex;
+    align-items: center;
+    border: 1.5px solid var(--chain);
+    background: var(--chain-soft);
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  .legend-node.is-draft {
+    border: 1.6px dashed var(--action);
+    background: var(--action-soft);
+  }
+
+  .legend-node-name {
+    padding: 0 4px;
+    border-right: 1px solid var(--chain);
+  }
+
+  .legend-node.is-draft .legend-node-name {
+    border-right-color: var(--action);
+  }
+
+  .legend-node-dotbox {
+    width: 11px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .legend-node-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--chain);
+  }
+
+  .legend-node.is-draft .legend-node-dot {
+    background: var(--action);
+  }
+
+  .legend-null {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--surface-soft);
+    border: 1.2px solid var(--neutral-dark);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+
+  .legend-badge {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+
+  .legend-badge.is-ok { background: var(--chain-dark); }
+  .legend-badge.is-fail { background: var(--alert); }
+  .legend-badge.is-p { background: var(--action); }
+  .legend-badge.is-prev { background: var(--ink); }
+
+  .stats-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .stat-alert {
+    color: var(--alert-dark);
+    background: var(--alert-soft);
+    padding: 0 4px;
+    border-radius: 4px;
+  }
+
+  /* Vertical table rows */
+  .hash-table {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+  }
+
+  .slot-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    min-height: 28px;
+    border-radius: var(--radius-sm);
+    padding: 0 2px;
+  }
+
+  .slot-row.is-empty-row {
+    min-height: 19px;
+    align-items: center;
+  }
+
+  .slot-row.is-tappable-row {
+    min-height: 48px;
+    align-items: center;
+  }
+
+  .slot-row.is-step3-row {
+    min-height: 64px;
+    align-items: center;
+  }
+
+  .slot-row.is-outline-row {
+    outline: 2px solid var(--action);
+    background: var(--action-soft);
+  }
+
+  .slot-row.is-alert-row {
+    outline: 2px solid var(--alert);
+    background: var(--alert-soft);
+  }
+
+  .slot-label {
+    flex: 0 0 30px;
+    height: 26px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--neutral-dark);
+    background: var(--surface-soft);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+  }
+
+  .slot-row.is-empty-row .slot-label {
+    height: 18px;
+    margin-top: 0;
+  }
+
+  .slot-row.is-outline-row .slot-label {
+    background: var(--action);
+    border-color: var(--action);
+    color: #FFFFFF;
+  }
+
+  .slot-row.is-alert-row .slot-label {
+    background: var(--alert);
+    border-color: var(--alert);
+    color: #FFFFFF;
+  }
+
+  .empty-summary {
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  /* Horizontal SVG bands */
+  .horiz-bands {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .svg-target {
+    cursor: pointer;
+  }
+
+  .svg-target:focus-visible .svg-ring {
+    stroke: var(--ink);
+    stroke-width: 2.5;
+    stroke-dasharray: none;
+  }
+
+  /* 4. Back / Next bar */
+  .nav-bar {
+    order: 4;
+    background: var(--surface);
+    border: 1.5px solid var(--neutral);
+    border-radius: var(--radius);
+    padding: 2px 8px;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* 5. Below Back/Next: Rules card (Step 5) and In Java card (after step done) */
+  .rules-card {
+    order: 5;
+    background: var(--surface);
+    border: 1.5px solid var(--chain);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+  }
+
+  .rules-title {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--chain-dark);
+  }
+
+  .rules-list {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+
+  .rules-list li.is-empty-rule {
+    color: var(--ink-muted);
+  }
+
+  .java-card {
+    order: 6;
+    background: #231B33;
+    color: #F6F3FA;
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    border: 1.5px solid var(--ink);
+  }
+
+  .java-title {
+    margin: 0 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #DCD5E6;
+  }
+
+  .java-pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .java-note {
+    margin: 5px 0 0;
+    font-size: 12px;
+    color: #DCD5E6;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  /* Phone landscape (short viewport): sticky task strip while diagram scrolls, explicit order */
+  @media (max-height: 480px) {
+    .topbar { order: 1; }
+    .task-strip {
+      order: 2;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .diagram-panel { order: 3; }
+    .nav-bar { order: 4; }
+    .rules-card { order: 5; }
+    .java-card { order: 6; }
+  }
+
+  @media (max-width: 380px) {
+    .app {
+      padding: 4px 5px 6px;
+      gap: 4px;
+    }
+    .topbar {
+      padding: 1px 5px;
+      gap: 4px;
+    }
+    .step-pill {
+      padding: 2px 6px;
+    }
+    .step-title {
+      font-size: 12px;
+      letter-spacing: -0.2px;
+    }
+    #btnRestart {
+      padding: 4px 7px;
+      font-size: 12px;
+    }
+    .task-strip {
+      padding: 4px 6px;
+      gap: 3px;
+    }
+    .diagram-panel {
+      padding: 4px 5px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topbar">
+    <div class="step-heading">
+      <span id="stepPill" class="step-pill">1 / 5</span>
+      <h1 id="stepTitle" class="step-title">Add at the front</h1>
+    </div>
+    <button id="btnRestart" class="btn" type="button">Restart step</button>
+  </header>
+
+  <section id="taskStrip" class="task-strip" aria-live="polite" aria-atomic="false">
+    <p id="ruleLine" class="rule-line"></p>
+    <p id="feedbackLine" class="feedback-line hidden"></p>
+    <p id="taskLine" class="task-line"></p>
+    <div id="answerArea" class="answer-area hidden"></div>
+  </section>
+
+  <section id="diagramPanel" class="diagram-panel" aria-label="Hash table diagram">
+    <div id="diagramHeader" class="diagram-header"></div>
+    <div id="diagramBody"></div>
+  </section>
+
+  <nav class="nav-bar" aria-label="Step navigation">
+    <button id="btnBack" class="btn" type="button">Back</button>
+    <button id="btnNext" class="btn btn-primary" type="button">Next</button>
+  </nav>
+
+  <section id="rulesCard" class="rules-card hidden" aria-label="Chaining rules summary">
+    <h2 class="rules-title">Chaining rules</h2>
+    <ol id="rulesList" class="rules-list"></ol>
+  </section>
+
+  <section id="javaCard" class="java-card hidden" aria-label="In Java code">
+    <p class="java-title">In Java</p>
+    <pre id="javaPre" class="java-pre"></pre>
+    <p id="javaNote" class="java-note hidden"></p>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SLOT_HINTS_10 = [
+    'A K U', 'B L V', 'C M W', 'D N X', 'E O Y',
+    'F P Z', 'G Q',   'H R',   'I S',   'J T'
+  ];
+
+  const SLOT_HINTS_20 = [
+    'A U', 'B V', 'C W', 'D X', 'E Y',
+    'F Z', 'G',   'H',   'I',   'J',
+    'K',   'L',   'M',   'N',   'O',
+    'P',   'Q',   'R',   'S',   'T'
+  ];
+
+  const STEP1_OTHER5 = ['Erja', 'Heikki', 'Cecilia', 'Bertta', 'Gabriel'];
+  const STEP1_ALL = ['Antti', 'Erja', 'Heikki', 'Aapeli', 'Cecilia', 'Bertta', 'Gabriel'];
+
+  const STEP2_SEARCHES = [
+    { name: 'Antti',  slot: 0, found: true },
+    { name: 'Aino',   slot: 0, found: false },
+    { name: 'Daniel', slot: 3, found: false }
+  ];
+
+  const STEP4_EXTRA = ['Aino', 'Kalle', 'Kaisa', 'Eero', 'Oskari', 'Olli', 'Juho', 'Jenni', 'Tuomas', 'Tiina'];
+
+  const RECAP_RULES = [
+    "Slot = first letter's position mod m.",
+    'New names go to the front; contains() walks one chain.',
+    'Load factor = n ÷ m; keep it small (Java grows the table at 0.75).',
+    'Remove = make the arrow that points to the node skip it.'
+  ];
+
+  const STEP_TITLES = {
+    1: 'Add at the front',
+    2: 'Search one chain',
+    3: 'Remove = skip a node',
+    4: 'Long chains → rehash',
+    5: 'Recap'
+  };
+
+  const JAVA_CARDS = {
+    1: {
+      code: [
+        'public boolean add(E x) {',
+        '    int i = Math.floorMod(x.hashCode(), table.length);',
+        '    for (Node<E> p = table[i]; p != null; p = p.next)',
+        '        if (p.element.equals(x)) return false;',
+        '    table[i] = new Node<>(x, table[i]);',
+        '    n++;',
+        '    return true;',
+        '}'
+      ].join('\n'),
+      note: "In this demo, hashCode() = the first letter's position (A = 0)."
+    },
+    2: {
+      code: [
+        'public boolean contains(E x) {',
+        '    int i = Math.floorMod(x.hashCode(), table.length);',
+        '    for (Node<E> p = table[i]; p != null; p = p.next)',
+        '        if (p.element.equals(x))',
+        '            return true;',
+        '    return false;',
+        '}'
+      ].join('\n'),
+      note: ''
+    },
+    3: {
+      code: [
+        'public boolean remove(E x) {',
+        '    int i = Math.floorMod(x.hashCode(), table.length);',
+        '    Node<E> prev = null;',
+        '    for (Node<E> p = table[i]; p != null; prev = p, p = p.next) {',
+        '        if (p.element.equals(x)) {',
+        '            if (prev == null) table[i] = p.next;',
+        '            else              prev.next = p.next;',
+        '            n--; return true;',
+        '        }',
+        '    }',
+        '    return false;',
+        '}'
+      ].join('\n'),
+      note: ''
+    },
+    4: {
+      code: [
+        '// Keep load factor n / m small (Java HashMap resizes at 0.75)',
+        'double loadFactor = (double) n / table.length;',
+        'if (loadFactor > 0.75)',
+        '    rehash(table.length * 2);'
+      ].join('\n'),
+      note: ''
+    }
+  };
+
+  function hashName(name, m = 10) {
+    const code = name.toUpperCase().charCodeAt(0) - 65;
+    return ((code % m) + m) % m;
+  }
+
+  function createEmptyTable(m = 10) {
+    return Array.from({ length: m }, () => []);
+  }
+
+  function cloneTable(table) {
+    return table.map((chain) => chain.slice());
+  }
+
+  function addFront(table, name, m = table.length) {
+    const idx = hashName(name, m);
+    if (!table[idx].includes(name)) {
+      table[idx].unshift(name);
+      return true;
+    }
+    return false;
+  }
+
+  function buildFullSevenTable(m = 10) {
+    const t = createEmptyTable(m);
+    for (const name of STEP1_ALL) {
+      addFront(t, name, m);
+    }
+    return t;
+  }
+
+  function buildStep4RehashedTable() {
+    const t = buildFullSevenTable(10);
+    for (const name of STEP4_EXTRA) {
+      addFront(t, name, 10);
+    }
+    const ordered = [];
+    for (const chain of t) {
+      for (let i = chain.length - 1; i >= 0; i--) ordered.push(chain[i]);
+    }
+    const t20 = createEmptyTable(20);
+    for (const name of ordered) addFront(t20, name, 20);
+    return t20;
+  }
+
+  function computeTableStats(table) {
+    const m = table.length;
+    let n = 0;
+    let longest = 0;
+    for (const chain of table) {
+      n += chain.length;
+      if (chain.length > longest) longest = chain.length;
+    }
+    const lf = Number((n / m).toFixed(2));
+    return { n, m, lf, longest };
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  const els = {
+    app: document.getElementById('app'),
+    stepPill: document.getElementById('stepPill'),
+    stepTitle: document.getElementById('stepTitle'),
+    btnRestart: document.getElementById('btnRestart'),
+    ruleLine: document.getElementById('ruleLine'),
+    feedbackLine: document.getElementById('feedbackLine'),
+    taskLine: document.getElementById('taskLine'),
+    answerArea: document.getElementById('answerArea'),
+    diagramPanel: document.getElementById('diagramPanel'),
+    diagramHeader: document.getElementById('diagramHeader'),
+    diagramBody: document.getElementById('diagramBody'),
+    btnBack: document.getElementById('btnBack'),
+    btnNext: document.getElementById('btnNext'),
+    rulesCard: document.getElementById('rulesCard'),
+    rulesList: document.getElementById('rulesList'),
+    javaCard: document.getElementById('javaCard'),
+    javaPre: document.getElementById('javaPre'),
+    javaNote: document.getElementById('javaNote')
+  };
+
+  function getContainerWidth() {
+    const rectW = els.app ? els.app.getBoundingClientRect().width : 0;
+    return Math.round(rectW || window.innerWidth || 390);
+  }
+
+  function isHorizontalMode() {
+    return getContainerWidth() >= 700;
+  }
+
+  function getDiagramInnerWidth() {
+    const panelW = els.diagramPanel ? els.diagramPanel.clientWidth : 0;
+    const base = panelW > 0 ? panelW : Math.max(280, getContainerWidth() - 16);
+    return Math.max(260, base - 16);
+  }
+
+  const state = {
+    step: 1,
+    table: createEmptyTable(10),
+    isAnimating: false,
+    epoch: 0,
+    ruleText: '',
+    feedbackTag: '',   // '' | 'Right!' | 'Try again:' | "Here's how:"
+    feedbackText: '',
+    taskText: '',      // 'Your turn: ...' | 'Watch: ...' | 'Step done: press Next.' | 'All done: ...'
+    outlineRows: [],
+    alertRow: -1,
+    markNodes: [],     // [{ slot, index, status: 'ok'|'fail'|'check', tag?: '✓'|'✗' }]
+    prevTagNode: null, // { slot, index }
+    pTagNode: null,    // { slot, index }
+    prevNullAtHead: false,
+    prevNullSlot: 0,
+    bypassArrow: null, // { slot, from: 'table'|nodeIdx }
+    fadingNode: null,  // { slot, index }
+
+    stepDone: { 1: false, 2: false, 3: false, 4: false, 5: false },
+    snapshots: {},
+
+    // Step 1
+    s1Stage: 'anttiSlot', // 'anttiSlot' | 'aapeliSlot' | 'aapeliLink0' | 'aapeliLink1' | 'done'
+    s1WrongCount: 0,
+    s1DraftAapeli: false,
+    s1DraftNextConnected: false,
+    s1DraftTableToDraft: false,
+    s1LostAntti: false,
+
+    // Step 2
+    s2Index: 0,
+    s2Stage: 'slot', // 'slot' | 'predictStop' | 'walk' | 'done'
+    s2WrongCount: 0,
+    s2ChecksCount: 0,
+
+    // Step 3
+    s3Stage: 'decideAntti0', // 'decideAntti0' | 'decideAntti1' | 'arrowAntti' | 'decideAapeli' | 'arrowAapeli' | 'done'
+    s3WrongCount: 0,
+
+    // Step 4
+    s4Stage: 'predictCrowd', // 'predictCrowd' | 'predictRehash' | 'done'
+    s4WrongCount: 0,
+
+    // Step 5
+    s5Q: 0, // 0..3, 4 = done
+    s5WrongCount: 0,
+    s5RulesFilled: 0 // 0..4
+  };
+
+  function sleep(ms, epoch) {
+    const delay = prefersReducedMotion() ? 0 : ms;
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(epoch === state.epoch), delay);
+    });
+  }
+
+  function svgEl(tag, attrs = {}) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, String(v));
+    }
+    return el;
+  }
+
+  function bindSvgTap(el, ariaLabel, onTap) {
+    el.classList.add('svg-target');
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', ariaLabel);
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onTap();
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onTap();
+      }
+    });
+  }
+
+  function needSlotChoiceNow() {
+    if (state.isAnimating) return false;
+    if (state.step === 1 && (state.s1Stage === 'anttiSlot' || state.s1Stage === 'aapeliSlot')) return true;
+    if (state.step === 2 && state.s2Stage === 'slot') return true;
+    if (state.step === 4 && state.s4Stage === 'predictCrowd') return true;
+    if (state.step === 5 && state.s5Q === 0) return true;
+    return false;
+  }
+
+  // ---- Legend & Header ----
+  function renderDiagramHeader() {
+    els.diagramHeader.innerHTML = '';
+
+    if (state.step === 4) {
+      const { n, m, lf, longest } = computeTableStats(state.table);
+      const line = document.createElement('div');
+      line.className = 'stats-line';
+
+      const sN = document.createElement('span');
+      sN.textContent = `n = ${n}`;
+      const sM = document.createElement('span');
+      sM.textContent = `m = ${m}`;
+      const sL = document.createElement('span');
+      sL.textContent = `load factor = ${lf}`;
+      if (lf > 1) sL.className = 'stat-alert';
+      const sLong = document.createElement('span');
+      sLong.textContent = `longest = ${longest}`;
+      if (longest >= 5) sLong.className = 'stat-alert';
+
+      line.appendChild(sN);
+      line.appendChild(sM);
+      line.appendChild(sL);
+      line.appendChild(sLong);
+      els.diagramHeader.appendChild(line);
+      return;
+    }
+
+    const addNodeSwatch = (isDraft = false) => {
+      const item = document.createElement('span');
+      item.className = 'legend-item';
+      const node = document.createElement('span');
+      node.className = isDraft ? 'legend-node is-draft' : 'legend-node';
+      const n1 = document.createElement('span');
+      n1.className = 'legend-node-name';
+      n1.textContent = isDraft ? 'new' : 'name';
+      const n2 = document.createElement('span');
+      n2.className = 'legend-node-dotbox';
+      const dot = document.createElement('span');
+      dot.className = 'legend-node-dot';
+      n2.appendChild(dot);
+      node.appendChild(n1);
+      node.appendChild(n2);
+      item.appendChild(node);
+      const txt = document.createElement('span');
+      txt.textContent = isDraft ? 'new node' : 'node (name | next)';
+      item.appendChild(txt);
+      els.diagramHeader.appendChild(item);
+    };
+
+    const addNullSwatch = () => {
+      const item = document.createElement('span');
+      item.className = 'legend-item';
+      const nul = document.createElement('span');
+      nul.className = 'legend-null';
+      nul.textContent = 'null';
+      item.appendChild(nul);
+      const txt = document.createElement('span');
+      txt.textContent = 'end';
+      item.appendChild(txt);
+      els.diagramHeader.appendChild(item);
+    };
+
+    const addBadgeSwatch = (cls, badgeTxt, labelTxt) => {
+      const item = document.createElement('span');
+      item.className = 'legend-item';
+      const b = document.createElement('span');
+      b.className = `legend-badge ${cls}`;
+      b.textContent = badgeTxt;
+      item.appendChild(b);
+      const txt = document.createElement('span');
+      txt.textContent = labelTxt;
+      item.appendChild(txt);
+      els.diagramHeader.appendChild(item);
+    };
+
+    addNodeSwatch(false);
+    addNullSwatch();
+    if (state.step === 1) {
+      if (state.s1DraftAapeli && !state.s1DraftTableToDraft) {
+        addNodeSwatch(true);
+      }
+      if (state.s1LostAntti) {
+        addBadgeSwatch('is-fail', 'lost!', 'unreachable');
+      }
+    } else if (state.step === 2 || state.step === 5) {
+      addBadgeSwatch('is-ok', '✓', 'equal');
+      addBadgeSwatch('is-fail', '✗', 'not equal');
+    } else if (state.step === 3) {
+      addBadgeSwatch('is-p', 'p', 'current');
+      addBadgeSwatch('is-prev', 'prev', 'previous');
+    }
+  }
+
+  // ---- Task Strip ----
+  function renderTaskStrip() {
+    els.ruleLine.textContent = state.ruleText;
+
+    if (state.feedbackTag || state.feedbackText) {
+      els.feedbackLine.classList.remove('hidden');
+      els.feedbackLine.innerHTML = '';
+      if (state.feedbackTag) {
+        const tag = document.createElement('span');
+        tag.className = 'fb-tag ' + (
+          state.feedbackTag === 'Right!' ? 'is-good' :
+          state.feedbackTag === 'Try again:' ? 'is-hint' : 'is-reveal'
+        );
+        tag.textContent = state.feedbackTag;
+        els.feedbackLine.appendChild(tag);
+      }
+      const msg = document.createElement('span');
+      msg.textContent = state.feedbackText;
+      els.feedbackLine.appendChild(msg);
+    } else {
+      els.feedbackLine.classList.add('hidden');
+      els.feedbackLine.innerHTML = '';
+    }
+
+    els.taskLine.textContent = state.taskText;
+
+    els.answerArea.innerHTML = '';
+    els.answerArea.classList.add('hidden');
+
+    const horiz = isHorizontalMode();
+    const slotChoiceNeeded = needSlotChoiceNow();
+
+    if (slotChoiceNeeded && !horiz) {
+      els.answerArea.classList.remove('hidden');
+      if (state.step === 4 && state.s4Stage === 'predictCrowd') {
+        const chips = document.createElement('div');
+        chips.className = 'arrival-chips';
+        STEP4_EXTRA.forEach((name) => {
+          const c = document.createElement('span');
+          c.className = 'arrival-chip';
+          c.textContent = name;
+          chips.appendChild(c);
+        });
+        els.answerArea.appendChild(chips);
+      }
+
+      if (state.step === 5 && state.s5Q === 0) {
+        [
+          { label: '0 · A U', slot: 0 },
+          { label: '2 · C W', slot: 2 },
+          { label: '11 · L', slot: 11 },
+          { label: '1 · B V', slot: 1 }
+        ].forEach((opt) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-answer';
+          b.textContent = opt.label;
+          b.addEventListener('click', () => onSlotTap(opt.slot));
+          els.answerArea.appendChild(b);
+        });
+      } else {
+        const grid = document.createElement('div');
+        grid.className = 'slot-choice-grid';
+        for (let i = 0; i < 10; i++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'slot-choice-btn';
+          b.setAttribute('aria-label', `${i} · ${SLOT_HINTS_10[i]}`);
+          const s1 = document.createElement('span');
+          s1.textContent = `${i} ·`;
+          const s2 = document.createElement('span');
+          s2.textContent = SLOT_HINTS_10[i];
+          b.appendChild(s1);
+          b.appendChild(s2);
+          b.addEventListener('click', () => onSlotTap(i));
+          grid.appendChild(b);
+        }
+        els.answerArea.appendChild(grid);
+      }
+      return;
+    }
+
+    if (state.step === 4 && state.s4Stage === 'predictCrowd' && horiz && !state.isAnimating) {
+      els.answerArea.classList.remove('hidden');
+      const chips = document.createElement('div');
+      chips.className = 'arrival-chips';
+      STEP4_EXTRA.forEach((name) => {
+        const c = document.createElement('span');
+        c.className = 'arrival-chip';
+        c.textContent = name;
+        chips.appendChild(c);
+      });
+      els.answerArea.appendChild(chips);
+      return;
+    }
+
+    if (state.step === 3 && !state.isAnimating && (state.s3Stage === 'decideAntti0' || state.s3Stage === 'decideAntti1' || state.s3Stage === 'decideAapeli')) {
+      els.answerArea.classList.remove('hidden');
+      const opts = state.s3Stage === 'decideAntti1'
+        ? [
+            { label: 'This is the one: stop', stop: true },
+            { label: 'Not this one: move on', stop: false }
+          ]
+        : state.s3Stage === 'decideAntti0'
+          ? [
+              { label: 'This is the one: stop', stop: true },
+              { label: 'Not this one: move on', stop: false }
+            ]
+          : [
+              { label: 'Not this one: move on', stop: false },
+              { label: 'This is the one: stop', stop: true }
+            ];
+      opts.forEach((opt) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-answer';
+        b.textContent = opt.label;
+        b.addEventListener('click', () => onStep3Decision(opt.stop));
+        els.answerArea.appendChild(b);
+      });
+      return;
+    }
+
+    if (state.step === 4 && state.s4Stage === 'predictRehash' && !state.isAnimating) {
+      els.answerArea.classList.remove('hidden');
+      [0, 10, 11, 20].forEach((slotNum) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-answer';
+        b.textContent = `Slot ${slotNum}`;
+        b.addEventListener('click', () => onStep4RehashGuess(slotNum));
+        els.answerArea.appendChild(b);
+      });
+      return;
+    }
+
+    if (state.step === 5 && !state.isAnimating && state.s5Q >= 1 && state.s5Q <= 3) {
+      els.answerArea.classList.remove('hidden');
+      if (state.s5Q === 1) {
+        ['1', '2', '3'].forEach((v) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-answer';
+          b.textContent = v;
+          b.setAttribute('aria-label', `${v} equals checks`);
+          b.addEventListener('click', () => onStep5Answer(Number(v)));
+          els.answerArea.appendChild(b);
+        });
+      } else if (state.s5Q === 2) {
+        ['0.8', '0.85', '0.9'].forEach((v) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-answer';
+          b.textContent = v;
+          b.addEventListener('click', () => onStep5Answer(Number(v)));
+          els.answerArea.appendChild(b);
+        });
+      } else if (state.s5Q === 3) {
+        ["Bob's next", 'table[1]', "Bertta's next"].forEach((label) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-answer';
+          b.textContent = label;
+          b.addEventListener('click', () => onStep5Answer(label));
+          els.answerArea.appendChild(b);
+        });
+      }
+    }
+  }
+
+  // ---- Diagram Rendering (1:1 CSS px, >= 12px text everywhere) ----
+  function getNodeVisualState(slotIdx, nIdx) {
+    let fill = '#E8F6F4';
+    let stroke = '#1C8C7E';
+    let strokeW = 1.7;
+    let strokeDash = '';
+    let textCol = '#2D2340';
+    let opacity = 1;
+    let statusTag = null;
+
+    if (state.alertRow === slotIdx) {
+      fill = '#FCEBEF';
+      stroke = '#C8384F';
+    }
+
+    if (state.step === 1 && slotIdx === 0 && state.s1DraftAapeli) {
+      if (nIdx === 0 && !state.s1DraftTableToDraft) {
+        fill = '#ECE4FA';
+        stroke = '#6A47B0';
+        strokeW = 2;
+        strokeDash = '4 3';
+      }
+      if (nIdx === 1 && state.s1LostAntti) {
+        fill = '#FCEBEF';
+        stroke = '#C8384F';
+        opacity = 0.45;
+      }
+    }
+
+    const mark = state.markNodes.find((m) => m.slot === slotIdx && m.index === nIdx);
+    if (mark) {
+      if (mark.status === 'check') {
+        fill = '#ECE4FA';
+        stroke = '#6A47B0';
+        strokeW = 2.2;
+      } else if (mark.status === 'ok') {
+        fill = '#136B60';
+        stroke = '#136B60';
+        textCol = '#FFFFFF';
+      } else if (mark.status === 'fail') {
+        fill = '#FCEBEF';
+        stroke = '#C8384F';
+        strokeW = 2.2;
+      }
+      if (mark.tag) {
+        statusTag = {
+          text: mark.tag,
+          bg: mark.status === 'ok' ? '#136B60' : '#C8384F'
+        };
+      }
+    }
+
+    return { fill, stroke, strokeW, strokeDash, textCol, opacity, statusTag };
+  }
+
+  function drawVerticalMode() {
+    els.diagramBody.innerHTML = '';
+    const m = state.table.length;
+    const availW = getDiagramInnerWidth();
+    const tableWrap = document.createElement('div');
+    tableWrap.className = 'hash-table';
+    tableWrap.setAttribute('role', 'list');
+
+    const slotsToShow = [];
+    const emptyRuns = [];
+    if (m === 20) {
+      let i = 0;
+      while (i < 20) {
+        if (state.table[i].length > 0 || state.alertRow === i || state.outlineRows.includes(i)) {
+          slotsToShow.push(i);
+          i += 1;
+        } else {
+          const start = i;
+          while (i < 20 && state.table[i].length === 0 && state.alertRow !== i && !state.outlineRows.includes(i)) i += 1;
+          const end = i - 1;
+          emptyRuns.push(start === end ? String(start) : `${start}–${end}`);
+        }
+      }
+    } else {
+      for (let i = 0; i < 10; i++) slotsToShow.push(i);
+    }
+
+    const isStep1Link = state.step === 1 && (state.s1Stage === 'aapeliLink0' || state.s1Stage === 'aapeliLink1');
+    const isStep2Predict = state.step === 2 && state.s2Stage === 'predictStop' && !state.isAnimating;
+    const isStep3Arrow = state.step === 3 && (state.s3Stage === 'arrowAntti' || state.s3Stage === 'arrowAapeli') && !state.isAnimating;
+
+    slotsToShow.forEach((i) => {
+      const rawChain = state.table[i];
+      const showDraft = i === 0 && state.step === 1 && state.s1DraftAapeli;
+      const chain = showDraft ? ['Aapeli', ...rawChain] : rawChain;
+
+      const isStep1Draft0 = isStep1Link && i === 0;
+      const isStep2Row = isStep2Predict && i === STEP2_SEARCHES[state.s2Index].slot;
+      const isStep3Row = state.step === 3 && i === 0;
+      const isInteractiveRow = isStep1Draft0 || isStep2Row || (isStep3Arrow && i === 0);
+
+      const isOutline = state.outlineRows.includes(i);
+      const isAlert = state.alertRow === i;
+
+      const row = document.createElement('div');
+      row.className = 'slot-row';
+      row.setAttribute('role', 'listitem');
+      if (isStep3Row) row.classList.add('is-step3-row');
+      else if (isInteractiveRow) row.classList.add('is-tappable-row');
+      else if (chain.length === 0) row.classList.add('is-empty-row');
+      if (isAlert) row.classList.add('is-alert-row');
+      else if (isOutline) row.classList.add('is-outline-row');
+
+      if (isStep2Predict && !isStep2Row) {
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', () => onStep2StopTap('otherRow', i));
+      }
+
+      const lbl = document.createElement('div');
+      lbl.className = 'slot-label';
+      lbl.textContent = String(i);
+      row.appendChild(lbl);
+
+      // Compute 1:1 SVG pixel geometry
+      const chainAvailW = Math.max(210, availW - 36);
+      const nodeW = 54;
+      const nameW = 46;
+      const gapW = isStep1Draft0 ? 32 : (isStep3Row ? 18 : 6);
+      const startArrowW = isStep3Row ? 74 : (isStep1Draft0 ? 44 : 16);
+      const nullW = 32;
+      const nodeH = isStep2Row ? 34 : 26;
+      const lineSpacing = 38;
+
+      // Chunk chain into wrapped lines at 1:1 scale (never shrink!)
+      const singleLineW = startArrowW + chain.length * (nodeW + gapW) + nullW + 4;
+      const lines = [];
+      if (singleLineW <= chainAvailW || chain.length <= 1) {
+        lines.push({ startIdx: 0, items: chain.slice() });
+      } else {
+        const perLine = Math.max(2, Math.floor((chainAvailW - startArrowW - 10) / (nodeW + gapW)));
+        let idx = 0;
+        while (idx < chain.length) {
+          const slice = chain.slice(idx, idx + perLine);
+          lines.push({ startIdx: idx, items: slice });
+          idx += perLine;
+        }
+        // Check if null fits after last line, else add empty line for null
+        const last = lines[lines.length - 1];
+        const lastEnd = (lines.length === 1 ? startArrowW : 16) + last.items.length * (nodeW + gapW) + nullW;
+        if (lastEnd > chainAvailW) {
+          lines.push({ startIdx: chain.length, items: [] });
+        }
+      }
+
+      const rowLineH = isStep3Row ? 66 : (isInteractiveRow ? 56 : (chain.length === 0 ? 19 : 28));
+      const svgW = chainAvailW;
+      const svgH = lines.length === 1 ? rowLineH : (lines.length - 1) * lineSpacing + 32;
+
+      const svg = svgEl('svg', {
+        width: svgW,
+        height: svgH,
+        viewBox: `0 0 ${svgW} ${svgH}`,
+        role: 'img',
+        'aria-label': chain.length === 0 ? `Slot ${i} empty` : `Slot ${i} chain: ${chain.join(' then ')}`
+      });
+      svg.style.display = 'block';
+
+      const drawArrow = ({ x1, x2, y, isStub = false, isBypass = false, interactive = false, aria = '', headLabel = '', headLabelY = 12, onTap = null }) => {
+        const g = svgEl('g');
+        const midX = (x1 + x2) / 2;
+        const col = isBypass || interactive ? '#6A47B0' : '#2D2340';
+        const sw = isBypass || interactive ? 2.2 : 1.7;
+
+        if (interactive) {
+          g.appendChild(svgEl('rect', {
+            x: Math.max(0, midX - 22), y: Math.max(0, y - 22),
+            width: 44, height: 44, rx: 8, fill: 'transparent'
+          }));
+          g.appendChild(svgEl('rect', {
+            x: Math.max(1, midX - 15), y: Math.max(1, y - 13),
+            width: 30, height: 26, rx: 6,
+            fill: 'rgba(106, 71, 176, 0.10)', stroke: '#6A47B0',
+            'stroke-width': 1.8, 'stroke-dasharray': '4 3', class: 'svg-ring'
+          }));
+        }
+
+        if (headLabel) {
+          const t = svgEl('text', {
+            x: midX, y: headLabelY, 'text-anchor': 'middle',
+            'font-size': '12', 'font-weight': '700', fill: '#543494'
+          });
+          t.textContent = headLabel;
+          g.appendChild(t);
+        }
+
+        if (isStub) {
+          g.appendChild(svgEl('line', {
+            x1, y1: y, x2: x1 + 14, y2: y, stroke: col, 'stroke-width': sw, 'stroke-dasharray': '3 2'
+          }));
+          g.appendChild(svgEl('circle', {
+            cx: x1 + 19, cy: y, r: 2.5, fill: 'none', stroke: col, 'stroke-width': 1.6
+          }));
+        } else if (isBypass) {
+          g.appendChild(svgEl('path', {
+            d: `M ${x1} ${y} Q ${midX} ${Math.max(2, y - 22)} ${x2 - 5} ${y - 3}`,
+            fill: 'none', stroke: col, 'stroke-width': 2.2
+          }));
+          g.appendChild(svgEl('polygon', {
+            points: `${x2},${y} ${x2 - 8},${y - 6} ${x2 - 6},${y + 3}`,
+            fill: col
+          }));
+        } else {
+          g.appendChild(svgEl('line', {
+            x1, y1: y, x2: x2 - 6, y2: y, stroke: col, 'stroke-width': sw
+          }));
+          g.appendChild(svgEl('polygon', {
+            points: `${x2},${y} ${x2 - 7},${y - 4.5} ${x2 - 7},${y + 4.5}`,
+            fill: col
+          }));
+        }
+
+        if (interactive && onTap) bindSvgTap(g, aria, onTap);
+        svg.appendChild(g);
+      };
+
+      lines.forEach((ln, lineIdx) => {
+        const baseY = lineIdx * lineSpacing;
+        const midY = lineIdx === 0
+          ? (isStep3Row ? 30 : (isStep1Draft0 ? 28 : (isStep2Row ? 28 : (chain.length === 0 ? 9.5 : 14))))
+          : 15;
+        const y = baseY + midY;
+        const lineStartX = lineIdx === 0 ? startArrowW : 16;
+
+        // Head arrow on line 0 only (wrapped lines receive one continuous connector below)
+        if (lineIdx === 0) {
+          if (state.bypassArrow && state.bypassArrow.slot === i && state.bypassArrow.from === 'table') {
+            const targetX = startArrowW + ln.items.length * (nodeW + gapW);
+            drawArrow({ x1: 4, x2: targetX, y, isBypass: true, headLabel: isStep3Row ? 'table[0]' : '', headLabelY: 11 });
+          } else if (isStep1Draft0 && !state.s1DraftTableToDraft) {
+            const anttiX = startArrowW + nodeW + gapW;
+            const g = svgEl('g');
+            if (!state.isAnimating) {
+              g.appendChild(svgEl('rect', { x: 0, y: 6, width: 44, height: 44, rx: 8, fill: 'transparent' }));
+              g.appendChild(svgEl('rect', {
+                x: 8, y: 15, width: 26, height: 26, rx: 6,
+                fill: 'rgba(106, 71, 176, 0.10)', stroke: '#6A47B0',
+                'stroke-width': 1.8, 'stroke-dasharray': '4 3', class: 'svg-ring'
+              }));
+            }
+            const lbl = svgEl('text', {
+              x: 24, y: 54, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#543494'
+            });
+            lbl.textContent = 'table[0]';
+            g.appendChild(lbl);
+            g.appendChild(svgEl('path', {
+              d: `M 2 ${y} Q ${(2 + anttiX) / 2} 2 ${anttiX - 4} ${y - 4}`,
+              fill: 'none', stroke: '#6A47B0', 'stroke-width': 2.2
+            }));
+            g.appendChild(svgEl('polygon', {
+              points: `${anttiX},${y - 2} ${anttiX - 8},${y - 8} ${anttiX - 6},${y + 1}`,
+              fill: '#6A47B0'
+            }));
+            if (!state.isAnimating) bindSvgTap(g, 'table[0] arrow', () => onStep1LinkArrow('table'));
+            svg.appendChild(g);
+          } else if (isStep1Draft0 && state.s1DraftTableToDraft) {
+            drawArrow({ x1: 2, x2: startArrowW, y, headLabel: 'table[0]', headLabelY: 54 });
+          } else {
+            drawArrow({
+              x1: isStep3Row ? 4 : 2,
+              x2: startArrowW,
+              y,
+              interactive: isStep3Arrow && i === 0,
+              aria: `table[${i}] arrow`,
+              headLabel: isStep3Row ? 'table[0]' : '',
+              headLabelY: 11,
+              onTap: isStep3Arrow && i === 0 ? () => onStep3ArrowTap('table') : null
+            });
+          }
+        }
+
+        // Nodes in this line
+        ln.items.forEach((name, localIdx) => {
+          const nIdx = ln.startIdx + localIdx;
+          const x = lineStartX + localIdx * (nodeW + gapW);
+          const nodeY = y - nodeH / 2;
+          const vis = getNodeVisualState(i, nIdx);
+          const g = svgEl('g');
+          if (state.fadingNode && state.fadingNode.slot === i && state.fadingNode.index === nIdx) {
+            g.style.opacity = '0.25';
+          } else if (vis.opacity < 1) {
+            g.style.opacity = String(vis.opacity);
+          }
+
+          const rAttr = { x, y: nodeY, width: nodeW, height: nodeH, rx: 5, fill: vis.fill, stroke: vis.stroke, 'stroke-width': vis.strokeW };
+          if (vis.strokeDash) rAttr['stroke-dasharray'] = vis.strokeDash;
+          g.appendChild(svgEl('rect', rAttr));
+
+          g.appendChild(svgEl('line', {
+            x1: x + nameW, y1: nodeY, x2: x + nameW, y2: nodeY + nodeH, stroke: vis.stroke, 'stroke-width': 1.1
+          }));
+          g.appendChild(svgEl('circle', {
+            cx: x + nameW + (nodeW - nameW) / 2, cy: y, r: 2.2,
+            fill: vis.textCol === '#FFFFFF' ? '#FFFFFF' : vis.stroke
+          }));
+
+          const txtAttrs = {
+            x: x + nameW / 2, y: y + 4.5,
+            'text-anchor': 'middle', 'font-size': '12',
+            'font-weight': name.length >= 6 ? '500' : '600',
+            fill: vis.textCol
+          };
+          if (name.length >= 6) txtAttrs['letter-spacing'] = '-0.3px';
+          const txt = svgEl('text', txtAttrs);
+          txt.textContent = name;
+          g.appendChild(txt);
+
+          if (vis.statusTag) {
+            g.appendChild(svgEl('rect', { x: x + nodeW - 20, y: Math.max(0, nodeY - 12), width: 20, height: 15, rx: 6, fill: vis.statusTag.bg }));
+            const tt = svgEl('text', {
+              x: x + nodeW - 10, y: Math.max(11, nodeY), 'text-anchor': 'middle',
+              'font-size': '12', 'font-weight': '700', fill: '#FFFFFF'
+            });
+            tt.textContent = vis.statusTag.text;
+            g.appendChild(tt);
+          }
+
+          if (isStep1Draft0 && nIdx === 1 && state.s1LostAntti) {
+            g.appendChild(svgEl('rect', { x: x + 8, y: 0, width: 38, height: 15, rx: 6, fill: '#C8384F' }));
+            const lt = svgEl('text', { x: x + 27, y: 12, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+            lt.textContent = 'lost!';
+            g.appendChild(lt);
+          }
+
+          const hasPrev = state.prevTagNode && state.prevTagNode.slot === i && state.prevTagNode.index === nIdx;
+          const hasP = state.pTagNode && state.pTagNode.slot === i && state.pTagNode.index === nIdx;
+          if (hasPrev || hasP) {
+            const tw = hasPrev ? 36 : 20;
+            g.appendChild(svgEl('rect', { x: x + 2, y: 0, width: tw, height: 14, rx: 6, fill: hasP ? '#6A47B0' : '#2D2340' }));
+            const pt = svgEl('text', { x: x + 2 + tw / 2, y: 11, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+            pt.textContent = hasP ? 'p' : 'prev';
+            g.appendChild(pt);
+          }
+
+          if (isStep2Row) {
+            g.appendChild(svgEl('rect', { x, y: Math.max(0, y - 22), width: nodeW, height: 44, rx: 6, fill: 'transparent' }));
+            g.appendChild(svgEl('rect', {
+              x: x - 2, y: nodeY - 2, width: nodeW + 4, height: nodeH + 4, rx: 6,
+              fill: 'none', stroke: '#6A47B0', 'stroke-width': 1.7, 'stroke-dasharray': '3 2', class: 'svg-ring'
+            }));
+            bindSvgTap(g, `Node ${name}`, () => onStep2StopTap('node', nIdx));
+          }
+
+          svg.appendChild(g);
+
+          // Next arrow after this node
+          const ax1 = x + nodeW - 3;
+          const ax2 = x + nodeW + gapW;
+          const isLastOnThisLine = localIdx === ln.items.length - 1;
+          const hasMoreLines = lineIdx < lines.length - 1;
+
+          if (isLastOnThisLine && hasMoreLines) {
+            // ONE continuous wrap connector: right -> down -> left -> down -> right into lineIdx + 1
+            const nextY = (lineIdx + 1) * lineSpacing + 15;
+            const laneY = (y + nextY) / 2;
+            const turnX = Math.min(svgW - 4, ax1 + 9);
+            const leftX = 6;
+            const nextStartX = 16;
+            svg.appendChild(svgEl('path', {
+              d: `M ${ax1} ${y} L ${turnX} ${y} L ${turnX} ${laneY} L ${leftX} ${laneY} L ${leftX} ${nextY} L ${nextStartX - 6} ${nextY}`,
+              fill: 'none', stroke: '#2D2340', 'stroke-width': 1.7
+            }));
+            svg.appendChild(svgEl('polygon', {
+              points: `${nextStartX},${nextY} ${nextStartX - 7},${nextY - 4.5} ${nextStartX - 7},${nextY + 4.5}`,
+              fill: '#2D2340'
+            }));
+          } else if (state.bypassArrow && state.bypassArrow.slot === i && state.bypassArrow.from === nIdx) {
+            const targetX = lineStartX + ln.items.length * (nodeW + gapW);
+            drawArrow({ x1: ax1, x2: targetX, y, isBypass: true });
+          } else if (isStep1Draft0 && nIdx === 0) {
+            drawArrow({
+              x1: ax1, x2: ax2, y,
+              isStub: !state.s1DraftNextConnected,
+              interactive: state.s1Stage === 'aapeliLink0' && !state.isAnimating,
+              aria: "Aapeli's next arrow",
+              onTap: state.s1Stage === 'aapeliLink0' && !state.isAnimating ? () => onStep1LinkArrow('next') : null
+            });
+          } else {
+            drawArrow({
+              x1: ax1, x2: ax2, y,
+              interactive: isStep3Arrow && i === 0,
+              aria: `${name}'s next arrow`,
+              onTap: isStep3Arrow && i === 0 ? () => onStep3ArrowTap(nIdx) : null
+            });
+          }
+        });
+
+        // null box at end of last line
+        if (lineIdx === lines.length - 1) {
+          const nullX = lineStartX + ln.items.length * (nodeW + gapW);
+          const nullH = isStep2Row ? 26 : 18;
+          const nullY = y - nullH / 2;
+          const ng = svgEl('g');
+          ng.appendChild(svgEl('rect', {
+            x: nullX, y: nullY, width: nullW, height: nullH, rx: 4,
+            fill: '#EFEAF6', stroke: '#B9AECC', 'stroke-width': 1.2
+          }));
+          const nt = svgEl('text', {
+            x: nullX + nullW / 2, y: y + 4,
+            'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#4A3E60'
+          });
+          nt.textContent = 'null';
+          ng.appendChild(nt);
+
+          if (isStep2Row) {
+            ng.appendChild(svgEl('rect', {
+              x: Math.max(0, nullX + nullW / 2 - 22), y: Math.max(0, y - 22), width: 44, height: 44, rx: 6, fill: 'transparent'
+            }));
+            ng.appendChild(svgEl('rect', {
+              x: nullX - 2, y: nullY - 2, width: nullW + 4, height: nullH + 4, rx: 5,
+              fill: 'none', stroke: '#6A47B0', 'stroke-width': 1.7, 'stroke-dasharray': '3 2', class: 'svg-ring'
+            }));
+            bindSvgTap(ng, 'null end of chain', () => onStep2StopTap('null', 0));
+          }
+          svg.appendChild(ng);
+        }
+      });
+
+      // Step 3 "prev = null" badge drawn AFTER nodes/arrows, non-overlapping in y=46..62
+      if (isStep3Row && state.prevNullAtHead) {
+        const bg = svgEl('g', { style: 'pointer-events: none;' });
+        bg.appendChild(svgEl('rect', { x: 2, y: 46, width: 68, height: 16, rx: 4, fill: '#2D2340' }));
+        const bt = svgEl('text', { x: 36, y: 58, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+        bt.textContent = 'prev = null';
+        bg.appendChild(bt);
+        svg.appendChild(bg);
+      }
+
+      row.appendChild(svg);
+      tableWrap.appendChild(row);
+    });
+
+    els.diagramBody.appendChild(tableWrap);
+
+    if (m === 20 && emptyRuns.length > 0) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-summary';
+      emp.textContent = `Empty slots: ${emptyRuns.join(', ')}`;
+      els.diagramBody.appendChild(emp);
+    }
+  }
+
+  function drawHorizontalMode() {
+    els.diagramBody.innerHTML = '';
+    const m = state.table.length;
+    const hints = m === 20 ? SLOT_HINTS_20 : SLOT_HINTS_10;
+    const availW = getDiagramInnerWidth();
+    const canTapSlot = needSlotChoiceNow();
+
+    const colGap = 4;
+    const colW = Math.floor((availW - 9 * colGap) / 10);
+    const svgW = 10 * colW + 9 * colGap;
+
+    const bands = m === 20 ? [[0, 9], [10, 19]] : [[0, 9]];
+    const bandsWrap = document.createElement('div');
+    bandsWrap.className = 'horiz-bands';
+
+    const isStep1Link = state.step === 1 && (state.s1Stage === 'aapeliLink0' || state.s1Stage === 'aapeliLink1');
+    const isStep2Predict = state.step === 2 && state.s2Stage === 'predictStop' && !state.isAnimating;
+    const isStep3Arrow = state.step === 3 && (state.s3Stage === 'arrowAntti' || state.s3Stage === 'arrowAapeli') && !state.isAnimating;
+
+    bands.forEach(([startSlot, endSlot]) => {
+      const slotH = 44;
+      const isBandWithStep3 = state.step === 3 && startSlot === 0;
+      const isBandWithStep1Link = isStep1Link && startSlot === 0;
+      const isBandWithStep2Walk = isStep2Predict && STEP2_SEARCHES[state.s2Index].slot >= startSlot && STEP2_SEARCHES[state.s2Index].slot <= endSlot;
+
+      const nodeH = isBandWithStep2Walk ? 44 : 34;
+      const nullH = isBandWithStep2Walk ? 44 : 24;
+      const headTopY = slotH + ((isBandWithStep3 || isBandWithStep1Link) ? 16 : 0);
+
+      let svgH = 0;
+      for (let i = startSlot; i <= endSlot; i++) {
+        const colLen = state.table[i].length + (i === 0 && state.step === 1 && state.s1DraftAapeli ? 1 : 0);
+        const cArrowH = (state.step === 3 && i === 0) ? 74 : ((isStep1Link && i === 0) ? 46 : 26);
+        const colBottom = headTopY + cArrowH + colLen * (nodeH + cArrowH) + nullH + 10;
+        if (colBottom > svgH) svgH = colBottom;
+      }
+
+      const svg = svgEl('svg', {
+        width: svgW,
+        height: svgH,
+        viewBox: `0 0 ${svgW} ${svgH}`,
+        role: 'img',
+        'aria-label': `Hash table slots ${startSlot} to ${endSlot}`
+      });
+      svg.style.display = 'block';
+
+      for (let i = startSlot; i <= endSlot; i++) {
+        const colIdx = i - startSlot;
+        const colX = colIdx * (colW + colGap);
+        const cx = colX + colW / 2;
+
+        const rawChain = state.table[i];
+        const showDraft = i === 0 && state.step === 1 && state.s1DraftAapeli;
+        const chain = showDraft ? ['Aapeli', ...rawChain] : rawChain;
+
+        const isOutline = state.outlineRows.includes(i);
+        const isAlert = state.alertRow === i;
+        const isStep2Col = isStep2Predict && i === STEP2_SEARCHES[state.s2Index].slot;
+        const isStep3Col0 = state.step === 3 && i === 0;
+        const isStep1Draft0 = isStep1Link && i === 0;
+        const colArrowH = isStep3Col0 ? 74 : (isStep1Draft0 ? 46 : 26);
+
+        // Slot box (top of column)
+        const sg = svgEl('g');
+        const sFill = isAlert ? '#C8384F' : (isOutline ? '#6A47B0' : (canTapSlot ? '#FFFFFF' : '#EFEAF6'));
+        const sStroke = isAlert ? '#C8384F' : (canTapSlot || isOutline ? '#6A47B0' : '#B9AECC');
+        const sTxtCol = (isAlert || isOutline) ? '#FFFFFF' : '#2D2340';
+
+        sg.appendChild(svgEl('rect', {
+          x: colX + 1, y: 1, width: colW - 2, height: slotH - 2, rx: 6,
+          fill: sFill, stroke: sStroke, 'stroke-width': canTapSlot || isOutline || isAlert ? 2 : 1.5
+        }));
+
+        if (canTapSlot) {
+          const st1 = svgEl('text', { x: cx, y: 18, 'text-anchor': 'middle', 'font-size': '13', 'font-weight': '800', fill: sTxtCol });
+          st1.textContent = String(i);
+          sg.appendChild(st1);
+          const st2 = svgEl('text', { x: cx, y: 35, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: (isAlert || isOutline) ? '#FFFFFF' : '#4A3E60' });
+          st2.textContent = hints[i];
+          sg.appendChild(st2);
+          bindSvgTap(sg, `Slot ${i}, letters ${hints[i]}`, () => onSlotTap(i));
+        } else {
+          const st1 = svgEl('text', { x: cx, y: 27, 'text-anchor': 'middle', 'font-size': '13', 'font-weight': '800', fill: sTxtCol });
+          st1.textContent = String(i);
+          sg.appendChild(st1);
+        }
+        svg.appendChild(sg);
+
+        const drawDownArrow = ({ x, y1, y2, isStub = false, isBypass = false, interactive = false, aria = '', onTap = null }) => {
+          const ag = svgEl('g');
+          const midY = (y1 + y2) / 2;
+          const col = isBypass || interactive ? '#6A47B0' : '#2D2340';
+          const sw = isBypass || interactive ? 2.2 : 1.7;
+
+          if (interactive) {
+            const hitY = isStep3Col0 && y1 === headTopY ? y1 - 2 : midY - 22;
+            const ringY = isStep3Col0 && y1 === headTopY ? y1 + 7 : midY - 14;
+            ag.appendChild(svgEl('rect', {
+              x: x - 22, y: hitY, width: 44, height: 44, rx: 8, fill: 'transparent'
+            }));
+            ag.appendChild(svgEl('rect', {
+              x: x - 14, y: ringY, width: 28, height: 28, rx: 6,
+              fill: 'rgba(106, 71, 176, 0.10)', stroke: '#6A47B0',
+              'stroke-width': 1.8, 'stroke-dasharray': '4 3', class: 'svg-ring'
+            }));
+          }
+
+          if (isStub) {
+            ag.appendChild(svgEl('line', { x1: x, y1, x2: x, y2: y1 + 14, stroke: col, 'stroke-width': sw, 'stroke-dasharray': '3 2' }));
+            ag.appendChild(svgEl('circle', { cx: x, cy: y1 + 20, r: 2.5, fill: 'none', stroke: col, 'stroke-width': 1.6 }));
+          } else if (isBypass) {
+            const curveX = Math.min(svgW - 4, x + colW * 0.48);
+            ag.appendChild(svgEl('path', {
+              d: `M ${x} ${y1} Q ${curveX} ${midY} ${x + 4} ${y2 - 4}`,
+              fill: 'none', stroke: col, 'stroke-width': 2.2
+            }));
+            ag.appendChild(svgEl('polygon', {
+              points: `${x},${y2} ${x - 4},${y2 - 8} ${x + 5},${y2 - 6}`,
+              fill: col
+            }));
+          } else {
+            ag.appendChild(svgEl('line', { x1: x, y1, x2: x, y2: y2 - 6, stroke: col, 'stroke-width': sw }));
+            ag.appendChild(svgEl('polygon', {
+              points: `${x},${y2} ${x - 4.5},${y2 - 7} ${x + 4.5},${y2 - 7}`,
+              fill: col
+            }));
+          }
+
+          if (interactive && onTap) bindSvgTap(ag, aria, onTap);
+          svg.appendChild(ag);
+        };
+
+        const nodeStartY = headTopY + colArrowH;
+        const nodeW = isStep1Draft0 ? Math.max(50, colW - 14) : Math.max(56, colW - 4);
+        const nodeX = isStep1Draft0 ? colX + 2 : cx - nodeW / 2;
+        const arrowX = isStep1Draft0 ? nodeX + nodeW / 2 : cx;
+
+        if (isStep3Col0 || isStep1Draft0) {
+          const tLbl = svgEl('text', {
+            x: cx, y: slotH + 13, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#543494'
+          });
+          tLbl.textContent = 'table[0]';
+          svg.appendChild(tLbl);
+        }
+
+        // Head arrow
+        if (state.bypassArrow && state.bypassArrow.slot === i && state.bypassArrow.from === 'table') {
+          const targetY = nodeStartY + chain.length * (nodeH + colArrowH);
+          drawDownArrow({ x: arrowX, y1: headTopY, y2: targetY, isBypass: true });
+        } else if (isStep1Draft0 && !state.s1DraftTableToDraft) {
+          const anttiY = nodeStartY + nodeH + colArrowH;
+          const rightEdge = colX + colW - 2;
+          const cg = svgEl('g');
+          if (!state.isAnimating) {
+            cg.appendChild(svgEl('rect', { x: arrowX - 22, y: headTopY, width: 44, height: 44, rx: 8, fill: 'transparent' }));
+            cg.appendChild(svgEl('rect', {
+              x: arrowX - 14, y: headTopY + 9, width: 28, height: 26, rx: 6,
+              fill: 'rgba(106, 71, 176, 0.10)', stroke: '#6A47B0',
+              'stroke-width': 1.8, 'stroke-dasharray': '4 3', class: 'svg-ring'
+            }));
+          }
+          cg.appendChild(svgEl('path', {
+            d: `M ${arrowX} ${headTopY} Q ${rightEdge + 4} ${(headTopY + anttiY) / 2} ${nodeX + nodeW} ${anttiY + 12}`,
+            fill: 'none', stroke: '#6A47B0', 'stroke-width': 2.2
+          }));
+          cg.appendChild(svgEl('polygon', {
+            points: `${nodeX + nodeW},${anttiY + 12} ${nodeX + nodeW + 8},${anttiY + 8} ${nodeX + nodeW + 6},${anttiY + 17}`,
+            fill: '#6A47B0'
+          }));
+          if (!state.isAnimating) bindSvgTap(cg, 'table[0] arrow', () => onStep1LinkArrow('table'));
+          svg.appendChild(cg);
+        } else {
+          drawDownArrow({
+            x: arrowX,
+            y1: headTopY,
+            y2: nodeStartY,
+            interactive: isStep3Arrow && i === 0,
+            aria: `table[${i}] arrow`,
+            onTap: isStep3Arrow && i === 0 ? () => onStep3ArrowTap('table') : null
+          });
+        }
+
+        // Nodes vertically
+        chain.forEach((name, nIdx) => {
+          const ny = nodeStartY + nIdx * (nodeH + colArrowH);
+          const vis = getNodeVisualState(i, nIdx);
+          const ng = svgEl('g');
+          if (state.fadingNode && state.fadingNode.slot === i && state.fadingNode.index === nIdx) {
+            ng.style.opacity = '0.25';
+          } else if (vis.opacity < 1) {
+            ng.style.opacity = String(vis.opacity);
+          }
+
+          const rAttr = { x: nodeX, y: ny, width: nodeW, height: nodeH, rx: 5, fill: vis.fill, stroke: vis.stroke, 'stroke-width': vis.strokeW };
+          if (vis.strokeDash) rAttr['stroke-dasharray'] = vis.strokeDash;
+          ng.appendChild(svgEl('rect', rAttr));
+
+          const txtAttrs = {
+            x: nodeX + nodeW / 2, y: ny + nodeH / 2 + 4.5,
+            'text-anchor': 'middle', 'font-size': '12',
+            'font-weight': name.length >= 6 ? '500' : '600',
+            fill: vis.textCol
+          };
+          if (name.length >= 6) txtAttrs['letter-spacing'] = '-0.3px';
+          const txt = svgEl('text', txtAttrs);
+          txt.textContent = name;
+          ng.appendChild(txt);
+
+          if (vis.statusTag) {
+            ng.appendChild(svgEl('rect', { x: nodeX + nodeW - 20, y: ny - 10, width: 20, height: 15, rx: 6, fill: vis.statusTag.bg }));
+            const tt = svgEl('text', { x: nodeX + nodeW - 10, y: ny + 2, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+            tt.textContent = vis.statusTag.text;
+            ng.appendChild(tt);
+          }
+
+          if (isStep1Draft0 && nIdx === 1 && state.s1LostAntti) {
+            ng.appendChild(svgEl('rect', { x: nodeX + 4, y: ny - 12, width: 38, height: 15, rx: 6, fill: '#C8384F' }));
+            const lt = svgEl('text', { x: nodeX + 23, y: ny, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+            lt.textContent = 'lost!';
+            ng.appendChild(lt);
+          }
+
+          const hasPrev = state.prevTagNode && state.prevTagNode.slot === i && state.prevTagNode.index === nIdx;
+          const hasP = state.pTagNode && state.pTagNode.slot === i && state.pTagNode.index === nIdx;
+          if (hasPrev || hasP) {
+            const tw = hasPrev ? 38 : 20;
+            ng.appendChild(svgEl('rect', { x: nodeX, y: ny - 13, width: tw, height: 15, rx: 6, fill: hasP ? '#6A47B0' : '#2D2340' }));
+            const pt = svgEl('text', { x: nodeX + tw / 2, y: ny - 1, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+            pt.textContent = hasP ? 'p' : 'prev';
+            ng.appendChild(pt);
+          }
+
+          if (isStep2Col) {
+            ng.appendChild(svgEl('rect', { x: nodeX - 2, y: ny - 2, width: nodeW + 4, height: nodeH + 4, rx: 6, fill: 'none', stroke: '#6A47B0', 'stroke-width': 1.7, 'stroke-dasharray': '3 2', class: 'svg-ring' }));
+            bindSvgTap(ng, `Node ${name}`, () => onStep2StopTap('node', nIdx));
+          }
+
+          svg.appendChild(ng);
+
+          // Downward arrow after node
+          const ay1 = ny + nodeH;
+          const ay2 = ny + nodeH + colArrowH;
+          if (state.bypassArrow && state.bypassArrow.slot === i && state.bypassArrow.from === nIdx) {
+            const targetY = nodeStartY + chain.length * (nodeH + colArrowH);
+            drawDownArrow({ x: arrowX, y1: ay1, y2: targetY, isBypass: true });
+          } else if (isStep1Draft0 && nIdx === 0) {
+            drawDownArrow({
+              x: arrowX, y1: ay1, y2: ay2,
+              isStub: !state.s1DraftNextConnected,
+              interactive: state.s1Stage === 'aapeliLink0' && !state.isAnimating,
+              aria: "Aapeli's next arrow",
+              onTap: state.s1Stage === 'aapeliLink0' && !state.isAnimating ? () => onStep1LinkArrow('next') : null
+            });
+          } else {
+            drawDownArrow({
+              x: arrowX, y1: ay1, y2: ay2,
+              interactive: isStep3Arrow && i === 0,
+              aria: `${name}'s next arrow`,
+              onTap: isStep3Arrow && i === 0 ? () => onStep3ArrowTap(nIdx) : null
+            });
+          }
+        });
+
+        // null box at bottom of chain
+        const nullY = nodeStartY + chain.length * (nodeH + colArrowH);
+        const nullBoxW = isStep2Col ? Math.max(44, Math.min(54, nodeW)) : 38;
+        const nullBoxX = arrowX - nullBoxW / 2;
+        const nulG = svgEl('g');
+        nulG.appendChild(svgEl('rect', {
+          x: nullBoxX, y: nullY, width: nullBoxW, height: nullH, rx: 5,
+          fill: '#EFEAF6', stroke: '#B9AECC', 'stroke-width': 1.2
+        }));
+        const nulT = svgEl('text', {
+          x: arrowX, y: nullY + nullH / 2 + 4.5, 'text-anchor': 'middle',
+          'font-size': '12', 'font-weight': '700', fill: '#4A3E60'
+        });
+        nulT.textContent = 'null';
+        nulG.appendChild(nulT);
+
+        if (isStep2Col) {
+          nulG.appendChild(svgEl('rect', {
+            x: nullBoxX - 2, y: nullY - 2, width: nullBoxW + 4, height: nullH + 4, rx: 6,
+            fill: 'none', stroke: '#6A47B0', 'stroke-width': 1.7, 'stroke-dasharray': '3 2', class: 'svg-ring'
+          }));
+          bindSvgTap(nulG, 'null end of chain', () => onStep2StopTap('null', 0));
+        }
+        svg.appendChild(nulG);
+
+        // Step 3 "prev = null" badge drawn last in horizontal col 0 (y = 96..112), clear of tap ring (y 67..95) and Node 0 "p" tag (y 121..136)
+        if (isStep3Col0 && state.prevNullAtHead) {
+          const bg = svgEl('g', { style: 'pointer-events: none;' });
+          const bx = colX + 1;
+          const by = headTopY + 36;
+          const bw = Math.min(colW - 2, 64);
+          bg.appendChild(svgEl('rect', { x: bx, y: by, width: bw, height: 16, rx: 4, fill: '#2D2340' }));
+          const bt = svgEl('text', { x: bx + bw / 2, y: by + 12, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: '#FFFFFF' });
+          bt.textContent = 'prev=null';
+          bg.appendChild(bt);
+          svg.appendChild(bg);
+        }
+      }
+
+      bandsWrap.appendChild(svg);
+    });
+
+    els.diagramBody.appendChild(bandsWrap);
+  }
+
+  function renderDiagram() {
+    renderDiagramHeader();
+    if (isHorizontalMode()) drawHorizontalMode();
+    else drawVerticalMode();
+  }
+
+  // ---- Navigation, Rules Card, In Java Card ----
+  function renderBottomCards() {
+    els.stepPill.textContent = `${state.step} / 5`;
+    els.stepTitle.textContent = STEP_TITLES[state.step];
+
+    els.btnBack.disabled = state.step === 1;
+    els.btnNext.disabled = state.step === 5 || !state.stepDone[state.step];
+    els.btnNext.classList.toggle('btn-pulse', state.step < 5 && state.stepDone[state.step]);
+
+    if (state.step === 5) {
+      els.rulesCard.classList.remove('hidden');
+      els.rulesList.innerHTML = '';
+      RECAP_RULES.forEach((ruleStr, idx) => {
+        const li = document.createElement('li');
+        if (idx < state.s5RulesFilled) {
+          li.textContent = ruleStr;
+        } else {
+          li.className = 'is-empty-rule';
+          li.textContent = '____________________';
+        }
+        els.rulesList.appendChild(li);
+      });
+    } else {
+      els.rulesCard.classList.add('hidden');
+    }
+
+    if (state.step <= 4 && state.stepDone[state.step] && JAVA_CARDS[state.step]) {
+      els.javaCard.classList.remove('hidden');
+      els.javaPre.textContent = JAVA_CARDS[state.step].code;
+      if (JAVA_CARDS[state.step].note) {
+        els.javaNote.textContent = JAVA_CARDS[state.step].note;
+        els.javaNote.classList.remove('hidden');
+      } else {
+        els.javaNote.textContent = '';
+        els.javaNote.classList.add('hidden');
+      }
+    } else {
+      els.javaCard.classList.add('hidden');
+    }
+  }
+
+  function renderAll() {
+    renderTaskStrip();
+    renderDiagram();
+    renderBottomCards();
+  }
+
+  // ---- Snapshots & Step Initialization ----
+  function saveSnapshot(stepNum) {
+    state.snapshots[stepNum] = {
+      table: cloneTable(state.table),
+      ruleText: state.ruleText,
+      feedbackTag: state.feedbackTag,
+      feedbackText: state.feedbackText,
+      taskText: state.taskText,
+      outlineRows: state.outlineRows.slice(),
+      alertRow: state.alertRow,
+      markNodes: state.markNodes.map((m) => ({ ...m })),
+      prevTagNode: state.prevTagNode ? { ...state.prevTagNode } : null,
+      pTagNode: state.pTagNode ? { ...state.pTagNode } : null,
+      prevNullAtHead: state.prevNullAtHead,
+      s1Stage: state.s1Stage,
+      s1WrongCount: state.s1WrongCount,
+      s1DraftAapeli: state.s1DraftAapeli,
+      s1DraftNextConnected: state.s1DraftNextConnected,
+      s1DraftTableToDraft: state.s1DraftTableToDraft,
+      s1LostAntti: state.s1LostAntti,
+      s2Index: state.s2Index,
+      s2Stage: state.s2Stage,
+      s2WrongCount: state.s2WrongCount,
+      s2ChecksCount: state.s2ChecksCount,
+      s3Stage: state.s3Stage,
+      s3WrongCount: state.s3WrongCount,
+      s4Stage: state.s4Stage,
+      s4WrongCount: state.s4WrongCount,
+      s5Q: state.s5Q,
+      s5WrongCount: state.s5WrongCount,
+      s5RulesFilled: state.s5RulesFilled
+    };
+  }
+
+  function restoreSnapshot(stepNum) {
+    const snap = state.snapshots[stepNum];
+    if (!snap) return false;
+    state.table = cloneTable(snap.table);
+    state.ruleText = snap.ruleText;
+    state.feedbackTag = snap.feedbackTag;
+    state.feedbackText = snap.feedbackText;
+    state.taskText = snap.taskText;
+    state.outlineRows = snap.outlineRows.slice();
+    state.alertRow = snap.alertRow;
+    state.markNodes = snap.markNodes.map((m) => ({ ...m }));
+    state.prevTagNode = snap.prevTagNode ? { ...snap.prevTagNode } : null;
+    state.pTagNode = snap.pTagNode ? { ...snap.pTagNode } : null;
+    state.prevNullAtHead = snap.prevNullAtHead;
+    state.s1Stage = snap.s1Stage;
+    state.s1WrongCount = snap.s1WrongCount;
+    state.s1DraftAapeli = snap.s1DraftAapeli;
+    state.s1DraftNextConnected = snap.s1DraftNextConnected;
+    state.s1DraftTableToDraft = snap.s1DraftTableToDraft;
+    state.s1LostAntti = snap.s1LostAntti;
+    state.s2Index = snap.s2Index;
+    state.s2Stage = snap.s2Stage;
+    state.s2WrongCount = snap.s2WrongCount;
+    state.s2ChecksCount = snap.s2ChecksCount;
+    state.s3Stage = snap.s3Stage;
+    state.s3WrongCount = snap.s3WrongCount;
+    state.s4Stage = snap.s4Stage;
+    state.s4WrongCount = snap.s4WrongCount;
+    state.s5Q = snap.s5Q;
+    state.s5WrongCount = snap.s5WrongCount;
+    state.s5RulesFilled = snap.s5RulesFilled;
+    return true;
+  }
+
+  function snapRunningAnimationToEnd() {
+    if (!state.isAnimating) return;
+    state.epoch += 1;
+    state.isAnimating = false;
+    state.bypassArrow = null;
+    state.fadingNode = null;
+    state.markNodes = [];
+
+    if (state.step === 1 && state.s1Stage === 'aapeliSlot') {
+      state.s1Stage = 'aapeliLink0';
+      state.s1DraftAapeli = true;
+      state.s1DraftNextConnected = false;
+      state.s1DraftTableToDraft = false;
+      state.s1LostAntti = false;
+      state.ruleText = 'Rule: a new name goes to the FRONT of its chain. (An arrow = a reference to a node.)';
+      state.taskText = 'Your turn: tap the two arrows in order to link Aapeli.';
+    } else if (state.step === 1 && (state.s1Stage === 'aapeliLink0' || state.s1Stage === 'aapeliLink1')) {
+      state.s1DraftAapeli = false;
+      state.s1DraftNextConnected = false;
+      state.s1DraftTableToDraft = false;
+      state.s1LostAntti = false;
+      addFront(state.table, 'Aapeli', 10);
+      for (const nm of STEP1_OTHER5) addFront(state.table, nm, 10);
+      state.outlineRows = STEP1_OTHER5.map((nm) => hashName(nm, 10));
+      state.s1Stage = 'done';
+      state.stepDone[1] = true;
+      state.feedbackText = 'Next first, then table[0]: Antti stays reachable. The other 5 names go in the same way.';
+      state.taskText = 'Step done: press Next.';
+    } else if (state.step === 2 && state.s2Stage === 'walk') {
+      const s = STEP2_SEARCHES[state.s2Index];
+      const chain = state.table[s.slot];
+      let checks = 0;
+      for (let idx = 0; idx < chain.length; idx++) {
+        checks += 1;
+        if (chain[idx] === s.name) break;
+      }
+      state.s2ChecksCount = checks;
+      const totalN = computeTableStats(state.table).n;
+      state.feedbackText = s.found
+        ? `Found after ${checks} equals() checks. A plain list could need ${totalN}.`
+        : chain.length > 0
+          ? `${checks} checks, then null: not found. A plain list would check all ${totalN}.`
+          : `Slot ${s.slot} is empty: 0 checks.`;
+      state.s2Index += 1;
+      if (state.s2Index >= STEP2_SEARCHES.length) {
+        state.s2Stage = 'done';
+        state.stepDone[2] = true;
+        state.taskText = 'Step done: press Next.';
+      } else {
+        state.s2Stage = 'slot';
+        state.taskText = `Your turn: contains("${STEP2_SEARCHES[state.s2Index].name}"). Choose the slot.`;
+      }
+      state.outlineRows = [];
+    } else if (state.step === 3 && state.s3Stage === 'decideAntti0') {
+      state.s3Stage = 'decideAntti1';
+      state.prevNullAtHead = false;
+      state.prevTagNode = { slot: 0, index: 0 };
+      state.pTagNode = { slot: 0, index: 1 };
+      state.feedbackText = 'Aapeli ≠ Antti, so prev and p move one node on.';
+      state.taskText = 'Your turn: remove("Antti"). Is p at the node to remove?';
+    } else if (state.step === 3 && state.s3Stage === 'decideAntti1') {
+      state.s3Stage = 'arrowAntti';
+      state.feedbackText = 'p is at Antti, the node we remove.';
+      state.taskText = 'Your turn: tap the arrow that changes.';
+    } else if (state.step === 3 && state.s3Stage === 'arrowAntti') {
+      state.table[0].splice(1, 1);
+      state.s3Stage = 'decideAapeli';
+      state.prevTagNode = null;
+      state.prevNullAtHead = true;
+      state.pTagNode = { slot: 0, index: 0 };
+      state.feedbackText = "prev.next = p.next: Aapeli's arrow skips Antti, just like in a singly linked list.";
+      state.taskText = 'Your turn: remove("Aapeli"). Is p at the node to remove?';
+    } else if (state.step === 3 && state.s3Stage === 'decideAapeli') {
+      state.s3Stage = 'arrowAapeli';
+      state.feedbackText = 'p is at Aapeli, the node we remove.';
+      state.taskText = 'Your turn: tap the arrow that changes.';
+    } else if (state.step === 3 && state.s3Stage === 'arrowAapeli') {
+      state.table[0].splice(0, 1);
+      state.s3Stage = 'done';
+      state.prevTagNode = null;
+      state.pTagNode = null;
+      state.prevNullAtHead = false;
+      state.stepDone[3] = true;
+      state.feedbackText = 'prev is null, so table[0] skips to null. On the next page, removing is harder.';
+      state.taskText = 'Step done: press Next.';
+    } else if (state.step === 4 && state.s4Stage === 'predictRehash') {
+      const oldStats = computeTableStats(state.table);
+      state.table = buildStep4RehashedTable();
+      const newStats = computeTableStats(state.table);
+      state.s4Stage = 'done';
+      state.stepDone[4] = true;
+      state.alertRow = -1;
+      state.outlineRows = [10, 14, 19];
+      state.feedbackText = `Every slot recomputed. Longest chain ${oldStats.longest} → ${newStats.longest}, load factor ${newStats.lf}.`;
+      state.taskText = 'Step done: press Next.';
+    } else if (state.step === 5 && state.s5Q === 3) {
+      state.table[1].splice(1, 1);
+      state.s5Q = 4;
+      state.s5RulesFilled = 4;
+      state.stepDone[5] = true;
+      state.feedbackText = "Bob's next arrow skips Bertta to null. Rule 4 added.";
+      state.taskText = 'All done: your 4 rules are in the card below.';
+    }
+  }
+
+  function initFreshStep(stepNum) {
+    state.epoch += 1;
+    state.isAnimating = false;
+    state.step = stepNum;
+    state.outlineRows = [];
+    state.alertRow = -1;
+    state.markNodes = [];
+    state.prevTagNode = null;
+    state.pTagNode = null;
+    state.prevNullAtHead = false;
+    state.bypassArrow = null;
+    state.fadingNode = null;
+    state.stepDone[stepNum] = false;
+
+    if (stepNum === 1) {
+      state.table = createEmptyTable(10);
+      state.s1Stage = 'anttiSlot';
+      state.s1WrongCount = 0;
+      state.s1DraftAapeli = false;
+      state.s1DraftNextConnected = false;
+      state.s1DraftTableToDraft = false;
+      state.s1LostAntti = false;
+      state.ruleText = "Rule: slot = first letter's position (A = 0, B = 1, …) mod 10.";
+      state.feedbackTag = '';
+      state.feedbackText = '';
+      state.taskText = 'Your turn: choose the slot for Antti.';
+    } else if (stepNum === 2) {
+      state.table = buildFullSevenTable(10);
+      state.s2Index = 0;
+      state.s2Stage = 'slot';
+      state.s2WrongCount = 0;
+      state.s2ChecksCount = 0;
+      state.ruleText = "Rule: contains() searches only the name's slot, node by node, until a match or null.";
+      state.feedbackTag = '';
+      state.feedbackText = '';
+      state.taskText = `Your turn: contains("${STEP2_SEARCHES[0].name}"). Choose the slot.`;
+    } else if (stepNum === 3) {
+      state.table = buildFullSevenTable(10);
+      state.s3Stage = 'decideAntti0';
+      state.s3WrongCount = 0;
+      state.prevNullAtHead = true;
+      state.pTagNode = { slot: 0, index: 0 };
+      state.ruleText = 'Rule: to remove a node, the arrow that points to it must skip to its next node.';
+      state.feedbackTag = '';
+      state.feedbackText = '';
+      state.taskText = 'Your turn: remove("Antti"). Is p at the node to remove?';
+    } else if (stepNum === 4) {
+      state.table = buildFullSevenTable(10);
+      state.s4Stage = 'predictCrowd';
+      state.s4WrongCount = 0;
+      state.ruleText = 'Rule: load factor = names ÷ slots (the average chain length).';
+      state.feedbackTag = '';
+      state.feedbackText = '';
+      state.taskText = 'Your turn: 10 more names arrive. Which slot gets the longest chain?';
+    } else if (stepNum === 5) {
+      state.table = buildStep4RehashedTable();
+      state.s5Q = 0;
+      state.s5WrongCount = 0;
+      state.s5RulesFilled = 0;
+      state.ruleText = "Rule: slot = first letter's position mod m.";
+      state.feedbackTag = '';
+      state.feedbackText = '';
+      state.taskText = 'Your turn: Bob is added. Choose his slot (m = 20).';
+    }
+
+    renderAll();
+  }
+
+  function goToStep(targetStep) {
+    if (targetStep === state.step) return;
+    snapRunningAnimationToEnd();
+    saveSnapshot(state.step);
+
+    state.epoch += 1;
+    state.isAnimating = false;
+    state.bypassArrow = null;
+    state.fadingNode = null;
+    state.step = targetStep;
+
+    if (!restoreSnapshot(targetStep)) {
+      initFreshStep(targetStep);
+      return;
+    }
+    renderAll();
+  }
+
+  function restartCurrentStep() {
+    delete state.snapshots[state.step];
+    initFreshStep(state.step);
+  }
+
+  // ---- Step 1 Handlers ----
+  async function startAapeliCheckAndLink(tag, msg) {
+    const epoch = state.epoch;
+    state.isAnimating = true;
+    state.alertRow = -1;
+    state.outlineRows = [0];
+    state.feedbackTag = tag;
+    state.feedbackText = msg;
+    state.taskText = 'Watch: add() checks Antti first — not a duplicate.';
+    state.markNodes = [{ slot: 0, index: 0, status: 'fail', tag: '✗' }];
+    renderAll();
+
+    if (!(await sleep(750, epoch))) return;
+
+    state.isAnimating = false;
+    state.markNodes = [];
+    state.outlineRows = [];
+    state.s1Stage = 'aapeliLink0';
+    state.s1WrongCount = 0;
+    state.s1DraftAapeli = true;
+    state.s1DraftNextConnected = false;
+    state.s1DraftTableToDraft = false;
+    state.s1LostAntti = false;
+    state.ruleText = 'Rule: a new name goes to the FRONT of its chain. (An arrow = a reference to a node.)';
+    state.taskText = 'Your turn: tap the two arrows in order to link Aapeli.';
+    renderAll();
+  }
+
+  function completeStep1Instant5(tag, prefixFeedback) {
+    state.s1DraftAapeli = false;
+    state.s1DraftNextConnected = false;
+    state.s1DraftTableToDraft = false;
+    state.s1LostAntti = false;
+    addFront(state.table, 'Aapeli', 10);
+
+    const grown = [];
+    for (const nm of STEP1_OTHER5) {
+      addFront(state.table, nm, 10);
+      grown.push(hashName(nm, 10));
+    }
+    state.outlineRows = grown;
+    state.s1Stage = 'done';
+    state.stepDone[1] = true;
+    state.isAnimating = false;
+    state.feedbackTag = tag;
+    state.feedbackText = `${prefixFeedback} The other 5 names go in the same way.`;
+    state.taskText = 'Step done: press Next.';
+    renderAll();
+  }
+
+  function onStep1LinkArrow(which) {
+    if (state.step !== 1 || state.isAnimating) return;
+
+    // If "lost!" picture is currently shown, only Aapeli's next arrow is tappable: undo "lost!" first
+    if (state.s1LostAntti) {
+      if (which !== 'next') return;
+      state.s1DraftTableToDraft = false;
+      state.s1LostAntti = false;
+      state.s1DraftNextConnected = true;
+      state.s1Stage = 'aapeliLink1';
+      state.s1WrongCount = 0;
+      state.feedbackTag = 'Right!';
+      state.feedbackText = 'Aapeli.next = Antti first. Now tap table[0].';
+      renderAll();
+      return;
+    }
+
+    if (state.s1Stage === 'aapeliLink0') {
+      if (which === 'next') {
+        state.s1DraftNextConnected = true;
+        state.s1Stage = 'aapeliLink1';
+        state.s1WrongCount = 0;
+        state.feedbackTag = 'Right!';
+        state.feedbackText = 'Aapeli.next = Antti first. Now tap table[0].';
+        renderAll();
+      } else if (which === 'table') {
+        state.s1WrongCount += 1;
+        state.s1DraftTableToDraft = true;
+        state.s1LostAntti = true;
+        state.feedbackTag = 'Try again:';
+        state.feedbackText = "Antti is lost! Nothing points to it. Tap Aapeli's next arrow first.";
+        renderAll();
+      }
+    } else if (state.s1Stage === 'aapeliLink1') {
+      if (which === 'table') {
+        completeStep1Instant5('Right!', 'Next first, then table[0]: Antti stays reachable.');
+      }
+    }
+  }
+
+  // ---- Step 2 Handlers ----
+  async function animateStep2Walk(tag, prefixText, epoch) {
+    const s = STEP2_SEARCHES[state.s2Index];
+    const chain = state.table[s.slot];
+    state.isAnimating = true;
+    state.s2Stage = 'walk';
+    state.s2ChecksCount = 0;
+    state.markNodes = [];
+    state.outlineRows = [s.slot];
+    state.feedbackTag = tag;
+    state.feedbackText = prefixText;
+    state.taskText = 'Watch: equals() checks: 0';
+    renderAll();
+
+    if (!(await sleep(400, epoch))) return;
+
+    for (let idx = 0; idx < chain.length; idx++) {
+      state.s2ChecksCount += 1;
+      state.taskText = `Watch: equals() checks: ${state.s2ChecksCount}`;
+      if (chain[idx] === s.name) {
+        state.markNodes = [...state.markNodes, { slot: s.slot, index: idx, status: 'ok', tag: '✓' }];
+        renderAll();
+        if (!(await sleep(750, epoch))) return;
+        break;
+      } else {
+        state.markNodes = [...state.markNodes, { slot: s.slot, index: idx, status: 'fail', tag: '✗' }];
+        renderAll();
+        if (!(await sleep(750, epoch))) return;
+      }
+    }
+
+    if (chain.length === 0) {
+      if (!(await sleep(600, epoch))) return;
+    }
+
+    const totalTableNames = computeTableStats(state.table).n;
+    const checks = state.s2ChecksCount;
+    let summary = '';
+    if (s.found) {
+      summary = `Found after ${checks} equals() checks. A plain list could need ${totalTableNames}.`;
+    } else if (chain.length > 0) {
+      summary = `${checks} checks, then null: not found. A plain list would check all ${totalTableNames}.`;
+    } else {
+      summary = `Slot ${s.slot} is empty: 0 checks.`;
+    }
+
+    // Clear old marks and advance immediately to next search (keeping explanation!)
+    state.markNodes = [];
+    state.outlineRows = [];
+    state.s2WrongCount = 0;
+    state.s2Index += 1;
+    state.isAnimating = false;
+    state.feedbackTag = tag;
+    state.feedbackText = summary;
+
+    if (state.s2Index >= STEP2_SEARCHES.length) {
+      state.s2Stage = 'done';
+      state.stepDone[2] = true;
+      state.taskText = 'Step done: press Next.';
+    } else {
+      state.s2Stage = 'slot';
+      state.taskText = `Your turn: contains("${STEP2_SEARCHES[state.s2Index].name}"). Choose the slot.`;
+    }
+    renderAll();
+  }
+
+  async function onStep2StopTap(kind, idx) {
+    if (state.step !== 2 || state.s2Stage !== 'predictStop' || state.isAnimating) return;
+    const s = STEP2_SEARCHES[state.s2Index];
+    const chain = state.table[s.slot];
+    const targetIdx = chain.indexOf(s.name);
+    const isCorrect = s.found ? (kind === 'node' && idx === targetIdx) : (kind === 'null');
+
+    if (isCorrect) {
+      const msg = s.found
+        ? `${s.name} is in slot ${s.slot}, so it stops there.`
+        : chain.length === 0
+          ? `Slot ${s.slot} is empty, so it stops at null.`
+          : `${s.name} is not in slot ${s.slot}, so it hits null.`;
+      await animateStep2Walk('Right!', msg, state.epoch);
+    } else {
+      state.s2WrongCount += 1;
+      if (state.s2WrongCount === 1) {
+        let hint = '';
+        if (kind === 'otherRow') {
+          hint = `contains() checks only slot ${s.slot}'s chain.`;
+        } else if (kind === 'null' && s.found) {
+          hint = 'The name is in this chain, so it stops before null.';
+        } else {
+          hint = chain[idx]
+            ? `${chain[idx]} ≠ ${s.name}, so the walk goes on.`
+            : `Look at slot ${s.slot}'s chain.`;
+        }
+        state.feedbackTag = 'Try again:';
+        state.feedbackText = hint;
+        renderTaskStrip();
+      } else {
+        const msg = s.found
+          ? `${s.name} is at node ${targetIdx + 1} in slot ${s.slot}.`
+          : `Slot ${s.slot} has no ${s.name}, so it hits null.`;
+        await animateStep2Walk("Here's how:", msg, state.epoch);
+      }
+    }
+  }
+
+  // ---- Shared Slot Tap (Steps 1, 2.1, 4.1, 5 Q1) ----
+  async function onSlotTap(slotIdx) {
+    if (!needSlotChoiceNow()) return;
+
+    if (state.step === 1) {
+      const name = state.s1Stage === 'anttiSlot' ? 'Antti' : 'Aapeli';
+      if (slotIdx === 0) {
+        state.alertRow = -1;
+        if (state.s1Stage === 'anttiSlot') {
+          addFront(state.table, 'Antti', 10);
+          state.outlineRows = [0];
+          state.s1Stage = 'aapeliSlot';
+          state.s1WrongCount = 0;
+          state.feedbackTag = 'Right!';
+          state.feedbackText = 'A = 0, and 0 mod 10 = 0. Antti goes in slot 0.';
+          state.taskText = 'Your turn: choose the slot for Aapeli.';
+          renderAll();
+        } else {
+          await startAapeliCheckAndLink('Right!', 'Slot 0 already has Antti. Two names in one slot is a collision.');
+        }
+      } else {
+        state.s1WrongCount += 1;
+        if (state.s1WrongCount === 1) {
+          state.alertRow = slotIdx;
+          state.outlineRows = [];
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = `Find ${name[0]} in the slot letters.`;
+          renderAll();
+        } else {
+          state.alertRow = -1;
+          if (state.s1Stage === 'anttiSlot') {
+            addFront(state.table, 'Antti', 10);
+            state.outlineRows = [0];
+            state.s1Stage = 'aapeliSlot';
+            state.s1WrongCount = 0;
+            state.feedbackTag = "Here's how:";
+            state.feedbackText = 'A = 0, and 0 mod 10 = 0, so Antti goes in slot 0.';
+            state.taskText = 'Your turn: choose the slot for Aapeli.';
+            renderAll();
+          } else {
+            await startAapeliCheckAndLink("Here's how:", 'A = 0: Aapeli lands in slot 0 (a collision with Antti).');
+          }
+        }
+      }
+    } else if (state.step === 2 && state.s2Stage === 'slot') {
+      const s = STEP2_SEARCHES[state.s2Index];
+      const letter = s.name[0].toUpperCase();
+      const pos = letter.charCodeAt(0) - 65;
+      if (slotIdx === s.slot) {
+        state.alertRow = -1;
+        state.s2Stage = 'predictStop';
+        state.s2WrongCount = 0;
+        state.outlineRows = [s.slot];
+        state.feedbackTag = 'Right!';
+        state.feedbackText = `${letter} = ${pos}, so contains() searches slot ${s.slot}.`;
+        state.taskText = `Your turn: where does contains("${s.name}") stop? Tap a node or null.`;
+        renderAll();
+      } else {
+        state.s2WrongCount += 1;
+        if (state.s2WrongCount === 1) {
+          state.alertRow = slotIdx;
+          state.outlineRows = [];
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = `Find ${letter} in the slot letters.`;
+          renderAll();
+        } else {
+          state.alertRow = -1;
+          state.s2Stage = 'predictStop';
+          state.s2WrongCount = 0;
+          state.outlineRows = [s.slot];
+          state.feedbackTag = "Here's how:";
+          state.feedbackText = `${letter} = ${pos}, so contains() searches slot ${s.slot}.`;
+          state.taskText = `Your turn: where does contains("${s.name}") stop? Tap a node or null.`;
+          renderAll();
+        }
+      }
+    } else if (state.step === 4 && state.s4Stage === 'predictCrowd') {
+      if (slotIdx === 0) {
+        state.alertRow = -1;
+        applyStep4AddTen('Right!');
+      } else {
+        state.s4WrongCount += 1;
+        if (state.s4WrongCount === 1) {
+          state.alertRow = slotIdx;
+          state.outlineRows = [];
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = "Check each new name's first letter. Which slot gets the most?";
+          renderAll();
+        } else {
+          state.alertRow = -1;
+          applyStep4AddTen("Here's how:");
+        }
+      }
+    } else if (state.step === 5 && state.s5Q === 0) {
+      if (slotIdx === 1) {
+        state.alertRow = -1;
+        addFront(state.table, 'Bob', 20);
+        state.outlineRows = [1];
+        state.s5Q = 1;
+        state.s5WrongCount = 0;
+        state.s5RulesFilled = 1;
+        state.ruleText = 'Rule: new names go to the front; contains() walks one chain.';
+        state.feedbackTag = 'Right!';
+        state.feedbackText = 'B = 1 (1 mod 20 = 1), so Bob goes to front of slot 1. Rule 1 added.';
+        state.taskText = 'Your turn: how many equals() checks does contains("Bertta") need?';
+        renderAll();
+      } else {
+        state.s5WrongCount += 1;
+        if (state.s5WrongCount === 1) {
+          state.alertRow = slotIdx;
+          state.outlineRows = [];
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'B is letter 1. What is 1 mod 20?';
+          renderAll();
+        } else {
+          state.alertRow = -1;
+          addFront(state.table, 'Bob', 20);
+          state.outlineRows = [1];
+          state.s5Q = 1;
+          state.s5WrongCount = 0;
+          state.s5RulesFilled = 1;
+          state.ruleText = 'Rule: new names go to the front; contains() walks one chain.';
+          state.feedbackTag = "Here's how:";
+          state.feedbackText = 'B = 1 (1 mod 20 = 1), so Bob goes to front of slot 1. Rule 1 added.';
+          state.taskText = 'Your turn: how many equals() checks does contains("Bertta") need?';
+          renderAll();
+        }
+      }
+    }
+  }
+
+  // ---- Step 3 Handlers ----
+  async function moveStep3ToAntti(tag, epoch) {
+    state.isAnimating = true;
+    state.markNodes = [{ slot: 0, index: 0, status: 'fail', tag: '✗' }];
+    state.taskText = 'Watch: Aapeli ≠ Antti, so prev and p move one node on.';
+    renderAll();
+    if (!(await sleep(750, epoch))) return;
+
+    state.isAnimating = false;
+    state.markNodes = [];
+    state.prevNullAtHead = false;
+    state.prevTagNode = { slot: 0, index: 0 };
+    state.pTagNode = { slot: 0, index: 1 };
+    state.s3Stage = 'decideAntti1';
+    state.s3WrongCount = 0;
+    state.feedbackTag = tag;
+    state.feedbackText = 'Aapeli ≠ Antti, so prev and p move one node on.';
+    state.taskText = 'Your turn: remove("Antti"). Is p at the node to remove?';
+    renderAll();
+  }
+
+  async function confirmStep3Stop(nextStage, nodeIdx, tag, msg, epoch) {
+    state.isAnimating = true;
+    state.markNodes = [{ slot: 0, index: nodeIdx, status: 'ok', tag: '✓' }];
+    state.taskText = 'Watch: p is at the node to remove.';
+    renderAll();
+    if (!(await sleep(750, epoch))) return;
+
+    state.isAnimating = false;
+    state.markNodes = [];
+    state.s3Stage = nextStage;
+    state.s3WrongCount = 0;
+    state.feedbackTag = tag;
+    state.feedbackText = msg;
+    state.taskText = 'Your turn: tap the arrow that changes.';
+    renderAll();
+  }
+
+  async function onStep3Decision(choseStop) {
+    if (state.step !== 3 || state.isAnimating) return;
+    const epoch = state.epoch;
+
+    if (state.s3Stage === 'decideAntti0') {
+      if (!choseStop) {
+        await moveStep3ToAntti('Right!', epoch);
+      } else {
+        state.s3WrongCount += 1;
+        if (state.s3WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'p is at Aapeli. Is Aapeli the name we remove?';
+          renderTaskStrip();
+        } else {
+          await moveStep3ToAntti("Here's how:", epoch);
+        }
+      }
+    } else if (state.s3Stage === 'decideAntti1') {
+      if (choseStop) {
+        await confirmStep3Stop('arrowAntti', 1, 'Right!', 'p is at Antti, the node we remove.', epoch);
+      } else {
+        state.s3WrongCount += 1;
+        if (state.s3WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'p is at Antti, the name we remove.';
+          renderTaskStrip();
+        } else {
+          await confirmStep3Stop('arrowAntti', 1, "Here's how:", 'p is at Antti, so we stop here.', epoch);
+        }
+      }
+    } else if (state.s3Stage === 'decideAapeli') {
+      if (choseStop) {
+        await confirmStep3Stop('arrowAapeli', 0, 'Right!', 'p is at Aapeli, the node we remove.', epoch);
+      } else {
+        state.s3WrongCount += 1;
+        if (state.s3WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'p is at Aapeli, the name we remove.';
+          renderTaskStrip();
+        } else {
+          await confirmStep3Stop('arrowAapeli', 0, "Here's how:", 'p is at Aapeli, so we stop here.', epoch);
+        }
+      }
+    }
+  }
+
+  async function animateStep3Unlink(subIdx, tag, msg, epoch) {
+    state.isAnimating = true;
+    state.taskText = 'Watch: changing the arrow to skip the node.';
+    if (subIdx === 0) {
+      state.bypassArrow = { slot: 0, from: 0 };
+      state.fadingNode = { slot: 0, index: 1 };
+      renderAll();
+      if (!(await sleep(750, epoch))) return;
+
+      state.table[0].splice(1, 1);
+      state.bypassArrow = null;
+      state.fadingNode = null;
+      state.prevTagNode = null;
+      state.prevNullAtHead = true;
+      state.pTagNode = { slot: 0, index: 0 };
+      state.s3Stage = 'decideAapeli';
+      state.s3WrongCount = 0;
+      state.isAnimating = false;
+      state.feedbackTag = tag;
+      state.feedbackText = msg;
+      state.taskText = 'Your turn: remove("Aapeli"). Is p at the node to remove?';
+      renderAll();
+    } else {
+      state.bypassArrow = { slot: 0, from: 'table' };
+      state.fadingNode = { slot: 0, index: 0 };
+      renderAll();
+      if (!(await sleep(750, epoch))) return;
+
+      state.table[0].splice(0, 1);
+      state.bypassArrow = null;
+      state.fadingNode = null;
+      state.prevTagNode = null;
+      state.pTagNode = null;
+      state.prevNullAtHead = false;
+      state.s3Stage = 'done';
+      state.s3WrongCount = 0;
+      state.stepDone[3] = true;
+      state.isAnimating = false;
+      state.feedbackTag = tag;
+      state.feedbackText = `${msg} On the next page, removing is harder.`;
+      state.taskText = 'Step done: press Next.';
+      renderAll();
+    }
+  }
+
+  async function onStep3ArrowTap(target) {
+    if (state.step !== 3 || state.isAnimating) return;
+
+    if (state.s3Stage === 'arrowAntti') {
+      if (target === 0) {
+        await animateStep3Unlink(
+          0,
+          'Right!',
+          "prev.next = p.next: Aapeli's arrow skips Antti, just like in a singly linked list.",
+          state.epoch
+        );
+      } else {
+        state.s3WrongCount += 1;
+        if (state.s3WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = target === 'table'
+            ? 'table[0] still needs Aapeli. Which arrow points to Antti?'
+            : 'Antti is leaving. Tap the arrow that points to Antti.';
+          renderTaskStrip();
+        } else {
+          await animateStep3Unlink(
+            0,
+            "Here's how:",
+            "prev.next = p.next: Aapeli's arrow skips Antti, just like in a singly linked list.",
+            state.epoch
+          );
+        }
+      }
+    } else if (state.s3Stage === 'arrowAapeli') {
+      if (target === 'table') {
+        await animateStep3Unlink(1, 'Right!', 'prev is null, so table[0] skips to null.', state.epoch);
+      } else {
+        state.s3WrongCount += 1;
+        if (state.s3WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'prev is null, so tap the arrow from slot 0 (table[0]).';
+          renderTaskStrip();
+        } else {
+          await animateStep3Unlink(1, "Here's how:", 'prev is null, so table[0] skips to null.', state.epoch);
+        }
+      }
+    }
+  }
+
+  // ---- Step 4 Handlers ----
+  function applyStep4AddTen(tag) {
+    const grewSet = new Set();
+    for (const name of STEP4_EXTRA) {
+      addFront(state.table, name, 10);
+      grewSet.add(hashName(name, 10));
+    }
+    const stats = computeTableStats(state.table);
+    let maxSlot = 0;
+    for (let i = 0; i < state.table.length; i++) {
+      if (state.table[i].length === stats.longest) { maxSlot = i; break; }
+    }
+
+    state.outlineRows = Array.from(grewSet);
+    state.alertRow = stats.longest >= 5 ? maxSlot : -1;
+    state.s4Stage = 'predictRehash';
+    state.s4WrongCount = 0;
+    state.ruleText = "Rule: rehashing recomputes every name's slot with the new m.";
+    state.feedbackTag = tag;
+    state.feedbackText = `A- and K-names share slot ${maxSlot} (an uneven hash). Load factor: ${stats.n} ÷ ${stats.m} = ${stats.lf}.`;
+    state.taskText = 'Your turn: we rehash to m = 20. Where does Kalle go now?';
+    renderAll();
+  }
+
+  async function runStep4Rehash(tag, epoch) {
+    state.isAnimating = true;
+    state.taskText = 'Watch: rehashing every name to m = 20 slots…';
+    renderAll();
+    if (!(await sleep(750, epoch))) return;
+
+    const oldStats = computeTableStats(state.table);
+    const currentNames = [];
+    for (const chain of state.table) {
+      for (let i = chain.length - 1; i >= 0; i--) currentNames.push(chain[i]);
+    }
+    const newTable = createEmptyTable(20);
+    for (const name of currentNames) addFront(newTable, name, 20);
+
+    const receivedSlots = [];
+    for (let i = 10; i < 20; i++) {
+      if (newTable[i].length > 0) receivedSlots.push(i);
+    }
+
+    state.table = newTable;
+    const newStats = computeTableStats(state.table);
+    state.alertRow = -1;
+    state.outlineRows = receivedSlots;
+    state.s4Stage = 'done';
+    state.s4WrongCount = 0;
+    state.stepDone[4] = true;
+    state.isAnimating = false;
+    state.feedbackTag = tag;
+    state.feedbackText = `Every slot recomputed. Longest chain ${oldStats.longest} → ${newStats.longest}, load factor ${newStats.lf}.`;
+    state.taskText = 'Step done: press Next.';
+    renderAll();
+  }
+
+  async function onStep4RehashGuess(slotNum) {
+    if (state.step !== 4 || state.s4Stage !== 'predictRehash' || state.isAnimating) return;
+    if (slotNum === 10) {
+      await runStep4Rehash('Right!', state.epoch);
+    } else {
+      state.s4WrongCount += 1;
+      if (state.s4WrongCount === 1) {
+        state.feedbackTag = 'Try again:';
+        state.feedbackText = slotNum === 0
+          ? 'That was with m = 10. K = 10. What is 10 mod 20?'
+          : 'Slots now go 0–19. What is 10 mod 20?';
+        renderTaskStrip();
+      } else {
+        await runStep4Rehash("Here's how:", state.epoch);
+      }
+    }
+  }
+
+  // ---- Step 5 Handlers ----
+  async function animateStep5UnlinkBertta(tag, epoch) {
+    state.isAnimating = true;
+    state.outlineRows = [1];
+    state.taskText = "Watch: Bob's next arrow skips Bertta to null.";
+    state.bypassArrow = { slot: 1, from: 0 };
+    state.fadingNode = { slot: 1, index: 1 };
+    renderAll();
+
+    if (!(await sleep(750, epoch))) return;
+
+    state.table[1].splice(1, 1);
+    state.bypassArrow = null;
+    state.fadingNode = null;
+    state.s5Q = 4;
+    state.s5RulesFilled = 4;
+    state.s5WrongCount = 0;
+    state.stepDone[5] = true;
+    state.isAnimating = false;
+    state.feedbackTag = tag;
+    state.feedbackText = "Bob's next arrow skips Bertta to null. Rule 4 added.";
+    state.taskText = 'All done: your 4 rules are in the card below.';
+    renderAll();
+  }
+
+  async function onStep5Answer(val) {
+    if (state.step !== 5 || state.isAnimating) return;
+
+    if (state.s5Q === 1) {
+      if (val === 2) {
+        state.s5Q = 2;
+        state.s5WrongCount = 0;
+        state.s5RulesFilled = 2;
+        state.outlineRows = [];
+        const stats = computeTableStats(state.table);
+        state.ruleText = 'Rule: load factor = n ÷ m.';
+        state.feedbackTag = 'Right!';
+        state.feedbackText = 'Slot 1 is Bob → Bertta (2nd check). Rule 2 added.';
+        state.taskText = `Your turn: with Bob, n = ${stats.n} and m = ${stats.m}. What is the load factor?`;
+        renderAll();
+      } else {
+        state.s5WrongCount += 1;
+        if (state.s5WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'Bob was added in front of Bertta.';
+          renderTaskStrip();
+        } else {
+          state.s5Q = 2;
+          state.s5WrongCount = 0;
+          state.s5RulesFilled = 2;
+          state.outlineRows = [];
+          const stats = computeTableStats(state.table);
+          state.ruleText = 'Rule: load factor = n ÷ m.';
+          state.feedbackTag = "Here's how:";
+          state.feedbackText = 'Slot 1 is Bob → Bertta: Bob (✗), Bertta (✓) = 2. Rule 2 added.';
+          state.taskText = `Your turn: with Bob, n = ${stats.n} and m = ${stats.m}. What is the load factor?`;
+          renderAll();
+        }
+      }
+    } else if (state.s5Q === 2) {
+      const stats = computeTableStats(state.table);
+      if (val === stats.lf) {
+        state.s5Q = 3;
+        state.s5WrongCount = 0;
+        state.s5RulesFilled = 3;
+        state.outlineRows = [1];
+        state.ruleText = 'Rule: to remove a node, the arrow that points to it must skip it.';
+        state.feedbackTag = 'Right!';
+        state.feedbackText = `${stats.n} ÷ ${stats.m} = ${stats.lf}. Rule 3 added.`;
+        state.taskText = 'Your turn: remove("Bertta"). Which arrow changes?';
+        renderAll();
+      } else {
+        state.s5WrongCount += 1;
+        if (state.s5WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = `0.85 was before Bob. Divide ${stats.n} by ${stats.m}.`;
+          renderTaskStrip();
+        } else {
+          state.s5Q = 3;
+          state.s5WrongCount = 0;
+          state.s5RulesFilled = 3;
+          state.outlineRows = [1];
+          state.ruleText = 'Rule: to remove a node, the arrow that points to it must skip it.';
+          state.feedbackTag = "Here's how:";
+          state.feedbackText = `${stats.n} ÷ ${stats.m} = ${stats.lf}. Rule 3 added.`;
+          state.taskText = 'Your turn: remove("Bertta"). Which arrow changes?';
+          renderAll();
+        }
+      }
+    } else if (state.s5Q === 3) {
+      if (val === "Bob's next") {
+        await animateStep5UnlinkBertta('Right!', state.epoch);
+      } else {
+        state.s5WrongCount += 1;
+        if (state.s5WrongCount === 1) {
+          state.feedbackTag = 'Try again:';
+          state.feedbackText = 'Which node comes right before Bertta?';
+          renderTaskStrip();
+        } else {
+          await animateStep5UnlinkBertta("Here's how:", state.epoch);
+        }
+      }
+    }
+  }
+
+  // ---- Wire Controls & ResizeObserver ----
+  els.btnRestart.addEventListener('click', restartCurrentStep);
+  els.btnBack.addEventListener('click', () => {
+    if (state.step > 1) goToStep(state.step - 1);
+  });
+  els.btnNext.addEventListener('click', () => {
+    if (state.step < 5 && state.stepDone[state.step]) goToStep(state.step + 1);
+  });
+
+  let lastObservedWidth = getContainerWidth();
+  let resizeRaf = 0;
+  function handleContainerResize() {
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      const w = getContainerWidth();
+      if (w !== lastObservedWidth) {
+        lastObservedWidth = w;
+        renderAll();
+      }
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(handleContainerResize);
+    ro.observe(els.app);
+  }
+  window.addEventListener('resize', handleContainerResize);
+
+  initFreshStep(1);
+})();
+</script>
+</body>
+</html>
