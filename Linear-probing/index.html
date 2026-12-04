@@ -1,0 +1,2592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linear probing and "removed" markers</title>
+<style>
+  :root {
+    color-scheme: only light;
+    --bg: #ECECE8;
+    --surface: #FFFFFF;
+    --surface-alt: #F7F7F3;
+    --border: #C8C7C0;
+    --ink: #24272A;
+    --ink-muted: #4E545D;
+    --action: #F0BE1E;
+    --probe: #E06A1F;
+    --probe-text: #B34B0B;
+    --success: #2F8A50;
+    --success-text: #23703F;
+    --removed: #6E7580;
+    --alert: #C2362F;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+    --tap-min: 44px;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, input, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 8px 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Header */
+  .topbar {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  .title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .step-pill {
+    background: var(--ink);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .btn {
+    min-height: var(--tap-min);
+    min-width: var(--tap-min);
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 2px solid var(--ink);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 140ms ease, transform 120ms ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--surface-alt);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--action);
+    color: var(--ink);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #E2B118;
+  }
+
+  .btn-compact {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 0.86rem;
+  }
+
+  .btn-pulse {
+    animation: pulseOutline 1.4s ease-in-out infinite;
+    box-shadow: 0 0 0 3px var(--action);
+  }
+
+  @keyframes pulseOutline {
+    0%, 100% { box-shadow: 0 0 0 2px var(--action); }
+    50% { box-shadow: 0 0 0 5px var(--action); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn-pulse, .slot-pulse {
+      animation: none !important;
+    }
+    * {
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* Unified task strip: 1. Rule, 2. Feedback, 3. Task, 4. Answers */
+  .task-strip {
+    order: 2;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-left: 8px solid var(--action);
+    border-radius: 10px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .task-strip.is-ok {
+    border-left-color: var(--success);
+    background: #F4FBF6;
+  }
+
+  .task-strip.is-hint {
+    border-left-color: var(--probe);
+    background: #FEF7F2;
+  }
+
+  .task-strip.is-alert {
+    border-left-color: var(--alert);
+    background: #FDF3F2;
+  }
+
+  .strip-rule {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  .strip-feedback {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--ink);
+  }
+
+  .feedback-tag {
+    font-weight: 800;
+    margin-right: 6px;
+  }
+
+  .task-strip.is-ok .feedback-tag { color: var(--success-text); }
+  .task-strip.is-hint .feedback-tag { color: var(--probe-text); }
+  .task-strip.is-alert .feedback-tag { color: var(--alert); }
+
+  .strip-task {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .strip-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+  }
+
+  /* Main content container */
+  #step-content {
+    order: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 10px;
+    min-width: 0;
+  }
+
+  .diagram-block {
+    order: 3;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .example-heading {
+    margin: 0 0 6px;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  svg.diagram-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+
+  .slot-hit {
+    cursor: pointer;
+  }
+
+  .slot-hit[aria-disabled="true"] {
+    cursor: default;
+  }
+
+  .slot-pulse {
+    animation: slotPulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes slotPulse {
+    0%, 100% { stroke-width: 3.5px; }
+    50% { stroke-width: 6px; }
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    margin-top: 6px;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Static In Java card */
+  .code-card {
+    order: 5;
+  }
+
+  .code-heading {
+    margin: 0 0 6px;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .code-panel {
+    background: #1E2124;
+    color: #F3F3EF;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.45;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  /* Footer nav */
+  .nav-footer {
+    order: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Step 4 specific */
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .slider-row[hidden] {
+    display: none;
+  }
+
+  .slider-row input[type="range"] {
+    flex: 1 1 180px;
+    min-height: 44px;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+
+  .cluster-readout {
+    margin-top: 6px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--probe-text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cluster-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: var(--probe);
+    border: 2px solid var(--ink);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .single-metric {
+    margin-top: 8px;
+    background: var(--surface-alt);
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .rehash-banner {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 2px solid var(--alert);
+    background: #FCEAE9;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .step4-note {
+    margin-top: 8px;
+    font-size: 0.9rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  /* Step 5 rules card */
+  .rules-title {
+    margin: 0 0 8px;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .rules-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rules-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--surface-alt);
+    font-size: 0.93rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  .rules-item.is-filled {
+    border-color: var(--success);
+    background: #E8F5EC;
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .chaining-note {
+    margin-top: 8px;
+    font-size: 0.88rem;
+    color: var(--ink-muted);
+  }
+
+  /* Compact phone landscape (e.g. 568x320, 844x390) */
+  @media (max-height: 440px) and (orientation: landscape) {
+    .app {
+      padding: 3px 8px 5px;
+      gap: 3px;
+    }
+    .topbar {
+      order: 1;
+      padding: 2px 8px;
+    }
+    .step-title {
+      font-size: 0.9rem;
+    }
+    .btn {
+      min-height: 44px;
+      padding: 4px 10px;
+      font-size: 0.82rem;
+    }
+    .task-strip {
+      order: 2;
+      padding: 3px 8px;
+      gap: 2px;
+    }
+    .strip-rule, .strip-feedback, .strip-task {
+      font-size: 0.8rem;
+      line-height: 1.22;
+    }
+    #step-content {
+      display: contents;
+    }
+    .diagram-block {
+      order: 3;
+      padding: 4px 8px;
+    }
+    .diagram-block svg.diagram-svg {
+      max-height: 142px;
+      width: auto;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .legend {
+      display: none;
+    }
+    .nav-footer {
+      order: 4;
+    }
+    .code-card {
+      order: 5;
+      padding: 5px 8px;
+    }
+    .code-panel {
+      font-size: 0.74rem;
+      padding: 5px 6px;
+      line-height: 1.3;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="app" id="app">
+  <header class="topbar">
+    <div class="title-group">
+      <span class="step-pill" id="step-pill">1 / 5</span>
+      <h1 class="step-title" id="step-title">Taken? Try the next slot</h1>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn btn-compact" id="btn-reset">Restart step</button>
+    </div>
+  </header>
+
+  <section class="task-strip" id="task-strip" aria-live="polite" aria-atomic="true">
+    <p class="strip-rule" id="strip-rule"></p>
+    <p class="strip-feedback" id="strip-feedback" hidden></p>
+    <p class="strip-task" id="strip-task"></p>
+    <div class="strip-actions" id="strip-actions" hidden></div>
+  </section>
+
+  <section id="step-content"></section>
+
+  <nav class="nav-footer" aria-label="Step navigation">
+    <button type="button" class="btn" id="btn-back">Back</button>
+    <button type="button" class="btn btn-primary" id="btn-next" disabled>Next</button>
+  </nav>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const M = 10;
+  const REMOVED = { __removed: true };
+  const STEP1_ORDER = ["Antti", "Erja", "Heikki", "Aapeli", "Cecilia", "Bertta", "Gabriel"];
+
+  const COLORS = {
+    bg: "#ECECE8",
+    surface: "#FFFFFF",
+    surfaceAlt: "#F7F7F3",
+    bayFill: "#F7F7F3",
+    border: "#C8C7C0",
+    ink: "#24272A",
+    inkMuted: "#4E545D",
+    action: "#F0BE1E",
+    probe: "#E06A1F",
+    probeText: "#B34B0B",
+    success: "#2F8A50",
+    successText: "#23703F",
+    removed: "#6E7580",
+    alert: "#C2362F"
+  };
+
+  function home(name) {
+    const code = name.trim().toUpperCase().charCodeAt(0) - 65;
+    return ((code % M) + M) % M;
+  }
+
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function sleep(ms) {
+    if (reducedMotion()) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function buildReferenceTable() {
+    const t = Array(M).fill(null);
+    for (const name of STEP1_ORDER) {
+      let i = home(name);
+      while (t[i] !== null) {
+        i = (i + 1) % t.length;
+      }
+      t[i] = name;
+    }
+    return t;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // UI refs
+  const elApp = document.getElementById("app");
+  const elStepPill = document.getElementById("step-pill");
+  const elStepTitle = document.getElementById("step-title");
+  const elTaskStrip = document.getElementById("task-strip");
+  const elStripRule = document.getElementById("strip-rule");
+  const elStripFeedback = document.getElementById("strip-feedback");
+  const elStripTask = document.getElementById("strip-task");
+  const elStripActions = document.getElementById("strip-actions");
+  const elContent = document.getElementById("step-content");
+  const elBtnBack = document.getElementById("btn-back");
+  const elBtnNext = document.getElementById("btn-next");
+  const elBtnReset = document.getElementById("btn-reset");
+
+  const STEP_TITLES = [
+    "Taken? Try the next slot",
+    "Search stops at an empty slot",
+    "Never just empty a slot",
+    "A fuller table means longer searches",
+    "Recap: the four rules"
+  ];
+
+  let currentStep = 0;
+  let animLock = false;
+  let runToken = 0;
+  let stepState = {};
+  let lastLayoutIs2x5 = null;
+
+  function shouldUse2x5(containerWidth) {
+    return containerWidth < 585;
+  }
+
+  function getDiagramContentWidth() {
+    let baseW = elContent.clientWidth;
+    if (!baseW && elApp) {
+      const appCs = getComputedStyle(elApp);
+      const appPad = (parseFloat(appCs.paddingLeft) || 0) + (parseFloat(appCs.paddingRight) || 0);
+      baseW = elApp.clientWidth - appPad;
+    }
+    if (!baseW) baseW = 640;
+
+    const card = elContent.querySelector(".diagram-block");
+    if (card) {
+      const cs = getComputedStyle(card);
+      const horiz = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0)
+                  + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      return Math.max(240, baseW - horiz);
+    }
+    const isLandscape = window.matchMedia && window.matchMedia("(max-height: 440px) and (orientation: landscape)").matches;
+    const fallbackHoriz = isLandscape ? 20 : 24;
+    return Math.max(240, baseW - fallbackHoriz);
+  }
+
+  function checkLayoutResize() {
+    const now2x5 = shouldUse2x5(getDiagramContentWidth());
+    if (now2x5 !== lastLayoutIs2x5) {
+      lastLayoutIs2x5 = now2x5;
+      if (currentStep === 0) renderStep1();
+      else if (currentStep === 1) renderStep2();
+      else if (currentStep === 2) renderStep3();
+    }
+  }
+
+  const diagramObserver = typeof ResizeObserver !== "undefined"
+    ? new ResizeObserver(checkLayoutResize)
+    : null;
+  if (diagramObserver) {
+    diagramObserver.observe(elContent);
+  }
+  window.addEventListener("resize", checkLayoutResize);
+
+  // Unified 4-part strip helper: { rule, feedback, tag, kind, task, answers }
+  function setStrip(opts) {
+    const rule = opts.rule || "";
+    const feedback = opts.feedback || "";
+    const tag = opts.tag || "";
+    const kind = opts.kind || "neutral";
+    const task = opts.task || "";
+    const answers = opts.answers || [];
+
+    elStripRule.textContent = rule;
+
+    elTaskStrip.className = "task-strip" + (
+      kind === "ok" ? " is-ok" :
+      kind === "hint" ? " is-hint" :
+      kind === "alert" ? " is-alert" : ""
+    );
+
+    elStripFeedback.innerHTML = "";
+    if (feedback || tag) {
+      if (tag) {
+        const span = document.createElement("span");
+        span.className = "feedback-tag";
+        span.textContent = tag;
+        elStripFeedback.appendChild(span);
+      }
+      if (feedback) {
+        elStripFeedback.appendChild(document.createTextNode(feedback));
+      }
+      elStripFeedback.hidden = false;
+    } else {
+      elStripFeedback.hidden = true;
+    }
+
+    elStripTask.textContent = task;
+
+    elStripActions.innerHTML = "";
+    if (answers.length > 0) {
+      answers.forEach((ans) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-compact";
+        b.textContent = ans.label;
+        b.addEventListener("click", ans.onClick);
+        elStripActions.appendChild(b);
+      });
+      elStripActions.hidden = false;
+    } else {
+      elStripActions.hidden = true;
+    }
+  }
+
+  function clearTransientMarks(s) {
+    s.actionSlot = null;
+    s.successSlot = null;
+    s.autoParkedSlots = [];
+    s.alertSlot = null;
+    s.lostSlot = null;
+    s.dupSlots = null;
+    s.probeMarks = {};
+    s.probePath = [];
+  }
+
+  function setStepDoneUI(isDone) {
+    if (currentStep === 4) {
+      elBtnNext.disabled = true;
+      elBtnNext.classList.remove("btn-pulse");
+      return;
+    }
+    elBtnNext.disabled = !isDone;
+    if (isDone) {
+      elBtnNext.classList.add("btn-pulse");
+    } else {
+      elBtnNext.classList.remove("btn-pulse");
+    }
+  }
+
+  // =========================================================================
+  // SVG Parking Array Renderer (responsive 1x10 or 2x5 based on container width)
+  // =========================================================================
+  function createParkingSVG(state, onSlotClick, containerWidth) {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", "diagram-svg");
+    svg.setAttribute("role", "group");
+    svg.setAttribute("aria-label", "Hash table with 10 parking spots, numbered 0 to 9");
+
+    const use2x5 = shouldUse2x5(containerWidth);
+    lastLayoutIs2x5 = use2x5;
+    const cols = use2x5 ? 5 : 10;
+    const rows = use2x5 ? 2 : 1;
+
+    const cellW = use2x5 ? 88 : 66;
+    const cellH = use2x5 ? 84 : 78;
+    const gapX = use2x5 ? 14 : 10;
+    const gapY = 34;
+    const padX = 14;
+    const padRight = use2x5 ? 24 : 14;
+    const padTop = 38;
+    const padBot = 24;
+
+    const vbW = padX + cols * cellW + (cols - 1) * gapX + padRight;
+    const vbH = padTop + rows * cellH + (rows - 1) * gapY + padBot;
+    svg.setAttribute("viewBox", `0 0 ${vbW} ${vbH}`);
+
+    const defs = document.createElementNS(svgNS, "defs");
+    const pat = document.createElementNS(svgNS, "pattern");
+    pat.setAttribute("id", "removedHatch");
+    pat.setAttribute("width", "10");
+    pat.setAttribute("height", "10");
+    pat.setAttribute("patternUnits", "userSpaceOnUse");
+    pat.setAttribute("patternTransform", "rotate(45)");
+    const patRect = document.createElementNS(svgNS, "rect");
+    patRect.setAttribute("width", "10");
+    patRect.setAttribute("height", "10");
+    patRect.setAttribute("fill", "#E5E7EB");
+    const patLine = document.createElementNS(svgNS, "line");
+    patLine.setAttribute("x1", "0"); patLine.setAttribute("y1", "0");
+    patLine.setAttribute("x2", "0"); patLine.setAttribute("y2", "10");
+    patLine.setAttribute("stroke", COLORS.removed);
+    patLine.setAttribute("stroke-width", "3");
+    patLine.setAttribute("stroke-opacity", "0.45");
+    pat.appendChild(patRect);
+    pat.appendChild(patLine);
+    defs.appendChild(pat);
+
+    const marker = document.createElementNS(svgNS, "marker");
+    marker.setAttribute("id", "probeArrow");
+    marker.setAttribute("viewBox", "0 0 10 10");
+    marker.setAttribute("refX", "7");
+    marker.setAttribute("refY", "5");
+    marker.setAttribute("markerWidth", "5.5");
+    marker.setAttribute("markerHeight", "5.5");
+    marker.setAttribute("orient", "auto-start-reverse");
+    const mPath = document.createElementNS(svgNS, "path");
+    mPath.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+    mPath.setAttribute("fill", COLORS.probe);
+    marker.appendChild(mPath);
+    defs.appendChild(marker);
+
+    const wrapMarker = document.createElementNS(svgNS, "marker");
+    wrapMarker.setAttribute("id", "wrapArrow");
+    wrapMarker.setAttribute("viewBox", "0 0 10 10");
+    wrapMarker.setAttribute("refX", "7");
+    wrapMarker.setAttribute("refY", "5");
+    wrapMarker.setAttribute("markerWidth", "5.5");
+    wrapMarker.setAttribute("markerHeight", "5.5");
+    wrapMarker.setAttribute("orient", "auto-start-reverse");
+    const wPath = document.createElementNS(svgNS, "path");
+    wPath.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+    wPath.setAttribute("fill", COLORS.inkMuted);
+    wrapMarker.appendChild(wPath);
+    defs.appendChild(wrapMarker);
+
+    svg.appendChild(defs);
+
+    function slotPos(idx) {
+      const r = use2x5 ? (idx >= 5 ? 1 : 0) : 0;
+      const c = use2x5 ? (idx % 5) : idx;
+      const x = padX + c * (cellW + gapX);
+      const y = padTop + r * (cellH + gapY);
+      return { x, y, cx: x + cellW / 2, cy: y + cellH / 2 };
+    }
+
+    const p0 = slotPos(0);
+    const p9 = slotPos(9);
+    const topRouteY = 20;
+
+    if (use2x5) {
+      const p4 = slotPos(4);
+      const p5 = slotPos(5);
+      const interRowY = p4.y + cellH + 22;
+      const startX4 = p4.x + cellW - 14;
+      const endX5 = p5.x + 16;
+      const conn = document.createElementNS(svgNS, "path");
+      conn.setAttribute("d", `M ${startX4} ${p4.y + cellH + 2} L ${startX4} ${interRowY} L ${endX5} ${interRowY} L ${endX5} ${p5.y - 4}`);
+      conn.setAttribute("fill", "none");
+      conn.setAttribute("stroke", COLORS.inkMuted);
+      conn.setAttribute("stroke-width", "1.6");
+      conn.setAttribute("stroke-dasharray", "4 3");
+      conn.setAttribute("marker-end", "url(#wrapArrow)");
+      svg.appendChild(conn);
+    }
+
+    const wrapGuide = document.createElementNS(svgNS, "path");
+    if (use2x5) {
+      const outerX = vbW - 10;
+      wrapGuide.setAttribute("d", `M ${p9.x + cellW + 2} ${p9.cy} L ${outerX} ${p9.cy} L ${outerX} ${topRouteY} L ${p0.cx} ${topRouteY} L ${p0.cx} ${p0.y - 4}`);
+    } else {
+      wrapGuide.setAttribute("d", `M ${p9.cx} ${p9.y - 2} L ${p9.cx} ${topRouteY} L ${p0.cx} ${topRouteY} L ${p0.cx} ${p0.y - 4}`);
+    }
+    wrapGuide.setAttribute("fill", "none");
+    wrapGuide.setAttribute("stroke", COLORS.inkMuted);
+    wrapGuide.setAttribute("stroke-width", "1.6");
+    wrapGuide.setAttribute("stroke-dasharray", "4 3");
+    wrapGuide.setAttribute("marker-end", "url(#wrapArrow)");
+    svg.appendChild(wrapGuide);
+
+    const wrapLbl = document.createElementNS(svgNS, "text");
+    wrapLbl.setAttribute("x", String(vbW / 2));
+    wrapLbl.setAttribute("y", "13");
+    wrapLbl.setAttribute("text-anchor", "middle");
+    wrapLbl.setAttribute("font-size", use2x5 ? "12" : "11");
+    wrapLbl.setAttribute("font-weight", "700");
+    wrapLbl.setAttribute("fill", COLORS.inkMuted);
+    wrapLbl.textContent = "wrap 9 → 0";
+    svg.appendChild(wrapLbl);
+
+    // Optional cluster outline (Step 2 after Aino)
+    if (state.clusterRange) {
+      const [cStart, cEnd] = state.clusterRange;
+      const ps = slotPos(cStart);
+      const pe = slotPos(use2x5 ? Math.min(4, cEnd) : cEnd);
+      const box = document.createElementNS(svgNS, "rect");
+      box.setAttribute("x", String(ps.x - 5));
+      box.setAttribute("y", String(ps.y - 6));
+      box.setAttribute("width", String(pe.x + cellW - ps.x + 10));
+      box.setAttribute("height", String(cellH + 12));
+      box.setAttribute("rx", "11");
+      box.setAttribute("fill", "none");
+      box.setAttribute("stroke", COLORS.probe);
+      box.setAttribute("stroke-width", "3");
+      box.setAttribute("stroke-dasharray", "6 4");
+      svg.appendChild(box);
+
+      const cPill = document.createElementNS(svgNS, "rect");
+      const labelPos = slotPos(Math.floor((cStart + Math.min(use2x5 ? 4 : cEnd, cEnd)) / 2));
+      cPill.setAttribute("x", String(labelPos.cx - 32));
+      cPill.setAttribute("y", String(labelPos.y - 16));
+      cPill.setAttribute("width", "64");
+      cPill.setAttribute("height", "18");
+      cPill.setAttribute("rx", "9");
+      cPill.setAttribute("fill", COLORS.probe);
+      svg.appendChild(cPill);
+
+      const cTxt = document.createElementNS(svgNS, "text");
+      cTxt.setAttribute("x", String(labelPos.cx));
+      cTxt.setAttribute("y", String(labelPos.y - 3));
+      cTxt.setAttribute("text-anchor", "middle");
+      cTxt.setAttribute("font-size", "11");
+      cTxt.setAttribute("font-weight", "800");
+      cTxt.setAttribute("fill", "#FFFFFF");
+      cTxt.textContent = "cluster";
+      svg.appendChild(cTxt);
+    }
+
+    for (let i = 0; i < M; i++) {
+      const pos = slotPos(i);
+      const val = state.table[i];
+      const isAction = state.actionSlot === i;
+      const isSuccess = state.successSlot === i;
+      const isAutoParked = state.autoParkedSlots && state.autoParkedSlots.includes(i);
+      const isAlert = state.alertSlot === i;
+      const isLost = state.lostSlot === i;
+      const isDup = state.dupSlots && state.dupSlots.includes(i);
+      const probeStepNum = state.probeMarks ? state.probeMarks[i] : null;
+      const clickable = state.canTapSlots && (!state.allowedSlots || state.allowedSlots.includes(i));
+      const highlightTarget = state.pulseSlot === i;
+
+      const g = document.createElementNS(svgNS, "g");
+      g.setAttribute("class", "slot-hit");
+      g.setAttribute("tabindex", clickable ? "0" : "-1");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-disabled", clickable ? "false" : "true");
+
+      let stateDesc = val === null ? "empty" : val === REMOVED ? "removed marker" : `${val} (home ${home(val)})`;
+      g.setAttribute("aria-label", `Slot ${i}: ${stateDesc}`);
+
+      if (clickable && onSlotClick) {
+        g.addEventListener("click", () => onSlotClick(i));
+        g.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            onSlotClick(i);
+          }
+        });
+      }
+
+      const rect = document.createElementNS(svgNS, "rect");
+      rect.setAttribute("x", String(pos.x));
+      rect.setAttribute("y", String(pos.y));
+      rect.setAttribute("width", String(cellW));
+      rect.setAttribute("height", String(cellH));
+      rect.setAttribute("rx", "8");
+
+      let fill = val === REMOVED ? "url(#removedHatch)" : val !== null ? COLORS.surface : COLORS.bayFill;
+      let stroke = COLORS.ink;
+      let strokeW = "2.2";
+
+      if (isAction) {
+        fill = COLORS.action;
+        stroke = COLORS.ink;
+        strokeW = "3.5";
+      } else if (isSuccess) {
+        fill = "#E4F4EA";
+        stroke = COLORS.success;
+        strokeW = "4";
+      } else if (isAutoParked) {
+        fill = "#F4FBF6";
+        stroke = COLORS.success;
+        strokeW = "3";
+      } else if (isAlert || isLost || isDup) {
+        fill = "#FCEAE9";
+        stroke = COLORS.alert;
+        strokeW = "4";
+      } else if (probeStepNum) {
+        stroke = COLORS.probe;
+        strokeW = "3.2";
+      } else if (highlightTarget) {
+        stroke = COLORS.action;
+        strokeW = "4.5";
+        rect.setAttribute("class", "slot-pulse");
+      }
+
+      if (!clickable && state.dimOthers && !isAction && !isSuccess && !isAutoParked && !isAlert && !isLost && !isDup && !probeStepNum && !highlightTarget) {
+        g.setAttribute("opacity", "0.55");
+      }
+
+      rect.setAttribute("fill", fill);
+      rect.setAttribute("stroke", stroke);
+      rect.setAttribute("stroke-width", strokeW);
+      g.appendChild(rect);
+
+      if (val === REMOVED) {
+        const coneG = document.createElementNS(svgNS, "g");
+        const base = document.createElementNS(svgNS, "rect");
+        base.setAttribute("x", String(pos.cx - 12));
+        base.setAttribute("y", String(pos.cy - 2));
+        base.setAttribute("width", "24");
+        base.setAttribute("height", "5");
+        base.setAttribute("rx", "2");
+        base.setAttribute("fill", COLORS.removed);
+        base.setAttribute("stroke", COLORS.ink);
+        base.setAttribute("stroke-width", "1.2");
+
+        const cone = document.createElementNS(svgNS, "polygon");
+        cone.setAttribute("points", `${pos.cx - 9},${pos.cy - 2} ${pos.cx + 9},${pos.cy - 2} ${pos.cx + 3},${pos.cy - 22} ${pos.cx - 3},${pos.cy - 22}`);
+        cone.setAttribute("fill", COLORS.probe);
+        cone.setAttribute("stroke", COLORS.ink);
+        cone.setAttribute("stroke-width", "1.3");
+
+        const stripe = document.createElementNS(svgNS, "polygon");
+        stripe.setAttribute("points", `${pos.cx - 6.5},${pos.cy - 9} ${pos.cx + 6.5},${pos.cy - 9} ${pos.cx + 5},${pos.cy - 14} ${pos.cx - 5},${pos.cy - 14}`);
+        stripe.setAttribute("fill", "#FFFFFF");
+
+        coneG.appendChild(base);
+        coneG.appendChild(cone);
+        coneG.appendChild(stripe);
+        g.appendChild(coneG);
+
+        const remTxt = document.createElementNS(svgNS, "text");
+        remTxt.setAttribute("x", String(pos.cx));
+        remTxt.setAttribute("y", String(pos.cy + 18));
+        remTxt.setAttribute("text-anchor", "middle");
+        remTxt.setAttribute("font-size", use2x5 ? "14" : "12");
+        remTxt.setAttribute("font-weight", "800");
+        remTxt.setAttribute("fill", COLORS.ink);
+        remTxt.textContent = "removed";
+        g.appendChild(remTxt);
+      } else if (val !== null) {
+        const nameTxt = document.createElementNS(svgNS, "text");
+        nameTxt.setAttribute("x", String(pos.cx));
+        nameTxt.setAttribute("y", String(pos.cy - 4));
+        nameTxt.setAttribute("text-anchor", "middle");
+        const nameSize = use2x5 ? (val.length > 6 ? "16.5" : "18") : (val.length > 6 ? "14.5" : "16");
+        nameTxt.setAttribute("font-size", nameSize);
+        nameTxt.setAttribute("font-weight", "800");
+        nameTxt.setAttribute("fill", COLORS.ink);
+        nameTxt.textContent = val;
+        g.appendChild(nameTxt);
+
+        const pillW = use2x5 ? 48 : 42;
+        const pill = document.createElementNS(svgNS, "rect");
+        pill.setAttribute("x", String(pos.cx - pillW / 2));
+        pill.setAttribute("y", String(pos.cy + 6));
+        pill.setAttribute("width", String(pillW));
+        pill.setAttribute("height", "20");
+        pill.setAttribute("rx", "5");
+        pill.setAttribute("fill", isAction ? "#FFFFFF" : COLORS.surfaceAlt);
+        pill.setAttribute("stroke", COLORS.border);
+        pill.setAttribute("stroke-width", "1.2");
+        g.appendChild(pill);
+
+        const hTxt = document.createElementNS(svgNS, "text");
+        hTxt.setAttribute("x", String(pos.cx));
+        hTxt.setAttribute("y", String(pos.cy + 20));
+        hTxt.setAttribute("text-anchor", "middle");
+        hTxt.setAttribute("font-size", use2x5 ? "12" : "11");
+        hTxt.setAttribute("font-weight", "700");
+        hTxt.setAttribute("fill", COLORS.inkMuted);
+        hTxt.textContent = `h=${home(val)}`;
+        g.appendChild(hTxt);
+      } else {
+        const emptyTxt = document.createElementNS(svgNS, "text");
+        emptyTxt.setAttribute("x", String(pos.cx));
+        emptyTxt.setAttribute("y", String(pos.cy + 5));
+        emptyTxt.setAttribute("text-anchor", "middle");
+        emptyTxt.setAttribute("font-size", use2x5 ? "17" : "15");
+        emptyTxt.setAttribute("font-weight", "600");
+        emptyTxt.setAttribute("fill", isAction ? COLORS.ink : COLORS.inkMuted);
+        emptyTxt.textContent = "—";
+        g.appendChild(emptyTxt);
+      }
+
+      if (probeStepNum) {
+        const bR = 9.5;
+        const bx = pos.x + cellW - 11;
+        const by = pos.y + 11;
+        const badge = document.createElementNS(svgNS, "circle");
+        badge.setAttribute("cx", String(bx));
+        badge.setAttribute("cy", String(by));
+        badge.setAttribute("r", String(bR));
+        badge.setAttribute("fill", COLORS.probe);
+        badge.setAttribute("stroke", "#FFFFFF");
+        badge.setAttribute("stroke-width", "1.5");
+        g.appendChild(badge);
+
+        const bTxt = document.createElementNS(svgNS, "text");
+        bTxt.setAttribute("x", String(bx));
+        bTxt.setAttribute("y", String(by + 3.8));
+        bTxt.setAttribute("text-anchor", "middle");
+        bTxt.setAttribute("font-size", "10.5");
+        bTxt.setAttribute("font-weight", "800");
+        bTxt.setAttribute("fill", "#FFFFFF");
+        bTxt.textContent = String(probeStepNum);
+        g.appendChild(bTxt);
+      }
+
+      if (isSuccess) {
+        const tag = document.createElementNS(svgNS, "rect");
+        tag.setAttribute("x", String(pos.cx - 18));
+        tag.setAttribute("y", String(pos.y - 10));
+        tag.setAttribute("width", "36");
+        tag.setAttribute("height", "18");
+        tag.setAttribute("rx", "9");
+        tag.setAttribute("fill", COLORS.successText);
+        g.appendChild(tag);
+        const t = document.createElementNS(svgNS, "text");
+        t.setAttribute("x", String(pos.cx));
+        t.setAttribute("y", String(pos.y + 3));
+        t.setAttribute("text-anchor", "middle");
+        t.setAttribute("font-size", "11");
+        t.setAttribute("font-weight", "800");
+        t.setAttribute("fill", "#FFFFFF");
+        t.textContent = "OK";
+        g.appendChild(t);
+      } else if (isLost || isDup) {
+        const label = isDup ? "DUP!" : "LOST!";
+        const tag = document.createElementNS(svgNS, "rect");
+        tag.setAttribute("x", String(pos.cx - 24));
+        tag.setAttribute("y", String(pos.y - 10));
+        tag.setAttribute("width", "48");
+        tag.setAttribute("height", "18");
+        tag.setAttribute("rx", "9");
+        tag.setAttribute("fill", COLORS.alert);
+        g.appendChild(tag);
+        const t = document.createElementNS(svgNS, "text");
+        t.setAttribute("x", String(pos.cx));
+        t.setAttribute("y", String(pos.y + 3));
+        t.setAttribute("text-anchor", "middle");
+        t.setAttribute("font-size", "11");
+        t.setAttribute("font-weight", "800");
+        t.setAttribute("fill", "#FFFFFF");
+        t.textContent = label;
+        g.appendChild(t);
+      } else if (isAlert) {
+        const tag = document.createElementNS(svgNS, "rect");
+        tag.setAttribute("x", String(pos.cx - 24));
+        tag.setAttribute("y", String(pos.y - 10));
+        tag.setAttribute("width", "48");
+        tag.setAttribute("height", "18");
+        tag.setAttribute("rx", "9");
+        tag.setAttribute("fill", COLORS.alert);
+        g.appendChild(tag);
+        const t = document.createElementNS(svgNS, "text");
+        t.setAttribute("x", String(pos.cx));
+        t.setAttribute("y", String(pos.y + 3));
+        t.setAttribute("text-anchor", "middle");
+        t.setAttribute("font-size", "11");
+        t.setAttribute("font-weight", "800");
+        t.setAttribute("fill", "#FFFFFF");
+        t.textContent = "STOP";
+        g.appendChild(t);
+      }
+
+      const idxTxt = document.createElementNS(svgNS, "text");
+      idxTxt.setAttribute("x", String(pos.cx));
+      idxTxt.setAttribute("y", String(pos.y + cellH + 15));
+      idxTxt.setAttribute("text-anchor", "middle");
+      idxTxt.setAttribute("font-size", use2x5 ? "14" : "13");
+      idxTxt.setAttribute("font-weight", "800");
+      idxTxt.setAttribute("fill", COLORS.ink);
+      idxTxt.textContent = String(i);
+      g.appendChild(idxTxt);
+
+      svg.appendChild(g);
+    }
+
+    const path = state.probePath || [];
+    for (let k = 0; k < path.length - 1; k++) {
+      const fromIdx = path[k];
+      const toIdx = path[k + 1];
+      const a = slotPos(fromIdx);
+      const b = slotPos(toIdx);
+
+      if (Math.floor(fromIdx / cols) === Math.floor(toIdx / cols) && toIdx === fromIdx + 1) {
+        const arr = document.createElementNS(svgNS, "line");
+        arr.setAttribute("x1", String(a.x + cellW + 1));
+        arr.setAttribute("y1", String(a.cy));
+        arr.setAttribute("x2", String(b.x - 2));
+        arr.setAttribute("y2", String(b.cy));
+        arr.setAttribute("stroke", COLORS.probe);
+        arr.setAttribute("stroke-width", "3");
+        arr.setAttribute("marker-end", "url(#probeArrow)");
+        svg.appendChild(arr);
+      } else if (use2x5 && fromIdx === 4 && toIdx === 5) {
+        const interRowY = a.y + cellH + 22;
+        const startX = a.x + cellW - 14;
+        const endX = b.x + 16;
+        const arr = document.createElementNS(svgNS, "path");
+        arr.setAttribute("d", `M ${startX} ${a.y + cellH + 2} L ${startX} ${interRowY} L ${endX} ${interRowY} L ${endX} ${b.y - 3}`);
+        arr.setAttribute("fill", "none");
+        arr.setAttribute("stroke", COLORS.probe);
+        arr.setAttribute("stroke-width", "3");
+        arr.setAttribute("marker-end", "url(#probeArrow)");
+        svg.appendChild(arr);
+      } else if (fromIdx === 9 && toIdx === 0) {
+        const arr = document.createElementNS(svgNS, "path");
+        if (use2x5) {
+          const outerX = vbW - 10;
+          arr.setAttribute("d", `M ${a.x + cellW + 2} ${a.cy} L ${outerX} ${a.cy} L ${outerX} ${topRouteY} L ${b.cx} ${topRouteY} L ${b.cx} ${b.y - 3}`);
+        } else {
+          arr.setAttribute("d", `M ${a.cx} ${a.y - 2} L ${a.cx} ${topRouteY} L ${b.cx} ${topRouteY} L ${b.cx} ${b.y - 3}`);
+        }
+        arr.setAttribute("fill", "none");
+        arr.setAttribute("stroke", COLORS.probe);
+        arr.setAttribute("stroke-width", "3");
+        arr.setAttribute("marker-end", "url(#probeArrow)");
+        svg.appendChild(arr);
+      }
+    }
+
+    return svg;
+  }
+
+  function renderStaticJavaCard(headingText, lines) {
+    const codeCard = document.createElement("div");
+    codeCard.className = "card code-card";
+    const h = document.createElement("h2");
+    h.className = "code-heading";
+    h.textContent = headingText;
+    const pre = document.createElement("pre");
+    pre.className = "code-panel";
+    pre.textContent = lines.join("\n");
+    codeCard.appendChild(h);
+    codeCard.appendChild(pre);
+    return codeCard;
+  }
+
+  function makeLegendSwatch(kind) {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const s = document.createElementNS(svgNS, "svg");
+    s.setAttribute("width", "18");
+    s.setAttribute("height", "18");
+    s.setAttribute("viewBox", "0 0 18 18");
+    s.setAttribute("aria-hidden", "true");
+
+    if (kind === "action") {
+      s.innerHTML = `<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="${COLORS.action}" stroke="${COLORS.ink}" stroke-width="2"/>`;
+    } else if (kind === "passed") {
+      s.innerHTML = `<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="${COLORS.surface}" stroke="${COLORS.probe}" stroke-width="2.2"/>` +
+        `<circle cx="13" cy="5" r="2.6" fill="${COLORS.probe}"/>`;
+    } else if (kind === "success") {
+      s.innerHTML = `<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="#E4F4EA" stroke="${COLORS.success}" stroke-width="2.2"/>`;
+    } else if (kind === "removed") {
+      s.innerHTML = `<defs><pattern id="legHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+        `<rect width="5" height="5" fill="#E5E7EB"/><line x1="0" y1="0" x2="0" y2="5" stroke="${COLORS.removed}" stroke-width="1.8" stroke-opacity="0.5"/>` +
+        `</pattern></defs>` +
+        `<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="url(#legHatch)" stroke="${COLORS.ink}" stroke-width="1.5"/>` +
+        `<polygon points="5,14 13,14 10.5,4.5 7.5,4.5" fill="${COLORS.probe}" stroke="${COLORS.ink}" stroke-width="1"/>`;
+    } else if (kind === "alert") {
+      s.innerHTML = `<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="#FCEAE9" stroke="${COLORS.alert}" stroke-width="2.2"/>`;
+    }
+    return s;
+  }
+
+  function renderLegend(kinds) {
+    const labels = {
+      action: "Looking here now",
+      passed: "Passed slot",
+      success: "Parked / found",
+      removed: "Removed marker",
+      alert: "Stopped / lost"
+    };
+    const div = document.createElement("div");
+    div.className = "legend";
+    kinds.forEach((k) => {
+      const item = document.createElement("span");
+      item.className = "legend-item";
+      item.appendChild(makeLegendSwatch(k));
+      item.appendChild(document.createTextNode(labels[k]));
+      div.appendChild(item);
+    });
+    return div;
+  }
+
+  // =========================================================================
+  // STEP 1: "Taken? Try the next slot"
+  // =========================================================================
+  const STEP1_CODE = [
+    "int i = home(x);                 // home slot",
+    "while (table[i] != null)         // taken?",
+    "    i = (i + 1) % table.length;  // next slot, wrap around",
+    "table[i] = x;"
+  ];
+
+  const STEP1_RULE = "Rule: Each name has a home slot (first letter: A=0, B=1, C=2, …). If it's taken, try the next slot to the right.";
+  const STEP1_WRAP_RULE = "Rule: After the last slot (9), wrap around to slot 0.";
+  const STEP1_STUDENT_NAMES = ["Antti", "Aapeli", "Bertta"];
+
+  function initStep1() {
+    stepState = {
+      table: Array(M).fill(null),
+      stageIdx: 0, // 0: Antti, 1: Aapeli, 2: Bertta, 3: Jenni wrap, 4: done
+      wrongTries: 0,
+      actionSlot: null,
+      successSlot: null,
+      autoParkedSlots: [],
+      alertSlot: null,
+      lostSlot: null,
+      dupSlots: null,
+      probeMarks: {},
+      probePath: [],
+      canTapSlots: true,
+      pulseSlot: null,
+      isSeparateWrapCard: false
+    };
+    setStepDoneUI(false);
+    setStrip({
+      rule: STEP1_RULE,
+      task: "Your turn: tap the slot where Antti (home 0) parks."
+    });
+    renderStep1();
+  }
+
+  function computeInsertTarget(tbl, name) {
+    let i = home(name);
+    while (tbl[i] !== null) {
+      i = (i + 1) % tbl.length;
+    }
+    return i;
+  }
+
+  function renderStep1() {
+    const s = stepState;
+    elContent.innerHTML = "";
+    s.canTapSlots = !animLock && s.stageIdx < 4;
+
+    const diagCard = document.createElement("div");
+    diagCard.className = "card diagram-block";
+    if (s.isSeparateWrapCard) {
+      const h = document.createElement("h2");
+      h.className = "example-heading";
+      h.textContent = "Separate example: a different table";
+      diagCard.appendChild(h);
+    }
+    diagCard.appendChild(createParkingSVG(s, onStep1Tap, getDiagramContentWidth()));
+    diagCard.appendChild(renderLegend(["action", "passed", "success"]));
+    elContent.appendChild(diagCard);
+
+    if (s.stageIdx === 4) {
+      elContent.appendChild(renderStaticJavaCard("In Java", STEP1_CODE));
+    }
+  }
+
+  async function animateStep1Student(name, fromHint, token) {
+    const s = stepState;
+    animLock = true;
+    s.canTapSlots = false;
+    clearTransientMarks(s);
+
+    setStrip({
+      rule: s.stageIdx === 3 ? STEP1_WRAP_RULE : STEP1_RULE,
+      task: `Watch: ${name} starts at home ${home(name)}…`
+    });
+
+    let i = home(name);
+    let stepNum = 0;
+    s.actionSlot = i;
+    renderStep1();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    while (s.table[i] !== null) {
+      stepNum++;
+      s.probeMarks[i] = stepNum;
+      s.probePath.push(i);
+      renderStep1();
+      await sleep(720);
+      if (token !== runToken) return;
+
+      i = (i + 1) % s.table.length;
+      s.actionSlot = i;
+      renderStep1();
+      await sleep(740);
+      if (token !== runToken) return;
+    }
+
+    stepNum++;
+    s.probeMarks[i] = stepNum;
+    s.probePath.push(i);
+    s.table[i] = name;
+    s.actionSlot = null;
+    s.successSlot = i;
+
+    const tag = fromHint ? "Here's how:" : "Right!";
+    const kind = fromHint ? "neutral" : "ok";
+
+    if (s.stageIdx === 0) {
+      // Antti parked -> instantly place Erja (4) and Heikki (7)
+      s.table[4] = "Erja";
+      s.table[7] = "Heikki";
+      s.autoParkedSlots = [4, 7];
+      s.stageIdx = 1;
+      s.wrongTries = 0;
+      animLock = false;
+      setStrip({
+        rule: STEP1_RULE,
+        feedback: "Antti's home slot 0 was free. Erja and Heikki also went straight into their free home slots (4 and 7).",
+        tag,
+        kind,
+        task: "Your turn: tap the slot where Aapeli (home 0) parks."
+      });
+      renderStep1();
+    } else if (s.stageIdx === 1) {
+      // Aapeli parked -> instantly place Cecilia (2)
+      s.table[2] = "Cecilia";
+      s.autoParkedSlots = [2];
+      s.stageIdx = 2;
+      s.wrongTries = 0;
+      animLock = false;
+      setStrip({
+        rule: STEP1_RULE,
+        feedback: "Slot 0 was taken, so Aapeli moved one slot right, to slot 1. Each slot we look at is called a probe: that took 2 probes. Cecilia went straight into her free home slot 2.",
+        tag,
+        kind,
+        task: "Your turn: tap the slot where Bertta (home 1) parks."
+      });
+      renderStep1();
+    } else if (s.stageIdx === 2) {
+      // Bertta parked -> instantly place Gabriel (6), then switch to separate wrap card
+      s.table[6] = "Gabriel";
+      clearTransientMarks(s);
+      s.table = Array(M).fill(null);
+      s.table[9] = "Juho";
+      s.isSeparateWrapCard = true;
+      s.stageIdx = 3;
+      s.wrongTries = 0;
+      animLock = false;
+      setStrip({
+        rule: STEP1_WRAP_RULE,
+        feedback: "Slots 1 and 2 were taken, so Bertta walked on to slot 3 (3 probes). Gabriel went straight into his free home slot 6.",
+        tag,
+        kind,
+        task: "Your turn: Jenni's home is 9, but Juho is there. Tap the slot Jenni tries next."
+      });
+      renderStep1();
+    } else if (s.stageIdx === 3) {
+      // Jenni wrapped to 0 -> Step done
+      s.stageIdx = 4;
+      s.wrongTries = 0;
+      animLock = false;
+      setStepDoneUI(true);
+      setStrip({
+        rule: STEP1_WRAP_RULE,
+        feedback: "There is no slot 10: (9 + 1) % 10 = 0, so we wrap around to slot 0.",
+        tag,
+        kind,
+        task: "Step done: press Next."
+      });
+      renderStep1();
+    }
+  }
+
+  function onStep1Tap(slot) {
+    if (animLock) return;
+    const s = stepState;
+    if (s.stageIdx >= 4) return;
+
+    // Clear old marks only when the student makes the next tap
+    clearTransientMarks(s);
+
+    if (s.stageIdx < 3) {
+      const curName = STEP1_STUDENT_NAMES[s.stageIdx];
+      const h = home(curName);
+      const target = computeInsertTarget(s.table, curName);
+      if (slot === target) {
+        animateStep1Student(curName, false, runToken);
+      } else {
+        s.wrongTries++;
+        if (s.wrongTries >= 2) {
+          animateStep1Student(curName, true, runToken);
+        } else {
+          const hint = s.table[h] === null
+            ? `${curName}'s home slot (${h}) is free, so tap slot ${h}.`
+            : `Start at home slot ${h}. It is taken, so move right until a free slot.`;
+          setStrip({
+            rule: STEP1_RULE,
+            feedback: hint,
+            tag: "Try again:",
+            kind: "hint",
+            task: `Your turn: tap the slot where ${curName} (home ${h}) parks.`
+          });
+          renderStep1();
+        }
+      }
+    } else if (s.stageIdx === 3) {
+      if (slot === 0) {
+        animateStep1Student("Jenni", false, runToken);
+      } else {
+        s.wrongTries++;
+        if (s.wrongTries >= 2) {
+          animateStep1Student("Jenni", true, runToken);
+        } else {
+          setStrip({
+            rule: STEP1_WRAP_RULE,
+            feedback: "There is no slot 10. Where does the row start again?",
+            tag: "Try again:",
+            kind: "hint",
+            task: "Your turn: Jenni's home is 9, but Juho is there. Tap the slot Jenni tries next."
+          });
+          renderStep1();
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 2: "Search stops at an empty slot"
+  // =========================================================================
+  const STEP2_CODE = [
+    "int i = home(x);",
+    "while (table[i] != null) {",
+    "    if (table[i].equals(x)) return true;",
+    "    i = (i + 1) % table.length;",
+    "}",
+    "return false;"
+  ];
+
+  const STEP2_RULE = "Rule: Search walks like adding: start at the home slot and walk right. Stop when you find the name or reach an empty slot.";
+
+  const STEP2_SEARCHES = [
+    { name: "Bertta", expectedStop: 3, probes: 3, found: true },
+    { name: "Daniel", expectedStop: 5, probes: 3, found: false },
+    { name: "Aino",   expectedStop: 5, probes: 6, found: false }
+  ];
+
+  function initStep2() {
+    stepState = {
+      table: buildReferenceTable(),
+      searchIdx: 0,
+      wrongTries: 0,
+      done: false,
+      actionSlot: null,
+      successSlot: null,
+      autoParkedSlots: [],
+      alertSlot: null,
+      lostSlot: null,
+      dupSlots: null,
+      clusterRange: null,
+      probeMarks: {},
+      probePath: [],
+      canTapSlots: true
+    };
+    setStepDoneUI(false);
+    setStrip({
+      rule: STEP2_RULE,
+      task: "Your turn: searching for Bertta (home 1). Tap the slot where the search stops."
+    });
+    renderStep2();
+  }
+
+  function renderStep2() {
+    const s = stepState;
+    elContent.innerHTML = "";
+    s.canTapSlots = !animLock && !s.done;
+
+    const diagCard = document.createElement("div");
+    diagCard.className = "card diagram-block";
+    diagCard.appendChild(createParkingSVG(s, onStep2Tap, getDiagramContentWidth()));
+    diagCard.appendChild(renderLegend(["action", "passed", "success", "alert"]));
+    elContent.appendChild(diagCard);
+
+    if (s.done) {
+      elContent.appendChild(renderStaticJavaCard("In Java", STEP2_CODE));
+    }
+  }
+
+  async function animateStep2Search(q, fromHint, token) {
+    const s = stepState;
+    animLock = true;
+    s.canTapSlots = false;
+    clearTransientMarks(s);
+
+    setStrip({
+      rule: STEP2_RULE,
+      task: `Watch: searching for ${q.name} from home ${home(q.name)}…`
+    });
+
+    let i = home(q.name);
+    let stepNum = 0;
+    s.actionSlot = i;
+    renderStep2();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    while (s.table[i] !== null) {
+      stepNum++;
+      s.probeMarks[i] = stepNum;
+      s.probePath.push(i);
+      renderStep2();
+      await sleep(700);
+      if (token !== runToken) return;
+
+      if (s.table[i] === q.name) {
+        s.actionSlot = null;
+        s.successSlot = i;
+        break;
+      }
+
+      i = (i + 1) % s.table.length;
+      s.actionSlot = i;
+      renderStep2();
+      await sleep(740);
+      if (token !== runToken) return;
+    }
+
+    if (!q.found) {
+      stepNum++;
+      s.probeMarks[i] = stepNum;
+      s.probePath.push(i);
+      s.actionSlot = null;
+      s.alertSlot = i;
+    }
+
+    const tag = fromHint ? "Here's how:" : "Right!";
+    const kind = fromHint ? "neutral" : "ok";
+    const finishedIdx = s.searchIdx;
+    s.searchIdx++;
+    s.wrongTries = 0;
+    animLock = false;
+
+    if (finishedIdx === 0) {
+      setStrip({
+        rule: STEP2_RULE,
+        feedback: "Found Bertta in slot 3 after 3 probes.",
+        tag,
+        kind,
+        task: "Your turn: searching for Daniel (home 3). Tap the slot where the search stops."
+      });
+    } else if (finishedIdx === 1) {
+      setStrip({
+        rule: STEP2_RULE,
+        feedback: "Slot 5 is empty, so Daniel is not in the table. If he had been added, he would have parked here at the latest.",
+        tag,
+        kind,
+        task: "Your turn: searching for Aino (home 0). Tap the slot where the search stops."
+      });
+    } else {
+      s.clusterRange = [0, 4];
+      s.done = true;
+      setStepDoneUI(true);
+      setStrip({
+        rule: STEP2_RULE,
+        feedback: "That took 6 probes. Slots 0–4 are one long row of full slots, called a cluster. Searches that land in a cluster get slow.",
+        tag,
+        kind,
+        task: "Step done: press Next."
+      });
+    }
+    renderStep2();
+  }
+
+  function onStep2Tap(slot) {
+    if (animLock || stepState.done) return;
+    const s = stepState;
+    const q = STEP2_SEARCHES[s.searchIdx];
+    const h = home(q.name);
+
+    clearTransientMarks(s);
+
+    if (slot === q.expectedStop) {
+      animateStep2Search(q, false, runToken);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep2Search(q, true, runToken);
+      } else {
+        setStrip({
+          rule: STEP2_RULE,
+          feedback: `Start at home ${h} (${s.table[h] || "empty"}). Search walks right until it finds "${q.name}" or an empty slot.`,
+          tag: "Try again:",
+          kind: "hint",
+          task: `Your turn: searching for ${q.name} (home ${h}). Tap the slot where the search stops.`
+        });
+        renderStep2();
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 3: "Never just empty a slot"
+  // =========================================================================
+  const STEP3_ADD_CODE = [
+    "int i = home(x);",
+    "int firstFree = -1;",
+    "while (table[i] != null) {",
+    "    if (table[i] == REMOVED) {",
+    "        if (firstFree == -1) firstFree = i;   // remember the first marker",
+    "    } else if (table[i].equals(x)) {",
+    "        return false;                          // already there",
+    "    }",
+    "    i = (i + 1) % table.length;",
+    "}",
+    "if (firstFree == -1) firstFree = i;            // no marker passed: use the empty slot",
+    "table[firstFree] = x;",
+    "return true;"
+  ];
+
+  const STEP3_RULE_EMPTY = "Rule: Search stops at the first empty slot.";
+  const STEP3_RULE_CONE = "Rule: Search stops only at an empty slot. It walks past a removed marker (cone).";
+  const STEP3_RULE_ADD = "Rule: Add first walks to an empty slot to check the name isn't already there, then parks in the first cone or empty slot it passed.";
+
+  // Sub-stages:
+  // 'remove_naive' -> tap slot 2
+  // 'predict_lost' -> Yes / No
+  // 'choose_marker' -> Nothing (empty) / A 'removed' marker
+  // 'predict_ok' -> tap slot 3
+  // 'dup_question' -> Park Bertta in slot 2 right away / First walk on and check that Bertta isn't already there
+  // 'reuse_celia' -> tap slot 2
+  // 'done'
+  function initStep3() {
+    stepState = {
+      table: buildReferenceTable(),
+      stage: "remove_naive",
+      wrongTries: 0,
+      actionSlot: null,
+      successSlot: null,
+      autoParkedSlots: [],
+      alertSlot: null,
+      lostSlot: null,
+      dupSlots: null,
+      probeMarks: {},
+      probePath: [],
+      canTapSlots: true,
+      allowedSlots: [2],
+      pulseSlot: 2,
+      dimOthers: true
+    };
+    setStepDoneUI(false);
+    setStrip({
+      rule: STEP3_RULE_EMPTY,
+      task: "Your turn: remove Cecilia by tapping slot 2. This simply empties her slot."
+    });
+    renderStep3();
+  }
+
+  function renderStep3() {
+    const s = stepState;
+    elContent.innerHTML = "";
+
+    if (s.stage === "remove_naive") {
+      s.canTapSlots = !animLock;
+      s.allowedSlots = [2];
+      s.pulseSlot = 2;
+      s.dimOthers = true;
+    } else if (s.stage === "predict_ok" || s.stage === "reuse_celia") {
+      s.canTapSlots = !animLock;
+      s.allowedSlots = null;
+      s.pulseSlot = null;
+      s.dimOthers = false;
+    } else {
+      s.canTapSlots = false;
+      s.allowedSlots = null;
+      s.pulseSlot = null;
+      s.dimOthers = false;
+    }
+
+    const diagCard = document.createElement("div");
+    diagCard.className = "card diagram-block";
+    diagCard.appendChild(createParkingSVG(s, onStep3Tap, getDiagramContentWidth()));
+    diagCard.appendChild(renderLegend(["action", "passed", "success", "removed", "alert"]));
+    elContent.appendChild(diagCard);
+
+    if (s.stage === "done") {
+      elContent.appendChild(renderStaticJavaCard("In Java (add with removed markers)", STEP3_ADD_CODE));
+    }
+  }
+
+  async function doNaiveRemove() {
+    if (animLock) return;
+    const token = runToken;
+    const s = stepState;
+    animLock = true;
+    s.actionSlot = 2;
+    setStrip({
+      rule: STEP3_RULE_EMPTY,
+      task: "Watch: emptying slot 2…"
+    });
+    renderStep3();
+    await sleep(700);
+    if (token !== runToken) return;
+
+    s.table[2] = null;
+    s.actionSlot = null;
+    s.stage = "predict_lost";
+    s.wrongTries = 0;
+    animLock = false;
+    setStrip({
+      rule: STEP3_RULE_EMPTY,
+      task: "Is Bertta (home 1) still found?",
+      answers: [
+        { label: "Yes", onClick: () => onStep3LostPredict(true) },
+        { label: "No", onClick: () => onStep3LostPredict(false) }
+      ]
+    });
+    renderStep3();
+  }
+
+  async function animateBerttaLost(token) {
+    const s = stepState;
+    animLock = true;
+    clearTransientMarks(s);
+
+    setStrip({
+      rule: STEP3_RULE_EMPTY,
+      task: "Watch: searching for Bertta (home 1)…"
+    });
+
+    s.actionSlot = 1;
+    s.probeMarks[1] = 1;
+    s.probePath = [1];
+    renderStep3();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    s.actionSlot = 2;
+    s.probeMarks[2] = 2;
+    s.probePath = [1, 2];
+    renderStep3();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    s.actionSlot = null;
+    s.alertSlot = 2;
+    s.lostSlot = 3;
+    s.stage = "choose_marker";
+    s.wrongTries = 0;
+    animLock = false;
+    setStrip({
+      rule: STEP3_RULE_EMPTY,
+      feedback: "The search stopped at empty slot 2 and never reached Bertta in slot 3.",
+      tag: "Lost!",
+      kind: "alert",
+      task: "What should slot 2 hold so the search walks past it?",
+      answers: [
+        { label: "Nothing (empty)", onClick: () => onStep3ChooseMarker(false) },
+        { label: "A 'removed' marker", onClick: () => onStep3ChooseMarker(true) }
+      ]
+    });
+    renderStep3();
+  }
+
+  function onStep3LostPredict(saidYes) {
+    if (animLock || stepState.stage !== "predict_lost") return;
+    const s = stepState;
+    if (!saidYes) {
+      animateBerttaLost(runToken);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateBerttaLost(runToken);
+      } else {
+        setStrip({
+          rule: STEP3_RULE_EMPTY,
+          feedback: "Look at slot 2 — it is empty now, and search stops at the first empty slot.",
+          tag: "Try again:",
+          kind: "hint",
+          task: "Is Bertta (home 1) still found?",
+          answers: [
+            { label: "Yes", onClick: () => onStep3LostPredict(true) },
+            { label: "No", onClick: () => onStep3LostPredict(false) }
+          ]
+        });
+      }
+    }
+  }
+
+  async function doPlaceConeMarker(fromHint, token) {
+    const s = stepState;
+    animLock = true;
+    clearTransientMarks(s);
+    s.table[2] = "Cecilia";
+    setStrip({
+      rule: STEP3_RULE_EMPTY,
+      task: "Watch: putting a removed marker in slot 2…"
+    });
+    renderStep3();
+    await sleep(700);
+    if (token !== runToken) return;
+
+    s.table[2] = REMOVED;
+    s.stage = "predict_ok";
+    s.wrongTries = 0;
+    animLock = false;
+    setStrip({
+      rule: STEP3_RULE_CONE,
+      feedback: "The cone marks a removed name. Search treats it as 'keep walking'.",
+      tag: fromHint ? "Here's how:" : "Right!",
+      kind: fromHint ? "neutral" : "ok",
+      task: "Your turn: tap the slot where the search for Bertta (home 1) stops now."
+    });
+    renderStep3();
+  }
+
+  function onStep3ChooseMarker(choseMarker) {
+    if (animLock || stepState.stage !== "choose_marker") return;
+    const s = stepState;
+    if (choseMarker) {
+      doPlaceConeMarker(false, runToken);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        doPlaceConeMarker(true, runToken);
+      } else {
+        setStrip({
+          rule: STEP3_RULE_EMPTY,
+          feedback: "Look at what just happened: leaving slot 2 empty stopped the search and lost Bertta!",
+          tag: "Try again:",
+          kind: "hint",
+          task: "What should slot 2 hold so the search walks past it?",
+          answers: [
+            { label: "Nothing (empty)", onClick: () => onStep3ChooseMarker(false) },
+            { label: "A 'removed' marker", onClick: () => onStep3ChooseMarker(true) }
+          ]
+        });
+      }
+    }
+  }
+
+  function dupAnswers() {
+    return [
+      { label: "Park Bertta in slot 2 right away", onClick: () => onStep3DupChoice(false) },
+      { label: "First walk on and check that Bertta isn't already there", onClick: () => onStep3DupChoice(true) }
+    ];
+  }
+
+  async function animateBerttaFound(fromHint, token) {
+    const s = stepState;
+    animLock = true;
+    s.canTapSlots = false;
+    clearTransientMarks(s);
+
+    setStrip({
+      rule: STEP3_RULE_CONE,
+      task: "Watch: searching for Bertta past the cone…"
+    });
+
+    s.actionSlot = 1;
+    s.probeMarks[1] = 1;
+    s.probePath = [1];
+    renderStep3();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    s.actionSlot = 2;
+    s.probeMarks[2] = 2;
+    s.probePath = [1, 2];
+    renderStep3();
+    await sleep(760);
+    if (token !== runToken) return;
+
+    s.actionSlot = 3;
+    s.probeMarks[3] = 3;
+    s.probePath = [1, 2, 3];
+    renderStep3();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    s.actionSlot = null;
+    s.successSlot = 3;
+    s.stage = "dup_question";
+    s.wrongTries = 0;
+    animLock = false;
+    setStrip({
+      rule: STEP3_RULE_CONE,
+      feedback: "The search walked past the cone and found Bertta in slot 3.",
+      tag: fromHint ? "Here's how:" : "Right!",
+      kind: fromHint ? "neutral" : "ok",
+      task: "add(\"Bertta\"): Bertta is already in the table, and the cone in slot 2 could be reused. What should add do?",
+      answers: dupAnswers()
+    });
+    renderStep3();
+  }
+
+  async function animateDuplicateMistake(token) {
+    const s = stepState;
+    animLock = true;
+    clearTransientMarks(s);
+    s.table[2] = "Bertta";
+    s.dupSlots = [2, 3];
+    setStrip({
+      rule: STEP3_RULE_CONE,
+      task: "Watch: parking Bertta in slot 2 right away…"
+    });
+    renderStep3();
+    await sleep(1100);
+    if (token !== runToken) return;
+
+    s.table[2] = REMOVED;
+    s.dupSlots = null;
+    animLock = false;
+    setStrip({
+      rule: STEP3_RULE_CONE,
+      feedback: "If add parks in slot 2 right away, the set holds Bertta twice! Undo it — we must check first.",
+      tag: "Duplicate!",
+      kind: "alert",
+      task: "add(\"Bertta\"): Bertta is already in the table, and the cone in slot 2 could be reused. What should add do?",
+      answers: dupAnswers()
+    });
+    renderStep3();
+  }
+
+  async function animateDupCorrectWalk(fromHint, token) {
+    const s = stepState;
+    animLock = true;
+    clearTransientMarks(s);
+
+    setStrip({
+      rule: STEP3_RULE_CONE,
+      task: "Watch: add(\"Bertta\") walks to check first…"
+    });
+
+    s.actionSlot = 1;
+    s.probeMarks[1] = 1;
+    s.probePath = [1];
+    renderStep3();
+    await sleep(740);
+    if (token !== runToken) return;
+
+    s.actionSlot = 2;
+    s.probeMarks[2] = 2;
+    s.probePath = [1, 2];
+    renderStep3();
+    await sleep(760);
+    if (token !== runToken) return;
+
+    s.actionSlot = null;
+    s.successSlot = 3;
+    s.probeMarks[3] = 3;
+    s.probePath = [1, 2, 3];
+    s.stage = "reuse_celia";
+    s.wrongTries = 0;
+    animLock = false;
+    setStrip({
+      rule: STEP3_RULE_ADD,
+      feedback: "add walked past the cone, found Bertta in slot 3, and added nothing. No duplicate.",
+      tag: fromHint ? "Here's how:" : "Right!",
+      kind: fromHint ? "neutral" : "ok",
+      task: "Your turn: add(\"Celia\") (home 2). Tap the slot where Celia parks."
+    });
+    renderStep3();
+  }
+
+  function onStep3DupChoice(choseWalkFirst) {
+    if (animLock || stepState.stage !== "dup_question") return;
+    const s = stepState;
+    clearTransientMarks(s);
+    if (choseWalkFirst) {
+      animateDupCorrectWalk(false, runToken);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateDupCorrectWalk(true, runToken);
+      } else {
+        animateDuplicateMistake(runToken);
+      }
+    }
+  }
+
+  async function animateReuseCelia(fromHint, token) {
+    const s = stepState;
+    animLock = true;
+    s.canTapSlots = false;
+    clearTransientMarks(s);
+
+    setStrip({
+      rule: STEP3_RULE_ADD,
+      task: "Watch: add(\"Celia\") walks to an empty slot first…"
+    });
+
+    const walk = [2, 3, 4, 5];
+    for (let k = 0; k < walk.length; k++) {
+      const idx = walk[k];
+      s.actionSlot = idx;
+      s.probeMarks[idx] = k + 1;
+      s.probePath.push(idx);
+      renderStep3();
+      await sleep(740);
+      if (token !== runToken) return;
+    }
+
+    s.actionSlot = null;
+    s.table[2] = "Celia";
+    s.successSlot = 2;
+    s.stage = "done";
+    animLock = false;
+    setStepDoneUI(true);
+    setStrip({
+      rule: STEP3_RULE_ADD,
+      feedback: "Celia walked to empty slot 5 to check she wasn't already there, then parked in the first cone she passed: slot 2.",
+      tag: fromHint ? "Here's how:" : "Right!",
+      kind: fromHint ? "neutral" : "ok",
+      task: "Step done: press Next."
+    });
+    renderStep3();
+  }
+
+  function onStep3Tap(slot) {
+    if (animLock) return;
+    const s = stepState;
+    clearTransientMarks(s);
+
+    if (s.stage === "remove_naive") {
+      if (slot === 2) doNaiveRemove();
+    } else if (s.stage === "predict_ok") {
+      if (slot === 3) {
+        animateBerttaFound(false, runToken);
+      } else {
+        s.wrongTries++;
+        if (s.wrongTries >= 2) {
+          animateBerttaFound(true, runToken);
+        } else {
+          setStrip({
+            rule: STEP3_RULE_CONE,
+            feedback: "Slot 2 has a cone (removed marker), not an empty slot — keep walking right!",
+            tag: "Try again:",
+            kind: "hint",
+            task: "Your turn: tap the slot where the search for Bertta (home 1) stops now."
+          });
+          renderStep3();
+        }
+      }
+    } else if (s.stage === "reuse_celia") {
+      if (slot === 2) {
+        animateReuseCelia(false, runToken);
+      } else {
+        s.wrongTries++;
+        if (s.wrongTries >= 2) {
+          animateReuseCelia(true, runToken);
+        } else {
+          setStrip({
+            rule: STEP3_RULE_ADD,
+            feedback: "We walk to empty slot 5 to check Celia isn't there, then park in the first cone we passed (slot 2).",
+            tag: "Try again:",
+            kind: "hint",
+            task: "Your turn: add(\"Celia\") (home 2). Tap the slot where Celia parks."
+          });
+          renderStep3();
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 4: "A fuller table means longer searches"
+  // =========================================================================
+  const STEP4_RULE = "Rule: The fuller the table, the longer the clusters, and the longer searches walk.";
+  const STEP4_SEED = 83;
+  let step4Els = null;
+
+  function simulate100(fillPct, seed) {
+    const M100 = 100;
+    const n = Math.round((fillPct / 100) * M100);
+    const rng = mulberry32(seed);
+    const tbl = Array(M100).fill(null);
+
+    for (let k = 0; k < n; k++) {
+      const h = Math.floor(rng() * M100);
+      let i = h;
+      while (tbl[i] !== null) {
+        i = (i + 1) % M100;
+      }
+      tbl[i] = h;
+    }
+
+    let totalNotFound = 0;
+    for (let h = 0; h < M100; h++) {
+      let i = h;
+      let probes = 1;
+      while (tbl[i] !== null && probes <= M100) {
+        i = (i + 1) % M100;
+        probes++;
+      }
+      totalNotFound += probes;
+    }
+
+    let longestLen = 0;
+    let longestSet = new Set();
+    if (n === M100) {
+      longestLen = M100;
+      for (let i = 0; i < M100; i++) longestSet.add(i);
+    } else if (n > 0) {
+      const firstEmpty = tbl.indexOf(null);
+      let curLen = 0;
+      let curList = [];
+      for (let step = 1; step <= M100; step++) {
+        const idx = (firstEmpty + step) % M100;
+        if (tbl[idx] !== null) {
+          curLen++;
+          curList.push(idx);
+          if (curLen > longestLen) {
+            longestLen = curLen;
+            longestSet = new Set(curList);
+          }
+        } else {
+          curLen = 0;
+          curList = [];
+        }
+      }
+    }
+
+    return {
+      tbl,
+      avgMissing: totalNotFound / M100,
+      longestLen,
+      longestSet
+    };
+  }
+
+  function initStep4() {
+    stepState = {
+      fillPct: 30,
+      predicted: false,
+      guess: null,
+      shown90Feedback: false
+    };
+    setStepDoneUI(false);
+    setStrip({
+      rule: STEP4_RULE,
+      task: "At 90% full, how much longer is a search for a missing name than at 30% full?",
+      answers: ["About the same", "About 2×", "About 7×"].map((g) => ({
+        label: g,
+        onClick: () => onStep4Guess(g)
+      }))
+    });
+    buildStep4DOM();
+    updateStep4DOM();
+  }
+
+  function buildStep4DOM() {
+    elContent.innerHTML = "";
+
+    const card = document.createElement("div");
+    card.className = "card diagram-block";
+
+    // Slider row (hidden before prediction; built once)
+    const sRow = document.createElement("div");
+    sRow.className = "slider-row";
+    sRow.hidden = true;
+
+    const fillLabel = document.createElement("label");
+    fillLabel.setAttribute("for", "fill-slider");
+    fillLabel.style.fontWeight = "700";
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.id = "fill-slider";
+    slider.min = "0";
+    slider.max = "90";
+    slider.step = "10";
+    slider.value = String(stepState.fillPct);
+    slider.setAttribute("aria-label", "Table fill percentage from 0 to 90 percent");
+    slider.addEventListener("input", () => {
+      stepState.fillPct = Number(slider.value);
+      if (stepState.fillPct === 90 && !stepState.shown90Feedback) {
+        stepState.shown90Feedback = true;
+        showStep4RatioFeedback();
+        setStepDoneUI(true);
+      }
+      updateStep4DOM();
+    });
+
+    sRow.appendChild(fillLabel);
+    sRow.appendChild(slider);
+    card.appendChild(sRow);
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", "diagram-svg");
+    svg.setAttribute("viewBox", "0 0 600 68");
+    svg.setAttribute("role", "img");
+
+    const stripCells = [];
+    for (let i = 0; i < 100; i++) {
+      const r = i < 50 ? 0 : 1;
+      const c = i % 50;
+      const rect = document.createElementNS(svgNS, "rect");
+      rect.setAttribute("x", String(4 + c * 11.8));
+      rect.setAttribute("y", String(4 + r * 31));
+      rect.setAttribute("width", "10");
+      rect.setAttribute("height", "24");
+      rect.setAttribute("rx", "2");
+      svg.appendChild(rect);
+      stripCells.push(rect);
+    }
+    card.appendChild(svg);
+
+    const clusterReadout = document.createElement("div");
+    clusterReadout.className = "cluster-readout";
+    const clusterSwatch = document.createElement("span");
+    clusterSwatch.className = "cluster-swatch";
+    clusterSwatch.setAttribute("aria-hidden", "true");
+    const clusterText = document.createElement("span");
+    clusterReadout.appendChild(clusterSwatch);
+    clusterReadout.appendChild(clusterText);
+    card.appendChild(clusterReadout);
+
+    const singleMetric = document.createElement("div");
+    singleMetric.className = "single-metric";
+    card.appendChild(singleMetric);
+
+    const rehashBanner = document.createElement("div");
+    rehashBanner.className = "rehash-banner";
+    rehashBanner.innerHTML = "More than half full: time to <strong>rehash</strong> into a bigger table (page 07).";
+    rehashBanner.hidden = true;
+    card.appendChild(rehashBanner);
+
+    const step4Note = document.createElement("div");
+    step4Note.className = "step4-note";
+    step4Note.textContent = "Linear probing is simple and fast — as long as the table stays under half full.";
+    card.appendChild(step4Note);
+
+    elContent.appendChild(card);
+
+    step4Els = {
+      sRow,
+      fillLabel,
+      slider,
+      svg,
+      stripCells,
+      clusterText,
+      singleMetric,
+      rehashBanner
+    };
+  }
+
+  function showStep4RatioFeedback() {
+    const s = stepState;
+    const avg30 = simulate100(30, STEP4_SEED).avgMissing;
+    const avg90 = simulate100(90, STEP4_SEED).avgMissing;
+    const ratio = Math.round(avg90 / avg30);
+    const isRight = s.guess === "About 7×";
+    setStrip({
+      rule: STEP4_RULE,
+      feedback: `You guessed ${s.guess}. Measured: ${avg30.toFixed(1)} slots at 30% → ${avg90.toFixed(1)} slots at 90% — about ${ratio}× longer.`,
+      tag: isRight ? "Right!" : "Not quite:",
+      kind: isRight ? "ok" : "hint",
+      task: "Step done: press Next."
+    });
+  }
+
+  function onStep4Guess(guess) {
+    stepState.predicted = true;
+    stepState.guess = guess;
+    step4Els.sRow.hidden = false;
+    setStrip({
+      rule: STEP4_RULE,
+      feedback: `You guessed ${guess}.`,
+      kind: "neutral",
+      task: "Your turn: drag the slider to 90%."
+    });
+    updateStep4DOM();
+  }
+
+  function formatMissingMetric(avg) {
+    const rounded = Math.round(avg);
+    if (rounded === 1 && avg < 1.05) {
+      return "1 slot";
+    }
+    const disp = avg < 10 ? avg.toFixed(1) : String(rounded);
+    const unit = Number(disp) === 1 ? "slot" : "slots";
+    return `${disp} ${unit}`;
+  }
+
+  function updateStep4DOM() {
+    if (!step4Els) return;
+    const s = stepState;
+    const sim = simulate100(s.fillPct, STEP4_SEED);
+
+    step4Els.fillLabel.textContent = `Table fill: ${s.fillPct}% (${s.fillPct} / 100 slots)`;
+    if (Number(step4Els.slider.value) !== s.fillPct) {
+      step4Els.slider.value = String(s.fillPct);
+    }
+
+    step4Els.svg.setAttribute(
+      "aria-label",
+      `100-slot hash table, ${s.fillPct} percent full, longest cluster ${sim.longestLen} slots`
+    );
+
+    for (let i = 0; i < 100; i++) {
+      const rect = step4Els.stripCells[i];
+      const occ = sim.tbl[i] !== null;
+      const inLongest = sim.longestSet.has(i);
+      if (!occ) {
+        rect.setAttribute("fill", COLORS.bayFill);
+        rect.setAttribute("stroke", COLORS.border);
+        rect.setAttribute("stroke-width", "1");
+      } else if (inLongest) {
+        rect.setAttribute("fill", COLORS.probe);
+        rect.setAttribute("stroke", COLORS.ink);
+        rect.setAttribute("stroke-width", "2.2");
+      } else {
+        rect.setAttribute("fill", COLORS.ink);
+        rect.setAttribute("stroke", COLORS.ink);
+        rect.setAttribute("stroke-width", "1");
+      }
+    }
+
+    step4Els.clusterText.textContent = `longest cluster: ${sim.longestLen} slots`;
+    step4Els.singleMetric.textContent = `A search for a missing name walks about ${formatMissingMetric(sim.avgMissing)} (average).`;
+    step4Els.rehashBanner.hidden = s.fillPct <= 50;
+  }
+
+  // =========================================================================
+  // STEP 5: "Recap: the four rules"
+  // =========================================================================
+  const STEP5_RULE = "Rule: Four rules of linear probing. Answer each question to fill in the card.";
+
+  const RECAP_QUESTIONS = [
+    {
+      q: "Your home slot is taken. Where do you go?",
+      options: ["any free slot", "the next slot to the right", "slot 0"],
+      correct: 1,
+      hint: "Think of the parking row: which spot do you try after yours?",
+      why: "Linear probing checks one slot to the right at a time (wrapping from 9 to 0).",
+      ruleLine: "1. Home slot taken → try the next slot to the right (9 wraps to 0)."
+    },
+    {
+      q: "A search reaches an empty slot. What does it do?",
+      options: ["stop: the name isn't there", "keep walking", "start again from slot 0"],
+      correct: 0,
+      hint: "Remember Daniel in step 2: why could the search stop at slot 5?",
+      why: "If the name had been added, it would have parked in this empty slot at the latest.",
+      ruleLine: "2. Search reaches an empty slot → stop: the name isn't there."
+    },
+    {
+      q: "How do you remove a name?",
+      options: ["empty the slot", "move the next names left", "leave a 'removed' marker"],
+      correct: 2,
+      hint: "Remember what happened to Bertta when slot 2 was simply emptied.",
+      why: "Emptying the slot breaks searches for names parked further right; a marker keeps the path intact.",
+      ruleLine: "3. Remove a name → leave a removed marker (cone), never an empty slot."
+    },
+    {
+      q: "The table is more than half full. What now?",
+      options: ["keep adding", "rehash into a bigger table", "clear the markers"],
+      correct: 1,
+      hint: "Remember step 4: what happened to searches as the table got fuller?",
+      why: "Above half full, clusters merge and searches slow down, so we rehash into a larger table.",
+      ruleLine: "4. More than half full → rehash into a bigger table."
+    }
+  ];
+
+  function step5AnswersFor(qIdx) {
+    return RECAP_QUESTIONS[qIdx].options.map((opt, idx) => ({
+      label: opt,
+      onClick: () => onStep5Answer(idx)
+    }));
+  }
+
+  function initStep5() {
+    stepState = {
+      qIdx: 0,
+      wrongTries: 0,
+      filledCount: 0
+    };
+    setStepDoneUI(false);
+    setStrip({
+      rule: STEP5_RULE,
+      task: `Question 1 of 4: ${RECAP_QUESTIONS[0].q}`,
+      answers: step5AnswersFor(0)
+    });
+    renderStep5();
+  }
+
+  function renderStep5() {
+    const s = stepState;
+    elContent.innerHTML = "";
+
+    const card = document.createElement("div");
+    card.className = "card diagram-block";
+
+    const title = document.createElement("h2");
+    title.className = "rules-title";
+    title.textContent = "The four rules";
+    card.appendChild(title);
+
+    const list = document.createElement("ul");
+    list.className = "rules-list";
+    RECAP_QUESTIONS.forEach((item, idx) => {
+      const li = document.createElement("li");
+      if (idx < s.filledCount) {
+        li.className = "rules-item is-filled";
+        li.textContent = item.ruleLine;
+      } else {
+        li.className = "rules-item";
+        li.textContent = `${idx + 1}. ?`;
+      }
+      list.appendChild(li);
+    });
+    card.appendChild(list);
+
+    if (s.filledCount === RECAP_QUESTIONS.length) {
+      const note = document.createElement("div");
+      note.className = "chaining-note";
+      note.textContent = "Many equal names make one long cluster, so bags fit chaining better (see the Chaining page).";
+      card.appendChild(note);
+    }
+
+    elContent.appendChild(card);
+  }
+
+  function onStep5Answer(choiceIdx) {
+    const s = stepState;
+    if (s.qIdx >= RECAP_QUESTIONS.length) return;
+    const item = RECAP_QUESTIONS[s.qIdx];
+
+    if (choiceIdx === item.correct) {
+      advanceStep5(item.why, "Right!", "ok");
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        advanceStep5(`${item.options[item.correct]} — ${item.why}`, "Here's how:", "neutral");
+      } else {
+        setStrip({
+          rule: STEP5_RULE,
+          feedback: item.hint,
+          tag: "Try again:",
+          kind: "hint",
+          task: `Question ${s.qIdx + 1} of 4: ${item.q}`,
+          answers: step5AnswersFor(s.qIdx)
+        });
+      }
+    }
+  }
+
+  function advanceStep5(feedbackText, tag, kind) {
+    const s = stepState;
+    s.filledCount = s.qIdx + 1;
+    s.qIdx++;
+    s.wrongTries = 0;
+
+    if (s.qIdx >= RECAP_QUESTIONS.length) {
+      setStrip({
+        rule: STEP5_RULE,
+        feedback: feedbackText,
+        tag,
+        kind,
+        task: "You're done! All four rules are in the card."
+      });
+    } else {
+      setStrip({
+        rule: STEP5_RULE,
+        feedback: feedbackText,
+        tag,
+        kind,
+        task: `Question ${s.qIdx + 1} of 4: ${RECAP_QUESTIONS[s.qIdx].q}`,
+        answers: step5AnswersFor(s.qIdx)
+      });
+    }
+    renderStep5();
+  }
+
+  // =========================================================================
+  // Step switching & navigation
+  // =========================================================================
+  function loadStep(stepIdx) {
+    runToken++;
+    animLock = false;
+    currentStep = stepIdx;
+    step4Els = null;
+
+    elStepPill.textContent = `${stepIdx + 1} / 5`;
+    elStepTitle.textContent = STEP_TITLES[stepIdx];
+    elBtnBack.disabled = stepIdx === 0;
+    elBtnNext.style.display = stepIdx === 4 ? "none" : "inline-flex";
+
+    if (stepIdx === 0) initStep1();
+    else if (stepIdx === 1) initStep2();
+    else if (stepIdx === 2) initStep3();
+    else if (stepIdx === 3) initStep4();
+    else initStep5();
+  }
+
+  elBtnBack.addEventListener("click", () => {
+    if (currentStep > 0) loadStep(currentStep - 1);
+  });
+
+  elBtnNext.addEventListener("click", () => {
+    if (currentStep < 4 && !elBtnNext.disabled) loadStep(currentStep + 1);
+  });
+
+  elBtnReset.addEventListener("click", () => {
+    loadStep(currentStep);
+  });
+
+  loadStep(0);
+})();
+</script>
+</body>
+</html>
