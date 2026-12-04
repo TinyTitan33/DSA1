@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The heap: a priority queue in an array</title>
+<style>
+  :root {
+    --bg: #FFF5EC;
+    --surface: #FFFBF7;
+    --ink: #133458;
+    --ink-soft: #365270;
+    --gold: #E9A92E;
+    --gold-bg: #FDF3DA;
+    --gold-text: #7C5200;
+    --swap: #F0603F;
+    --swap-bg: #FDE4DC;
+    --swap-text: #A82E12;
+    --sec: #2B7FA8;
+    --sec-dark: #1B5E80;
+    --sec-bg: #E4F2F8;
+    --neutral: #EADBCB;
+    --good: #1F6F43;
+    --good-bg: #E5F4EC;
+    --border: #D5C3B0;
+    --radius: 12px;
+    --shadow: 0 2px 8px rgba(19, 52, 88, 0.08);
+    color-scheme: light;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, input, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--sec-dark);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 10px 12px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .app > * {
+    min-width: 0;
+  }
+
+  /* 1. Top bar */
+  .topbar {
+    order: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+    border: 2px solid var(--neutral);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 190px;
+  }
+
+  .step-pill {
+    flex: 0 0 auto;
+    background: var(--ink);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  /* 2. Task strip (persistent, always directly above diagram) */
+  .task-strip {
+    order: 2;
+    background: var(--surface);
+    border: 2px solid var(--sec);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .strip-line {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--ink);
+  }
+
+  .strip-rule {
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+
+  .strip-feedback {
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1.5px solid var(--neutral);
+    font-size: 0.92rem;
+  }
+
+  .strip-feedback[hidden] {
+    display: none;
+  }
+
+  .strip-feedback.kind-good {
+    background: var(--good-bg);
+    border-color: var(--good);
+  }
+
+  .strip-feedback.kind-hint {
+    background: var(--swap-bg);
+    border-color: var(--swap);
+  }
+
+  .strip-feedback.kind-how {
+    background: var(--sec-bg);
+    border-color: var(--sec);
+  }
+
+  .fb-tag {
+    display: inline-block;
+    font-weight: 800;
+    margin-right: 6px;
+  }
+
+  .kind-good .fb-tag { color: var(--good); }
+  .kind-hint .fb-tag { color: var(--swap-text); }
+  .kind-how .fb-tag { color: var(--sec-dark); }
+
+  .strip-task {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--ink);
+  }
+
+  .strip-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .strip-answers:empty {
+    display: none;
+  }
+
+  /* Buttons */
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 2px solid var(--ink);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--sec-bg);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-restart {
+    border-color: var(--border);
+    background: var(--bg);
+    font-size: 0.88rem;
+    padding: 8px 12px;
+  }
+
+  .ans-btn {
+    border-color: var(--sec-dark);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .ans-btn:hover:not(:disabled) {
+    background: var(--sec-bg);
+  }
+
+  .btn-nav {
+    min-width: 96px;
+  }
+
+  .btn-next-ready {
+    background: var(--ink);
+    color: #FFFFFF;
+    border-color: var(--ink);
+    animation: nextPulse 1.6s ease-in-out infinite;
+  }
+
+  .btn-next-ready:hover:not(:disabled) {
+    background: var(--sec-dark);
+    border-color: var(--sec-dark);
+  }
+
+  @keyframes nextPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(19, 52, 88, 0.48); }
+    50% { box-shadow: 0 0 0 6px rgba(19, 52, 88, 0.12); }
+  }
+
+  /* 3. Diagram area */
+  .diagram-area {
+    order: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 2px solid var(--neutral);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    box-shadow: var(--shadow);
+    min-width: 0;
+  }
+
+  .diagram-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .diagram-top:empty {
+    display: none;
+  }
+
+  .check-label {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--sec-dark);
+    background: var(--sec-bg);
+    border: 1.5px solid var(--sec);
+    border-radius: 999px;
+    padding: 3px 10px;
+  }
+
+  .returned-box {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--gold-text);
+    background: var(--gold-bg);
+    border: 2px solid var(--gold);
+    border-radius: 8px;
+    padding: 4px 10px;
+  }
+
+  /* Legend: dynamic swatches matching real marks */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    display: inline-block;
+    flex: 0 0 auto;
+  }
+
+  .swatch-root {
+    background: #FFFFFF;
+    border: 2.5px solid var(--gold);
+    box-shadow: 0 0 0 1.5px var(--gold);
+  }
+
+  .swatch-moving {
+    background: #FFFFFF;
+    border: 3px solid var(--ink);
+  }
+
+  .swatch-pair {
+    background: var(--sec-bg);
+    border: 2.5px solid var(--sec-dark);
+  }
+
+  .swatch-good {
+    background: var(--good-bg);
+    border: 2.5px solid var(--good);
+  }
+
+  .swatch-swap {
+    background: var(--swap-bg);
+    border: 2.5px solid var(--swap);
+  }
+
+  .swatch-empty {
+    background: var(--bg);
+    border: 2px dashed var(--swap);
+  }
+
+  .tree-wrap {
+    width: 100%;
+    overflow: visible;
+  }
+
+  svg.heap-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+    user-select: none;
+  }
+
+  .tree-node {
+    cursor: default;
+  }
+
+  .tree-node.tappable {
+    cursor: pointer;
+  }
+
+  .tree-node.tappable:hover .node-body {
+    stroke-width: 4;
+  }
+
+  /* Array strip directly under tree */
+  .array-section {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1.5px dashed var(--neutral);
+  }
+
+  .array-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .array-name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--sec-dark);
+    padding-top: 11px;
+    flex: 0 0 auto;
+  }
+
+  .array-cells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .arr-cell-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .arr-cell {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border-radius: 9px;
+    border: 2px solid var(--sec);
+    background: #FFFFFF;
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .arr-cell.tappable {
+    cursor: pointer;
+  }
+
+  .arr-cell.tappable:hover:not(:disabled) {
+    background: var(--sec-bg);
+  }
+
+  .arr-cell.state-root {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold);
+  }
+
+  .arr-cell.state-moving {
+    border: 3.5px solid var(--ink);
+    background: #FFFFFF;
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+
+  .arr-cell.state-pair {
+    border-color: var(--sec-dark);
+    background: var(--sec-bg);
+  }
+
+  .arr-cell.state-good {
+    border-color: var(--good);
+    background: var(--good-bg);
+  }
+
+  .arr-cell.state-swap {
+    border-color: var(--swap);
+    background: var(--swap-bg);
+  }
+
+  .arr-cell.state-empty {
+    border: 2.5px dashed var(--swap);
+    background: var(--bg);
+    color: var(--swap-text);
+  }
+
+  .arr-idx {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--sec-dark);
+  }
+
+  /* Static In Java card (shown only after step finishes) */
+  .java-card h2 {
+    margin: 0 0 6px 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--sec-dark);
+  }
+
+  .java-code {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.45;
+    background: #FAF0E4;
+    border: 1px solid var(--neutral);
+    border-radius: 8px;
+    padding: 8px 10px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* Step 5: Rules recap card & n slider */
+  .recap-card h2 {
+    margin: 0 0 8px 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .recap-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.94rem;
+  }
+
+  .recap-placeholder {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--ink-soft);
+  }
+
+  .slider-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .slider-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  input[type="range"].n-slider {
+    flex: 1 1 200px;
+    min-height: 44px;
+    accent-color: var(--sec-dark);
+    cursor: pointer;
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px;
+  }
+
+  .stat-cell {
+    background: var(--bg);
+    border: 1.5px solid var(--sec);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--sec-dark);
+    text-transform: uppercase;
+  }
+
+  .stat-val {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  /* 4. Bottom Back / Next */
+  .bottom-nav {
+    order: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .bottom-nav [hidden] {
+    display: none;
+  }
+
+  /* Layout modes driven by persistent ResizeObserver + fallback */
+  .app[data-layout="narrow"] {
+    padding: 8px 8px 16px;
+  }
+
+  .app[data-layout="narrow"] .step-title {
+    font-size: 0.98rem;
+  }
+
+  .app[data-layout="narrow"] .java-code {
+    font-size: 12px;
+  }
+
+  .app[data-layout="landscape"] {
+    padding: 6px 10px 14px;
+    gap: 6px;
+  }
+
+  .app[data-layout="landscape"] .topbar {
+    order: 1;
+    padding: 5px 10px;
+  }
+
+  .app[data-layout="landscape"] .task-strip {
+    order: 2;
+    padding: 7px 10px;
+    gap: 4px;
+  }
+
+  .app[data-layout="landscape"] .diagram-area {
+    order: 3;
+    gap: 6px;
+  }
+
+  .app[data-layout="landscape"] .bottom-nav {
+    order: 4;
+  }
+
+  .app[data-layout="landscape"] svg.heap-svg {
+    max-height: 120px;
+  }
+
+  .app[data-layout="landscape"] .arr-idx {
+    font-size: 12px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-layout="wide">
+  <header class="topbar">
+    <div class="title-wrap">
+      <span class="step-pill" id="step-counter">1 / 5</span>
+      <h1 class="step-title" id="step-title">A tree stored in an array</h1>
+    </div>
+    <button type="button" class="btn btn-restart" id="btn-restart">Restart step</button>
+  </header>
+
+  <section class="task-strip" id="task-strip" aria-live="polite">
+    <p class="strip-line strip-rule" id="strip-rule"></p>
+    <p class="strip-line strip-feedback" id="strip-feedback" hidden></p>
+    <p class="strip-line strip-task" id="strip-task"></p>
+    <div class="strip-answers" id="strip-answers"></div>
+  </section>
+
+  <main class="diagram-area" id="diagram-area"></main>
+
+  <footer class="bottom-nav" aria-label="Step navigation">
+    <button type="button" class="btn btn-nav" id="btn-back">Back</button>
+    <button type="button" class="btn btn-nav" id="btn-next" disabled>Next</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const START_HEAP = [1, 2, 4, 9, 3, 6, 5];
+
+  const STEP_TITLES = [
+    "A tree stored in an array",
+    "Two rules make a heap",
+    "offer: add at the end, then move up",
+    "poll: take the top, then move down",
+    "Recap: why a heap is fast"
+  ];
+
+  const OFFER_JAVA = [
+    "public void offer(E x) {",
+    "    if (n + 1 == a.length) grow();",
+    "    a[++n] = x;                                       // next free cell",
+    "    int i = n;",
+    "    while (i > 1 && a[i].compareTo(a[i / 2]) < 0) {   // smaller than parent?",
+    "        swap(i, i / 2);",
+    "        i = i / 2;",
+    "    }",
+    "}"
+  ].join("\n");
+
+  const POLL_JAVA = [
+    "public E poll() {",
+    "    if (n == 0) return null;",
+    "    E best = a[1];",
+    "    a[1] = a[n]; a[n--] = null;            // last element to the top",
+    "    int i = 1;",
+    "    while (2 * i <= n) {                    // has a child",
+    "        int c = 2 * i;",
+    "        if (c + 1 <= n && a[c + 1].compareTo(a[c]) < 0) c++;   // smaller child",
+    "        if (a[i].compareTo(a[c]) <= 0) break;",
+    "        swap(i, c); i = c;",
+    "    }",
+    "    return best;",
+    "}"
+  ].join("\n");
+
+  const STEP2_CHECKS = [
+    {
+      label: "Check 1 of 3",
+      nodes: { 1: 2, 2: 5, 3: 4, 4: 1, 5: 6 },
+      maxIdx: 5,
+      gapIdx: null,
+      answer: "order",
+      hint: "Compare each parent with its children.",
+      explain: "Check 1: 5 was above 1, but 1 is smaller.",
+      watchTask: "Watch: see where the Order rule breaks.",
+      badNodes: [2, 4],
+      badEdge: [2, 4]
+    },
+    {
+      label: "Check 2 of 3",
+      nodes: { 1: 1, 2: 2, 3: 3, 5: 4 },
+      maxIdx: 5,
+      gapIdx: 4,
+      answer: "shape",
+      hint: "Read the bottom level from left to right. Is any slot skipped?",
+      explain: "Check 2: A[4] was skipped while A[5] was filled.",
+      watchTask: "Watch: see the gap at A[4].",
+      badNodes: [4],
+      badEdge: null
+    },
+    {
+      label: "Check 3 of 3",
+      nodes: { 1: 1, 2: 2, 3: 4, 4: 9, 5: 3, 6: 6, 7: 5 },
+      maxIdx: 7,
+      gapIdx: null,
+      answer: "heap",
+      hint: "Check the shape first, then every parent against its children.",
+      explain: "Check 3: every level fills from the left, and every parent is smaller than its children.",
+      watchTask: "",
+      badNodes: [],
+      badEdge: null
+    }
+  ];
+
+  // Pure heap helpers and self-tests
+  function pureOffer(arr, val) {
+    const a = [null].concat(arr);
+    a.push(val);
+    let i = a.length - 1;
+    let swaps = 0;
+    while (i > 1 && a[i] < a[Math.floor(i / 2)]) {
+      const p = Math.floor(i / 2);
+      const tmp = a[i]; a[i] = a[p]; a[p] = tmp;
+      i = p;
+      swaps++;
+    }
+    return { heap: a.slice(1), swaps };
+  }
+
+  function purePoll(arr) {
+    const a = [null].concat(arr);
+    if (a.length <= 1) return { best: null, heap: [], swaps: 0 };
+    const best = a[1];
+    const last = a.pop();
+    if (a.length > 1) a[1] = last;
+    let i = 1;
+    const n = a.length - 1;
+    let swaps = 0;
+    while (2 * i <= n) {
+      let c = 2 * i;
+      if (c + 1 <= n && a[c + 1] < a[c]) c++;
+      if (a[i] <= a[c]) break;
+      const tmp = a[i]; a[i] = a[c]; a[c] = tmp;
+      i = c;
+      swaps++;
+    }
+    return { best, heap: a.slice(1), swaps };
+  }
+
+  function heapHeight(n) {
+    return n <= 0 ? 0 : Math.floor(Math.log2(n));
+  }
+
+  function verifyHeapLogic() {
+    const r1 = pureOffer(START_HEAP, 7);
+    if (JSON.stringify(r1.heap) !== JSON.stringify([1, 2, 4, 7, 3, 6, 5, 9]) || r1.swaps !== 1) {
+      throw new Error("offer(7) mismatch");
+    }
+    const r2 = pureOffer(r1.heap, 0);
+    if (JSON.stringify(r2.heap) !== JSON.stringify([0, 1, 4, 2, 3, 6, 5, 9, 7]) || r2.swaps !== 3) {
+      throw new Error("offer(0) mismatch");
+    }
+    const r3 = purePoll(r2.heap);
+    if (r3.best !== 0 || JSON.stringify(r3.heap) !== JSON.stringify([1, 2, 4, 7, 3, 6, 5, 9]) || r3.swaps !== 2) {
+      throw new Error("poll() mismatch");
+    }
+    if (heapHeight(7) !== 2 || heapHeight(1000000) !== 19) {
+      throw new Error("heapHeight mismatch");
+    }
+  }
+
+  function reducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function waitMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : ms));
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function arrayToMap(arr) {
+    const m = {};
+    for (let i = 0; i < arr.length; i++) m[i + 1] = arr[i];
+    return m;
+  }
+
+  function formatInt(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  // Persistent DOM references (task strip and app container are never recreated)
+  const appEl = document.getElementById("app");
+  const stepCounterEl = document.getElementById("step-counter");
+  const stepTitleEl = document.getElementById("step-title");
+  const btnRestart = document.getElementById("btn-restart");
+  const stripRuleEl = document.getElementById("strip-rule");
+  const stripFeedbackEl = document.getElementById("strip-feedback");
+  const stripTaskEl = document.getElementById("strip-task");
+  const stripAnswersEl = document.getElementById("strip-answers");
+  const diagramAreaEl = document.getElementById("diagram-area");
+  const btnBack = document.getElementById("btn-back");
+  const btnNext = document.getElementById("btn-next");
+
+  function getLayoutMode() {
+    const w = appEl.clientWidth || window.innerWidth || 960;
+    const h = window.innerHeight || 800;
+    if (h <= 460 && w >= 480) return "landscape";
+    if (w < 540) return "narrow";
+    return "wide";
+  }
+
+  function applyLayout() {
+    const mode = getLayoutMode();
+    if (appEl.getAttribute("data-layout") !== mode) {
+      appEl.setAttribute("data-layout", mode);
+      renderDiagramOnly();
+    }
+  }
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => applyLayout());
+    ro.observe(appEl);
+  }
+  window.addEventListener("resize", applyLayout);
+
+  // Widget state
+  const state = {
+    step: 0,
+    completed: [false, false, false, false, false],
+    isAnimating: false,
+    runToken: 0,
+
+    // Strip lines
+    ruleText: "",
+    fbTag: "",
+    fbText: "",
+    fbKind: "", // "", "good", "hint", "how"
+    taskText: "",
+    answers: [], // [{ id, label, onClick }]
+
+    // Step 1
+    s1Phase: "watch", // watch | q0 | q1 | q2 | done
+    s1Wrong: 0,
+    s1WatchIds: [],
+    s1PairIds: [],
+    s1Edge: null,
+
+    // Step 2
+    s2CheckIdx: 0,
+    s2Wrong: 0,
+    s2Done: false,
+    s2SwapIds: [],
+    s2SwapEdge: null,
+    s2RootGold: false,
+
+    // Step 3
+    s3Heap: START_HEAP.slice(),
+    s3Phase: "place7", // place7 | swap7 | place0 | swap0 | done
+    s3CurIdx: null,
+    s3Wrong: 0,
+    s3MovingIds: [],
+    s3PairIds: [],
+    s3GoodIds: [],
+    s3SwapIds: [],
+
+    // Step 4
+    s4Heap: [0, 1, 4, 2, 3, 6, 5, 9, 7],
+    s4Phase: "pick-last", // pick-last | sink | done
+    s4Returned: 0,
+    s4CurIdx: null,
+    s4Wrong: 0,
+    s4MovingIds: [],
+    s4PairIds: [],
+    s4SwapIds: [],
+
+    // Step 5
+    s5Q: 0, // 0..3 | 4(done)
+    s5Wrong: 0,
+    s5N: 7,
+    s5Lines: []
+  };
+
+  function clearStepMarks() {
+    state.s1PairIds = [];
+    state.s1Edge = null;
+    state.s2SwapIds = [];
+    state.s2SwapEdge = null;
+    state.s2RootGold = false;
+    state.s3MovingIds = [];
+    state.s3PairIds = [];
+    state.s3GoodIds = [];
+    state.s3SwapIds = [];
+    state.s4MovingIds = [];
+    state.s4PairIds = [];
+    state.s4SwapIds = [];
+  }
+
+  function setFeedback(tag, text, kind) {
+    state.fbTag = tag;
+    state.fbText = text;
+    state.fbKind = kind || "";
+  }
+
+  function updateStrip() {
+    stripRuleEl.textContent = state.ruleText;
+
+    if (!state.fbText) {
+      stripFeedbackEl.hidden = true;
+      stripFeedbackEl.className = "strip-line strip-feedback";
+      stripFeedbackEl.innerHTML = "";
+    } else {
+      stripFeedbackEl.hidden = false;
+      stripFeedbackEl.className = "strip-line strip-feedback" + (state.fbKind ? " kind-" + state.fbKind : "");
+      stripFeedbackEl.innerHTML = (state.fbTag ? `<span class="fb-tag">${escapeHtml(state.fbTag)}</span>` : "") +
+        escapeHtml(state.fbText);
+    }
+
+    stripTaskEl.textContent = state.taskText;
+
+    stripAnswersEl.innerHTML = "";
+    for (const ans of state.answers) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn ans-btn";
+      btn.textContent = ans.label;
+      btn.disabled = state.isAnimating;
+      btn.addEventListener("click", ans.onClick);
+      stripAnswersEl.appendChild(btn);
+    }
+  }
+
+  function updateChrome() {
+    stepCounterEl.textContent = `${state.step + 1} / 5`;
+    stepTitleEl.textContent = STEP_TITLES[state.step];
+    btnBack.disabled = state.step === 0 || state.isAnimating;
+    btnRestart.disabled = false;
+
+    if (state.step === 4) {
+      btnNext.hidden = true;
+      btnNext.disabled = true;
+      btnNext.className = "btn btn-nav";
+    } else {
+      btnNext.hidden = false;
+      const ready = state.completed[state.step] && !state.isAnimating;
+      btnNext.disabled = !ready;
+      btnNext.className = ready ? "btn btn-nav btn-next-ready" : "btn btn-nav";
+    }
+  }
+
+  // Diagram geometry computed with shared layout mode
+  function treePositions(totalLevels, vbWidth) {
+    const pos = {};
+    const yLevels = totalLevels >= 4 ? [28, 78, 132, 188] : [30, 92, 158, 198];
+    for (let idx = 1; idx <= 15; idx++) {
+      const level = Math.floor(Math.log2(idx));
+      const count = 1 << level;
+      const offset = idx - count;
+      const x = (vbWidth / count) * (offset + 0.5);
+      pos[idx] = { x, y: yLevels[level] };
+    }
+    return pos;
+  }
+
+  function renderHeapDiagram(opts) {
+    const {
+      nodesMap,
+      maxIdx,
+      emptySlotIdx = null,
+      rootGold = false,
+      movingIds = [],
+      pairIds = [],
+      goodIds = [],
+      swapIds = [],
+      highlightEdge = null,
+      swapEdge = null,
+      tappableIds = [],
+      topLeftLabel = "",
+      topRightLabel = ""
+    } = opts;
+
+    const mode = getLayoutMode();
+    const vbWidth = mode === "narrow" ? 420 : 480;
+    const totalLevels = Math.max(maxIdx, emptySlotIdx || 0) >= 8 ? 4 : 3;
+    const vbHeight = totalLevels >= 4 ? 216 : 186;
+    const nodeR = totalLevels >= 4 ? (mode === "narrow" ? 17 : 18) : 20;
+    const textSize = totalLevels >= 4 ? 19 : 20;
+    const pos = treePositions(totalLevels, vbWidth);
+
+    const highest = Math.max(maxIdx, emptySlotIdx || 0);
+    let edgesSvg = "";
+    for (let idx = 2; idx <= highest; idx++) {
+      const hasNode = nodesMap[idx] !== undefined || idx === emptySlotIdx;
+      const p = Math.floor(idx / 2);
+      if (!hasNode || (nodesMap[p] === undefined && p !== emptySlotIdx)) continue;
+      const isSwapEdge = swapEdge && swapEdge[0] === p && swapEdge[1] === idx;
+      const isPathEdge = highlightEdge && highlightEdge[0] === p && highlightEdge[1] === idx;
+      const isEmpty = idx === emptySlotIdx || p === emptySlotIdx;
+      const stroke = isSwapEdge ? "#F0603F" : (isPathEdge ? "#1B5E80" : "#2B7FA8");
+      const width = isSwapEdge || isPathEdge ? 4.5 : 3;
+      edgesSvg += `<line x1="${pos[p].x}" y1="${pos[p].y}" x2="${pos[idx].x}" y2="${pos[idx].y}" ` +
+        `stroke="${stroke}" stroke-width="${width}" ${isEmpty ? 'stroke-dasharray="5 5"' : ''} stroke-linecap="round" />`;
+    }
+
+    let nodesSvg = "";
+    for (let idx = 1; idx <= highest; idx++) {
+      const isEmpty = idx === emptySlotIdx;
+      const hasVal = nodesMap[idx] !== undefined;
+      if (!hasVal && !isEmpty) continue;
+
+      const isRoot = rootGold && idx === 1 && hasVal && !isEmpty;
+      const isMoving = movingIds.includes(idx);
+      const isSwap = swapIds.includes(idx);
+      const isGood = goodIds.includes(idx);
+      const isPair = pairIds.includes(idx);
+      const isTap = tappableIds.includes(idx);
+
+      let fill = "#FFFFFF";
+      let stroke = "#133458";
+      let strokeW = 2.8;
+      let dash = "";
+      let label = hasVal && !isEmpty ? String(nodesMap[idx]) : "?";
+      let txtColor = "#133458";
+
+      if (isRoot) {
+        stroke = "#E9A92E";
+        strokeW = 3.5;
+      }
+      if (isPair) {
+        fill = "#E4F2F8";
+        stroke = "#1B5E80";
+        strokeW = 4;
+      }
+      if (isMoving) {
+        fill = "#FFFFFF";
+        stroke = "#133458";
+        strokeW = 5;
+      }
+      if (isGood) {
+        fill = "#E5F4EC";
+        stroke = "#1F6F43";
+        strokeW = 4;
+      }
+      if (isSwap) {
+        fill = "#FDE4DC";
+        stroke = "#F0603F";
+        strokeW = 4;
+      }
+      if (isEmpty) {
+        fill = "#FFF5EC";
+        stroke = "#F0603F";
+        strokeW = 3;
+        dash = 'stroke-dasharray="5 4"';
+        txtColor = "#A82E12";
+      }
+
+      const tapAttrs = isTap
+        ? `class="tree-node tappable" role="button" tabindex="0" data-pick-idx="${idx}" aria-label="${
+            isEmpty ? "Empty slot A[" + idx + "]" : "Tree node " + label + " at A[" + idx + "]"
+          }"`
+        : `class="tree-node"`;
+
+      nodesSvg += `<g ${tapAttrs} data-node-idx="${idx}" transform="translate(${pos[idx].x}, ${pos[idx].y})">` +
+        `<circle r="${nodeR + 8}" fill="transparent"></circle>` +
+        (isRoot ? `<circle r="${nodeR + 4.5}" fill="none" stroke="#E9A92E" stroke-width="2.5"></circle>` : "") +
+        `<circle class="node-body" r="${nodeR}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" ${dash}></circle>` +
+        `<text text-anchor="middle" dominant-baseline="central" font-size="${textSize}" font-weight="700" fill="${txtColor}">${label}</text>` +
+        `</g>`;
+    }
+
+    // Array strip A: 1..highest
+    let cellsHtml = "";
+    for (let idx = 1; idx <= highest; idx++) {
+      const isEmpty = idx === emptySlotIdx;
+      const hasVal = nodesMap[idx] !== undefined && !isEmpty;
+      const isRoot = rootGold && idx === 1 && hasVal;
+      const isMoving = movingIds.includes(idx);
+      const isSwap = swapIds.includes(idx);
+      const isGood = goodIds.includes(idx);
+      const isPair = pairIds.includes(idx);
+      const isTap = tappableIds.includes(idx);
+
+      const cls = ["arr-cell"];
+      if (isTap) cls.push("tappable");
+      if (isEmpty) cls.push("state-empty");
+      else if (isSwap) cls.push("state-swap");
+      else if (isGood) cls.push("state-good");
+      else if (isMoving) cls.push("state-moving");
+      else if (isPair) cls.push("state-pair");
+      else if (isRoot) cls.push("state-root");
+
+      const valText = isEmpty ? "?" : (hasVal ? String(nodesMap[idx]) : "");
+      const aria = isEmpty
+        ? `Empty slot A[${idx}]`
+        : `Array cell A[${idx}] value ${valText}`;
+
+      cellsHtml += `<div class="arr-cell-wrap">` +
+        `<button type="button" class="${cls.join(" ")}" data-cell-idx="${idx}" ${isTap ? `data-pick-idx="${idx}"` : "disabled"} aria-label="${aria}">${valText}</button>` +
+        `<span class="arr-idx">${idx}</span>` +
+        `</div>`;
+    }
+
+    // Dynamic legend: show only states used in this render
+    const legendParts = [];
+    if (rootGold) legendParts.push(`<span class="legend-item"><span class="swatch swatch-root"></span>Smallest (A[1])</span>`);
+    if (movingIds.length > 0) legendParts.push(`<span class="legend-item"><span class="swatch swatch-moving"></span>Moving element</span>`);
+    if (pairIds.length > 0) legendParts.push(`<span class="legend-item"><span class="swatch swatch-pair"></span>Compare with</span>`);
+    if (goodIds.length > 0) legendParts.push(`<span class="legend-item"><span class="swatch swatch-good"></span>Matched</span>`);
+    if (swapIds.length > 0 || swapEdge) legendParts.push(`<span class="legend-item"><span class="swatch swatch-swap"></span>Swapped / broken</span>`);
+    if (emptySlotIdx !== null) legendParts.push(`<span class="legend-item"><span class="swatch swatch-empty"></span>Empty slot</span>`);
+
+    const topHtml = (topLeftLabel || topRightLabel)
+      ? `<div class="diagram-top">` +
+        (topLeftLabel ? `<span class="check-label">${escapeHtml(topLeftLabel)}</span>` : `<span></span>`) +
+        (topRightLabel ? `<span class="returned-box">${escapeHtml(topRightLabel)}</span>` : ``) +
+        `</div>`
+      : "";
+
+    const legendHtml = legendParts.length > 0
+      ? `<div class="legend" aria-label="Diagram key">${legendParts.join("")}</div>`
+      : "";
+
+    return `
+      <section class="card" aria-label="Heap tree and array view">
+        ${topHtml}
+        ${legendHtml}
+        <div class="tree-wrap">
+          <svg class="heap-svg" viewBox="0 0 ${vbWidth} ${vbHeight}" role="group" aria-label="Tree diagram">
+            <g>${edgesSvg}</g>
+            <g>${nodesSvg}</g>
+          </svg>
+        </div>
+        <div class="array-section">
+          <div class="array-row">
+            <span class="array-name">A:</span>
+            <div class="array-cells">${cellsHtml}</div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderJavaCard(heading, codeText) {
+    return `
+      <section class="card java-card" aria-label="${escapeHtml(heading)}">
+        <h2>${escapeHtml(heading)}</h2>
+        <pre class="java-code"><code>${escapeHtml(codeText)}</code></pre>
+      </section>
+    `;
+  }
+
+  function bindPickables(onPick) {
+    diagramAreaEl.querySelectorAll("[data-pick-idx]").forEach((el) => {
+      const idx = Number(el.getAttribute("data-pick-idx"));
+      el.addEventListener("click", () => {
+        if (!state.isAnimating) onPick(idx);
+      });
+      if (el.tagName.toLowerCase() !== "button") {
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (!state.isAnimating) onPick(idx);
+          }
+        });
+      }
+    });
+  }
+
+  async function animateNodeMove(fromIdx, toIdx, twoWay, token) {
+    if (reducedMotion()) {
+      await waitMs(0);
+      return;
+    }
+    const svg = diagramAreaEl.querySelector("svg.heap-svg");
+    if (!svg) return;
+    const nodeA = svg.querySelector(`[data-node-idx="${fromIdx}"]`);
+    const nodeB = svg.querySelector(`[data-node-idx="${toIdx}"]`);
+    const cellA = diagramAreaEl.querySelector(`[data-cell-idx="${fromIdx}"]`);
+    const cellB = diagramAreaEl.querySelector(`[data-cell-idx="${toIdx}"]`);
+
+    if (nodeA && nodeB) {
+      const tA = nodeA.getAttribute("transform");
+      const tB = nodeB.getAttribute("transform");
+      nodeA.style.transition = "transform 720ms ease-in-out";
+      nodeA.setAttribute("transform", tB);
+      if (twoWay) {
+        nodeB.style.transition = "transform 720ms ease-in-out";
+        nodeB.setAttribute("transform", tA);
+      }
+    }
+    if (cellA && cellB) {
+      const rA = cellA.getBoundingClientRect();
+      const rB = cellB.getBoundingClientRect();
+      const dx = rB.left - rA.left;
+      const dy = rB.top - rA.top;
+      cellA.style.transition = "transform 720ms ease-in-out";
+      cellA.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (twoWay) {
+        cellB.style.transition = "transform 720ms ease-in-out";
+        cellB.style.transform = `translate(${-dx}px, ${-dy}px)`;
+      }
+    }
+    await waitMs(750);
+    if (token !== state.runToken) return;
+  }
+
+  // ------------------------------------------------------------------
+  // Step 1: A tree stored in an array
+  // ------------------------------------------------------------------
+  const S1_TASKS = [
+    {
+      prompt: "Your turn: tap the parent of A[5].",
+      answer: Math.floor(5 / 2),
+      fromIdx: 5,
+      hint: "5 / 2 = 2 (round down).",
+      right: "5 / 2 = 2, so the parent of A[5] is A[2] (value 2).",
+      how: "5 / 2 = 2, so follow the link up from A[5] to A[2].",
+      edge: [2, 5]
+    },
+    {
+      prompt: "Your turn: tap the left child of A[3].",
+      answer: 2 * 3,
+      fromIdx: 3,
+      hint: "Left child is A[2·3].",
+      right: "2 · 3 = 6, so the left child of A[3] is A[6] (value 6).",
+      how: "2 · 3 = 6, so follow the left link from A[3] to A[6].",
+      edge: [3, 6]
+    },
+    {
+      prompt: "Your turn: tap the right child of A[2].",
+      answer: 2 * 2 + 1,
+      fromIdx: 2,
+      hint: "Right child is A[2·2+1].",
+      right: "2 · 2 + 1 = 5, so the right child of A[2] is A[5] (value 3).",
+      how: "2 · 2 + 1 = 5, so follow the right link from A[2] to A[5].",
+      edge: [2, 5]
+    }
+  ];
+
+  async function initStep1() {
+    const token = state.runToken;
+    state.s1Phase = "watch";
+    state.s1Wrong = 0;
+    state.s1WatchIds = [];
+    clearStepMarks();
+
+    state.ruleText = "Rule: The tree is stored level by level, left to right. Parent of A[i] is A[i / 2] (round down). Children of A[i] are A[2i] and A[2i+1].";
+    setFeedback("", "We start at A[1] so the index math stays simple.", "");
+    state.taskText = "Watch: each tree node gets the next array cell.";
+    state.answers = [];
+    state.isAnimating = true;
+    renderAll();
+
+    for (let k = 1; k <= START_HEAP.length; k++) {
+      await waitMs(400);
+      if (token !== state.runToken || state.step !== 0) return;
+      state.s1WatchIds = Array.from({ length: k }, (_, i) => i + 1);
+      renderDiagramOnly();
+    }
+
+    state.isAnimating = false;
+    state.s1Phase = "q0";
+    state.taskText = S1_TASKS[0].prompt;
+    renderAll();
+  }
+
+  async function handleStep1Pick(idx) {
+    if (state.isAnimating || !state.s1Phase.startsWith("q")) return;
+    const qIdx = parseInt(state.s1Phase.slice(1), 10);
+    const task = S1_TASKS[qIdx];
+    const token = state.runToken;
+
+    if (idx === task.answer) {
+      state.s1WatchIds = [];
+      setFeedback("Right!", task.right, "good");
+
+      if (qIdx + 1 < S1_TASKS.length) {
+        clearStepMarks();
+        state.s1Wrong = 0;
+        state.s1Phase = "q" + (qIdx + 1);
+        state.taskText = S1_TASKS[qIdx + 1].prompt;
+        renderAll();
+      } else {
+        state.s1PairIds = [task.fromIdx, task.answer];
+        state.s1Edge = task.edge;
+        state.s1Phase = "done";
+        state.completed[0] = true;
+        state.taskText = "Step done: press Next.";
+        renderAll();
+      }
+    } else {
+      state.s1Wrong++;
+      if (state.s1Wrong === 1) {
+        setFeedback("Try again:", task.hint, "hint");
+        renderAll();
+      } else {
+        state.s1WatchIds = [];
+        state.s1PairIds = [task.fromIdx, task.answer];
+        state.s1Edge = task.edge;
+        setFeedback("Here's how:", task.how, "how");
+        state.isAnimating = true;
+        state.taskText = `Watch: follow the link to A[${task.answer}].`;
+        renderAll();
+        await waitMs(1500);
+        if (token !== state.runToken || state.step !== 0) return;
+        state.isAnimating = false;
+
+        if (qIdx + 1 < S1_TASKS.length) {
+          clearStepMarks();
+          state.s1Wrong = 0;
+          state.s1Phase = "q" + (qIdx + 1);
+          state.taskText = S1_TASKS[qIdx + 1].prompt;
+          renderAll();
+        } else {
+          state.s1Phase = "done";
+          state.completed[0] = true;
+          state.taskText = "Step done: press Next.";
+          renderAll();
+        }
+      }
+    }
+  }
+
+  function renderStep1Diagram() {
+    const tappable = state.s1Phase.startsWith("q") ? [1, 2, 3, 4, 5, 6, 7] : [];
+    diagramAreaEl.innerHTML = renderHeapDiagram({
+      nodesMap: arrayToMap(START_HEAP),
+      maxIdx: START_HEAP.length,
+      pairIds: [],
+      goodIds: state.s1WatchIds.concat(state.s1PairIds),
+      highlightEdge: state.s1Edge,
+      tappableIds: tappable
+    });
+    if (tappable.length > 0) bindPickables(handleStep1Pick);
+  }
+
+  // ------------------------------------------------------------------
+  // Step 2: Two rules make a heap
+  // ------------------------------------------------------------------
+  function initStep2() {
+    state.s2CheckIdx = 0;
+    state.s2Wrong = 0;
+    state.s2Done = false;
+    clearStepMarks();
+
+    state.ruleText = "Rule: Shape — every level is full except the bottom, which fills from the left. Order — every parent is smaller than (or equal to) its children.";
+    setFeedback("", "A priority queue always gives back the smallest element first (smaller number means higher priority). A heap is a tree that follows the Shape and Order rules, stored in an array.", "");
+    setStep2Prompt();
+    renderAll();
+  }
+
+  function setStep2Prompt() {
+    if (state.s2Done) {
+      state.taskText = "Step done: press Next.";
+      state.answers = [];
+      return;
+    }
+    const chk = STEP2_CHECKS[state.s2CheckIdx];
+    state.taskText = `Your turn: ${chk.label} — does this tree follow both rules?`;
+    state.answers = [
+      { id: "heap", label: "It's a heap", onClick: () => handleStep2Answer("heap") },
+      { id: "order", label: "Order broken", onClick: () => handleStep2Answer("order") },
+      { id: "shape", label: "Shape broken", onClick: () => handleStep2Answer("shape") }
+    ];
+  }
+
+  async function handleStep2Answer(choice) {
+    if (state.isAnimating || state.s2Done) return;
+    const chk = STEP2_CHECKS[state.s2CheckIdx];
+    const token = state.runToken;
+
+    if (choice === chk.answer || state.s2Wrong >= 1) {
+      const tag = choice === chk.answer ? "Right!" : "Here's how:";
+      const kind = choice === chk.answer ? "good" : "how";
+      setFeedback(tag, chk.explain, kind);
+
+      if (chk.watchTask) {
+        state.isAnimating = true;
+        state.s2SwapIds = chk.badNodes.slice();
+        state.s2SwapEdge = chk.badEdge;
+        state.taskText = chk.watchTask;
+        state.answers = [];
+        renderAll();
+        await waitMs(1500);
+        if (token !== state.runToken || state.step !== 1) return;
+        state.isAnimating = false;
+        clearStepMarks();
+      }
+
+      if (state.s2CheckIdx + 1 < STEP2_CHECKS.length) {
+        state.s2CheckIdx++;
+        state.s2Wrong = 0;
+        setStep2Prompt();
+        renderAll();
+      } else {
+        state.s2Done = true;
+        state.s2RootGold = true;
+        state.completed[1] = true;
+        setStep2Prompt();
+        renderAll();
+      }
+    } else {
+      state.s2Wrong++;
+      setFeedback("Try again:", chk.hint, "hint");
+      renderAll();
+    }
+  }
+
+  function renderStep2Diagram() {
+    const chk = STEP2_CHECKS[state.s2CheckIdx];
+    diagramAreaEl.innerHTML = renderHeapDiagram({
+      nodesMap: chk.nodes,
+      maxIdx: chk.maxIdx,
+      emptySlotIdx: chk.gapIdx,
+      rootGold: state.s2RootGold,
+      swapIds: state.s2SwapIds,
+      swapEdge: state.s2SwapEdge,
+      topLeftLabel: chk.label
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Step 3: offer: add at the end, then move up
+  // ------------------------------------------------------------------
+  function initStep3() {
+    state.s3Heap = START_HEAP.slice();
+    state.s3Phase = "place7";
+    state.s3CurIdx = null;
+    state.s3Wrong = 0;
+    clearStepMarks();
+
+    state.ruleText = "Rule: offer (add an element) puts the new element in the next free cell, A[n+1], so the shape stays full.";
+    setFeedback("", "", "");
+    state.taskText = "Your turn: tap the cell where 7 goes.";
+    state.answers = [];
+    renderAll();
+  }
+
+  function setupStep3Compare() {
+    const i = state.s3CurIdx;
+    const p = Math.floor(i / 2);
+    const curVal = state.s3Heap[i - 1];
+    const parVal = state.s3Heap[p - 1];
+    clearStepMarks();
+    state.s3MovingIds = [i];
+    state.s3PairIds = [p];
+    state.ruleText = "Rule: While the new element is smaller than its parent, swap them.";
+    state.taskText = `Your turn: ${curVal} is at A[${i}] and its parent ${parVal} is at A[${p}]. Swap or stop?`;
+
+    const swapOpt = { id: "swap", label: "Swap with parent", onClick: () => handleStep3Decision(true) };
+    const stopOpt = { id: "stop", label: "Stop here", onClick: () => handleStep3Decision(false) };
+    state.answers = [swapOpt, stopOpt];
+  }
+
+  async function handleStep3Pick(idx) {
+    if (state.isAnimating) return;
+    if (state.s3Phase !== "place7" && state.s3Phase !== "place0") return;
+
+    const val = state.s3Phase === "place7" ? 7 : 0;
+    const n = state.s3Heap.length;
+    const expected = n + 1;
+
+    if (idx === expected || state.s3Wrong >= 1) {
+      const tag = idx === expected ? "Right!" : "Here's how:";
+      const kind = idx === expected ? "good" : "how";
+      state.s3Wrong = 0;
+      state.s3Heap.push(val);
+      state.s3CurIdx = state.s3Heap.length;
+      state.s3Phase = state.s3Phase === "place7" ? "swap7" : "swap0";
+      setFeedback(tag, `${val} goes into A[${expected}], the next free cell.`, kind);
+      setupStep3Compare();
+      renderAll();
+    } else {
+      state.s3Wrong++;
+      setFeedback("Try again:", `n = ${n}, so A[1]..A[${n}] are full.`, "hint");
+      renderAll();
+    }
+  }
+
+  async function handleStep3Decision(wantSwap) {
+    if (state.isAnimating) return;
+    if (state.s3Phase !== "swap7" && state.s3Phase !== "swap0") return;
+
+    const i = state.s3CurIdx;
+    const p = Math.floor(i / 2);
+    const curVal = state.s3Heap[i - 1];
+    const parVal = state.s3Heap[p - 1];
+    const shouldSwap = curVal < parVal;
+    const token = state.runToken;
+
+    if (wantSwap !== shouldSwap && state.s3Wrong === 0) {
+      state.s3Wrong++;
+      const hint = shouldSwap
+        ? `${curVal} is smaller than ${parVal}, so it must move up.`
+        : `${curVal} is bigger than ${parVal}, so order already holds.`;
+      setFeedback("Try again:", hint, "hint");
+      renderAll();
+      return;
+    }
+
+    const tag = wantSwap === shouldSwap ? "Right!" : "Here's how:";
+    const kind = wantSwap === shouldSwap ? "good" : "how";
+    state.s3Wrong = 0;
+
+    if (shouldSwap) {
+      state.isAnimating = true;
+      clearStepMarks();
+      state.s3SwapIds = [i, p];
+      state.taskText = `Watch: ${curVal} and ${parVal} swap.`;
+      state.answers = [];
+      setFeedback(tag, `${curVal} is smaller than ${parVal}, so they swap.`, kind);
+      renderAll();
+
+      await animateNodeMove(i, p, true, token);
+      if (token !== state.runToken || state.step !== 2) return;
+
+      const tmp = state.s3Heap[i - 1];
+      state.s3Heap[i - 1] = state.s3Heap[p - 1];
+      state.s3Heap[p - 1] = tmp;
+      state.s3CurIdx = p;
+      state.isAnimating = false;
+
+      if (state.s3CurIdx === 1) {
+        clearStepMarks();
+        state.s3Phase = "done";
+        state.completed[2] = true;
+        setFeedback(tag, `${curVal} reached A[1]; it has no parent, so it stops.`, kind);
+        state.taskText = "Step done: press Next.";
+        state.answers = [];
+        renderAll();
+      } else {
+        setupStep3Compare();
+        renderAll();
+      }
+    } else {
+      // Stop on offer(7) -> automatically start Task 3: offer(0) with feedback visible
+      clearStepMarks();
+      setFeedback(tag, `${curVal} is bigger than ${parVal}, so it stops at A[${i}].`, kind);
+      state.s3Phase = "place0";
+      state.s3CurIdx = null;
+      state.ruleText = "Rule: offer (add an element) puts the new element in the next free cell, A[n+1], so the shape stays full.";
+      state.taskText = "Your turn: now offer 0. Tap where it goes.";
+      state.answers = [];
+      renderAll();
+    }
+  }
+
+  function renderStep3Diagram() {
+    const isPlace = state.s3Phase === "place7" || state.s3Phase === "place0";
+    const n = state.s3Heap.length;
+    const tappable = isPlace ? Array.from({ length: n + 1 }, (_, k) => k + 1) : [];
+
+    let html = renderHeapDiagram({
+      nodesMap: arrayToMap(state.s3Heap),
+      maxIdx: isPlace ? n + 1 : n,
+      emptySlotIdx: isPlace ? n + 1 : null,
+      rootGold: state.s3Phase === "done",
+      movingIds: state.s3MovingIds,
+      pairIds: state.s3PairIds,
+      goodIds: state.s3GoodIds,
+      swapIds: state.s3SwapIds,
+      tappableIds: tappable
+    });
+
+    if (state.s3Phase === "done") {
+      html += renderJavaCard("In Java", OFFER_JAVA);
+    }
+    diagramAreaEl.innerHTML = html;
+    if (tappable.length > 0) bindPickables(handleStep3Pick);
+  }
+
+  // ------------------------------------------------------------------
+  // Step 4: poll: take the top, then move down
+  // ------------------------------------------------------------------
+  function initStep4() {
+    state.s4Heap = [0, 1, 4, 2, 3, 6, 5, 9, 7];
+    state.s4Returned = state.s4Heap[0];
+    state.s4Phase = "pick-last";
+    state.s4CurIdx = null;
+    state.s4Wrong = 0;
+    clearStepMarks();
+
+    state.ruleText = "Rule: poll (remove and return the smallest element) returns A[1]. The last element A[n] moves into A[1], so the shape stays full.";
+    setFeedback("", "", "");
+    state.taskText = "Your turn: tap the element that moves into A[1].";
+    state.answers = [];
+    renderAll();
+  }
+
+  function step4ChildrenInfo(i) {
+    const n = state.s4Heap.length;
+    const l = 2 * i;
+    const r = 2 * i + 1;
+    if (l > n) return { hasChild: false, left: null, right: null, smaller: null, larger: null };
+    if (r > n) return { hasChild: true, left: l, right: null, smaller: l, larger: null };
+    return state.s4Heap[r - 1] < state.s4Heap[l - 1]
+      ? { hasChild: true, left: l, right: r, smaller: r, larger: l }
+      : { hasChild: true, left: l, right: r, smaller: l, larger: r };
+  }
+
+  function setupStep4SinkPrompt() {
+    const i = state.s4CurIdx;
+    const info = step4ChildrenInfo(i);
+    clearStepMarks();
+    const childIds = [];
+    if (info.left) childIds.push(info.left);
+    if (info.right) childIds.push(info.right);
+    state.s4MovingIds = [i];
+    state.s4PairIds = childIds;
+
+    state.ruleText = "Rule: While the element is bigger than its smaller child, swap it with that smaller child.";
+    state.taskText = "Your turn: tap the child to swap with, or tap Stop here.";
+    state.answers = [{ id: "stop", label: "Stop here", onClick: handleStep4Stop }];
+  }
+
+  async function handleStep4Pick(idx) {
+    if (state.isAnimating) return;
+    const token = state.runToken;
+
+    if (state.s4Phase === "pick-last") {
+      const lastIdx = state.s4Heap.length;
+      if (idx === lastIdx || state.s4Wrong >= 1) {
+        const tag = idx === lastIdx ? "Right!" : "Here's how:";
+        const kind = idx === lastIdx ? "good" : "how";
+        const lastVal = state.s4Heap[lastIdx - 1];
+        state.s4Wrong = 0;
+        state.isAnimating = true;
+        clearStepMarks();
+        state.s4SwapIds = [1, lastIdx];
+        state.taskText = `Watch: ${lastVal} moves from A[${lastIdx}] into A[1].`;
+        setFeedback(tag, `${lastVal} was the last element at A[${lastIdx}], so moving it leaves no gap.`, kind);
+        renderAll();
+
+        await animateNodeMove(lastIdx, 1, false, token);
+        if (token !== state.runToken || state.step !== 3) return;
+
+        state.s4Heap.pop();
+        state.s4Heap[0] = lastVal;
+        state.s4CurIdx = 1;
+        state.s4Phase = "sink";
+        state.isAnimating = false;
+        setupStep4SinkPrompt();
+        renderAll();
+      } else {
+        state.s4Wrong++;
+        setFeedback("Try again:", "Taking any other cell would leave a gap in the shape.", "hint");
+        renderAll();
+      }
+      return;
+    }
+
+    if (state.s4Phase === "sink") {
+      const i = state.s4CurIdx;
+      const curVal = state.s4Heap[i - 1];
+      const info = step4ChildrenInfo(i);
+      if (!info.hasChild) return;
+
+      const smallerVal = state.s4Heap[info.smaller - 1];
+
+      // Case 1: parent is already <= smaller child (one-child stop case)
+      if (curVal <= smallerVal) {
+        const tappedVal = state.s4Heap[idx - 1];
+        if (state.s4Wrong === 0) {
+          state.s4Wrong++;
+          setFeedback("Try again:", `${curVal} is smaller than ${tappedVal}, so the order already holds.`, "hint");
+          renderAll();
+        } else {
+          finishStep4("Here's how:", `${curVal} is smaller than ${tappedVal}, so it stops at A[${i}].`, "how");
+        }
+        return;
+      }
+
+      // Case 2: tapped the smaller child -> correct swap
+      if (idx === info.smaller) {
+        await runStep4Swap(i, info.smaller, "Right!", "good");
+        return;
+      }
+
+      // Case 3: tapped the bigger child -> text hint only (no swap-and-undo!)
+      if (idx === info.larger) {
+        if (state.s4Wrong === 0) {
+          state.s4Wrong++;
+          const worseVal = state.s4Heap[info.larger - 1];
+          setFeedback(
+            "Try again:",
+            `If ${worseVal} moved up, ${worseVal} would sit above ${smallerVal}, and the order would break. Pick the smaller child.`,
+            "hint"
+          );
+          renderAll();
+        } else {
+          await runStep4Swap(i, info.smaller, "Here's how:", "how");
+        }
+      }
+    }
+  }
+
+  async function runStep4Swap(i, c, tag, kind) {
+    const token = state.runToken;
+    const curVal = state.s4Heap[i - 1];
+    const kidVal = state.s4Heap[c - 1];
+    state.s4Wrong = 0;
+    state.isAnimating = true;
+    clearStepMarks();
+    state.s4SwapIds = [i, c];
+    state.taskText = `Watch: ${curVal} swaps with its smaller child ${kidVal}.`;
+    state.answers = [];
+    setFeedback(tag, `${kidVal} is the smaller child, so ${curVal} moves down to A[${c}].`, kind);
+    renderAll();
+
+    await animateNodeMove(i, c, true, token);
+    if (token !== state.runToken || state.step !== 3) return;
+
+    const tmp = state.s4Heap[i - 1];
+    state.s4Heap[i - 1] = state.s4Heap[c - 1];
+    state.s4Heap[c - 1] = tmp;
+    state.s4CurIdx = c;
+    state.isAnimating = false;
+    setupStep4SinkPrompt();
+    renderAll();
+  }
+
+  async function handleStep4Stop() {
+    if (state.isAnimating || state.s4Phase !== "sink") return;
+    const i = state.s4CurIdx;
+    const curVal = state.s4Heap[i - 1];
+    const info = step4ChildrenInfo(i);
+
+    if (!info.hasChild || curVal <= state.s4Heap[info.smaller - 1]) {
+      const msg = info.hasChild
+        ? `${curVal} is smaller than ${state.s4Heap[info.smaller - 1]}, so the order holds.`
+        : `A[${i}] has no children, so it stops.`;
+      finishStep4("Right!", msg, "good");
+    } else {
+      const smallerVal = state.s4Heap[info.smaller - 1];
+      if (state.s4Wrong === 0) {
+        state.s4Wrong++;
+        setFeedback("Try again:", `Child ${smallerVal} is smaller than ${curVal}, so the order is still broken.`, "hint");
+        renderAll();
+      } else {
+        await runStep4Swap(i, info.smaller, "Here's how:", "how");
+      }
+    }
+  }
+
+  function finishStep4(tag, msg, kind) {
+    clearStepMarks();
+    state.s4Phase = "done";
+    state.completed[3] = true;
+    setFeedback(tag, msg, kind);
+    state.taskText = "Step done: press Next.";
+    state.answers = [];
+    renderAll();
+  }
+
+  function renderStep4Diagram() {
+    const n = state.s4Heap.length;
+    const nodesMap = arrayToMap(state.s4Heap);
+    let emptySlot = null;
+    let tappable = [];
+
+    if (state.s4Phase === "pick-last") {
+      emptySlot = 1;
+      delete nodesMap[1];
+      tappable = Array.from({ length: n - 1 }, (_, k) => k + 2);
+    } else if (state.s4Phase === "sink") {
+      const info = step4ChildrenInfo(state.s4CurIdx);
+      if (info.left) tappable.push(info.left);
+      if (info.right) tappable.push(info.right);
+    }
+
+    let html = renderHeapDiagram({
+      nodesMap,
+      maxIdx: n,
+      emptySlotIdx: emptySlot,
+      rootGold: state.s4Phase === "done",
+      movingIds: state.s4MovingIds,
+      pairIds: state.s4PairIds,
+      swapIds: state.s4SwapIds,
+      tappableIds: tappable,
+      topRightLabel: `Returned: ${state.s4Returned}`
+    });
+
+    if (state.s4Phase === "done") {
+      html += renderJavaCard("In Java", POLL_JAVA);
+    }
+    diagramAreaEl.innerHTML = html;
+    if (tappable.length > 0) bindPickables(handleStep4Pick);
+  }
+
+  // ------------------------------------------------------------------
+  // Step 5: Recap: why a heap is fast
+  // ------------------------------------------------------------------
+  const S5_QUESTIONS = [
+    {
+      prompt: "Your turn: where is the smallest element always?",
+      options: ["A[n]", "A[1]", "A[n / 2]"],
+      correct: "A[1]",
+      hint: "The Order rule puts every parent smaller than its children.",
+      right: "Every parent is smaller than its children, so the root A[1] is always smallest.",
+      cardLine: "Smallest is at A[1]."
+    },
+    {
+      prompt: "Your turn: offer first puts the new element…",
+      options: ["in A[n+1]", "in A[1]", "next to its parent's value"],
+      correct: "in A[n+1]",
+      hint: "Think of the Shape rule: the bottom level fills from the left.",
+      right: "Adding at A[n+1] keeps every level full from the left.",
+      cardLine: "offer: add at A[n+1], move up."
+    },
+    {
+      prompt: "Your turn: poll moves which element into A[1]?",
+      options: ["the smaller child of A[1]", "the newest element", "the last element A[n]"],
+      correct: "the last element A[n]",
+      hint: "Which cell can be removed without leaving a gap?",
+      right: "Moving A[n] into A[1] keeps the shape full before moving down.",
+      cardLine: "poll: last to A[1], move down."
+    },
+    {
+      prompt: "Your turn: set n to 1 000 000. At most how many swaps does offer need?",
+      options: ["500 000", String(heapHeight(1000000)), "1 000"],
+      correct: String(heapHeight(1000000)),
+      hint: "Slide n all the way to 1 000 000 and read the max swaps box.",
+      right: `${formatInt(1000000)} elements sit on ${heapHeight(1000000) + 1} levels, so at most ${heapHeight(1000000)} swaps.`,
+      cardLine: "Doubling n adds only one level."
+    }
+  ];
+
+  function initStep5() {
+    state.s5Q = 0;
+    state.s5Wrong = 0;
+    state.s5N = 7;
+    state.s5Lines = [];
+    setFeedback("", "", "");
+    setStep5Question();
+    renderAll();
+  }
+
+  function setStep5Question() {
+    if (state.s5Q >= S5_QUESTIONS.length) {
+      state.taskText = "Done: you've finished the heap.";
+      state.answers = [];
+      state.completed[4] = true;
+      return;
+    }
+    const q = S5_QUESTIONS[state.s5Q];
+    if (state.s5Q < 3) {
+      state.ruleText = "Rule: Shape — full levels, bottom from the left. Order — parent smaller than children.";
+    } else {
+      state.ruleText = "Rule: a level is one row of the tree. Each swap moves one level. A heap with n elements has ⌊log₂ n⌋ + 1 levels, so at most ⌊log₂ n⌋ swaps.";
+    }
+    state.taskText = q.prompt;
+    state.answers = q.options.map((opt, idx) => ({
+      id: "s5_" + idx,
+      label: opt,
+      onClick: () => handleStep5Answer(opt)
+    }));
+  }
+
+  function handleStep5Answer(choice) {
+    if (state.s5Q >= S5_QUESTIONS.length) return;
+    const q = S5_QUESTIONS[state.s5Q];
+    if (choice === q.correct || state.s5Wrong >= 1) {
+      const tag = choice === q.correct ? "Right!" : "Here's how:";
+      const kind = choice === q.correct ? "good" : "how";
+      setFeedback(tag, q.right, kind);
+      state.s5Lines.push(q.cardLine);
+      state.s5Q++;
+      state.s5Wrong = 0;
+      setStep5Question();
+      renderAll();
+    } else {
+      state.s5Wrong++;
+      setFeedback("Try again:", q.hint, "hint");
+      renderAll();
+    }
+  }
+
+  function renderStep5Diagram() {
+    const linesHtml = state.s5Lines.length > 0
+      ? `<ol class="recap-list">${state.s5Lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ol>`
+      : `<p class="recap-placeholder">Answer each question above to fill in this recap card.</p>`;
+
+    let sliderHtml = "";
+    if (state.s5Q >= 3) {
+      const n = state.s5N;
+      const h = heapHeight(n);
+      const levels = h + 1;
+      const sliderPos = Math.round(Math.log10(n) * 100);
+      sliderHtml = `
+        <section class="card slider-box" aria-label="Heap levels and swaps explorer">
+          <div class="slider-row">
+            <label for="s5-slider"><strong>Elements n:</strong></label>
+            <input id="s5-slider" class="n-slider" type="range" min="0" max="600" value="${sliderPos}" aria-label="Number of elements n from 1 to 1 000 000">
+          </div>
+          <div class="stat-grid">
+            <div class="stat-cell">
+              <div class="stat-label">n</div>
+              <div class="stat-val" id="stat-n">${formatInt(n)}</div>
+            </div>
+            <div class="stat-cell">
+              <div class="stat-label">Levels (⌊log₂ n⌋ + 1)</div>
+              <div class="stat-val" id="stat-levels">${levels}</div>
+            </div>
+            <div class="stat-cell">
+              <div class="stat-label">Max swaps (⌊log₂ n⌋)</div>
+              <div class="stat-val" id="stat-swaps">${h}</div>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    diagramAreaEl.innerHTML = `
+      ${sliderHtml}
+      <section class="card recap-card" aria-label="Heap rules recap">
+        <h2>Heap rules recap</h2>
+        ${linesHtml}
+      </section>
+    `;
+
+    const slider = document.getElementById("s5-slider");
+    if (slider) {
+      slider.addEventListener("input", () => {
+        const raw = Number(slider.value);
+        const val = raw >= 600 ? 1000000 : (raw <= 0 ? 1 : Math.round(Math.pow(10, raw / 100)));
+        state.s5N = val;
+        const h = heapHeight(val);
+        document.getElementById("stat-n").textContent = formatInt(val);
+        document.getElementById("stat-levels").textContent = String(h + 1);
+        document.getElementById("stat-swaps").textContent = String(h);
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Render orchestration & navigation
+  // ------------------------------------------------------------------
+  function renderDiagramOnly() {
+    if (state.step === 0) renderStep1Diagram();
+    else if (state.step === 1) renderStep2Diagram();
+    else if (state.step === 2) renderStep3Diagram();
+    else if (state.step === 3) renderStep4Diagram();
+    else renderStep5Diagram();
+  }
+
+  function renderAll() {
+    updateChrome();
+    updateStrip();
+    renderDiagramOnly();
+  }
+
+  function enterStep(stepIdx) {
+    state.runToken++;
+    state.isAnimating = false;
+    state.step = stepIdx;
+    if (stepIdx === 0) initStep1();
+    else if (stepIdx === 1) initStep2();
+    else if (stepIdx === 2) initStep3();
+    else if (stepIdx === 3) initStep4();
+    else initStep5();
+  }
+
+  btnRestart.addEventListener("click", () => enterStep(state.step));
+  btnBack.addEventListener("click", () => {
+    if (state.isAnimating || state.step === 0) return;
+    enterStep(state.step - 1);
+  });
+  btnNext.addEventListener("click", () => {
+    if (state.isAnimating || state.step >= 4 || !state.completed[state.step]) return;
+    enterStep(state.step + 1);
+  });
+
+  verifyHeapLogic();
+  applyLayout();
+  enterStep(0);
+})();
+</script>
+</body>
+</html>
