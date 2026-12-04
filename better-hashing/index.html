@@ -1,0 +1,2100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rehashing and better hashing</title>
+<style>
+  :root {
+    --bg: #F0F6F1;
+    --card: #FFFFFF;
+    --ink: #1D3A2A;
+    --ink-muted: #426150;
+    --action: #2F7D4F;
+    --action-dark: #25643F;
+    --action-tint: #E2F2E8;
+    --highlight: #D49A2A;
+    --highlight-bg: #FCF1D8;
+    --highlight-ink: #724D06;
+    --alert: #BF5B34;
+    --alert-dark: #A54925;
+    --alert-bg: #FCECE5;
+    --neutral: #CFE0D3;
+    --neutral-line: #AFC8B6;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+    --radius: 12px;
+    --shadow: 0 2px 8px rgba(29, 58, 42, 0.08);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.45;
+    overflow-x: hidden;
+    max-width: 100%;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 8px 8px 20px;
+  }
+
+  @media (min-width: 480px) {
+    .app {
+      gap: 10px;
+      padding: 10px 12px 24px;
+    }
+  }
+
+  /* Explicit top-to-bottom order */
+  .topbar       { order: 1; }
+  .task-strip   { order: 2; }
+  .diagram-area { order: 3; }
+  .extras-area  { order: 4; }
+  .bottom-nav   { order: 5; }
+
+  /* Top bar */
+  .topbar {
+    background: var(--card);
+    border: 1px solid var(--neutral-line);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    box-shadow: var(--shadow);
+  }
+
+  @media (min-width: 480px) {
+    .topbar {
+      padding: 10px 12px;
+    }
+  }
+
+  .topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .step-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .step-badge {
+    background: var(--ink);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .step-dots {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .step-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--neutral);
+    border: 1px solid var(--neutral-line);
+  }
+
+  .step-dot.done { background: var(--action); border-color: var(--action); }
+  .step-dot.current { background: var(--highlight); border-color: var(--highlight-ink); }
+
+  .step-title {
+    margin: 6px 0 0;
+    font-size: clamp(1.02rem, 2.5vw, 1.26rem);
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  /* Buttons (only Back, Next, Restart step, answer buttons) */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 2px solid var(--neutral-line);
+    background: var(--card);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.94rem;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+    text-align: center;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--action-tint);
+    border-color: var(--action);
+    color: var(--ink);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-primary,
+  .btn-primary:hover:not(:disabled) {
+    background: var(--action);
+    border-color: var(--action-dark);
+    color: #FFFFFF;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--action-dark);
+    border-color: var(--ink);
+  }
+
+  /* Pulse ONLY on Next when the step is done */
+  .pulse-next {
+    box-shadow: 0 0 0 0 rgba(47, 125, 79, 0.55);
+    animation: pulseRing 1.8s ease-out infinite;
+  }
+
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(47, 125, 79, 0.55); }
+    70% { box-shadow: 0 0 0 9px rgba(47, 125, 79, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(47, 125, 79, 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-next {
+      animation: none;
+      box-shadow: 0 0 0 3px var(--action);
+    }
+    * {
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  /* Task strip: Rule -> Feedback -> Task -> Answer buttons */
+  .task-strip {
+    background: var(--card);
+    border: 2px solid var(--action);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  @media (min-width: 480px) {
+    .task-strip {
+      padding: 10px 12px;
+      gap: 8px;
+    }
+  }
+
+  .rule-line {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--neutral-line);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+
+  .feedback-line {
+    margin: 0;
+    font-size: 0.93rem;
+    border-radius: 8px;
+    padding: 7px 10px;
+    border-left: 5px solid var(--action);
+    background: var(--action-tint);
+    color: var(--ink);
+  }
+
+  .feedback-line.is-hint {
+    border-left-color: var(--alert-dark);
+    background: var(--alert-bg);
+  }
+
+  .feedback-line.is-how {
+    border-left-color: var(--highlight-ink);
+    background: var(--highlight-bg);
+  }
+
+  .feedback-line.is-info {
+    border-left-color: var(--ink-muted);
+    background: var(--bg);
+  }
+
+  .fb-tag {
+    display: inline-block;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 6px;
+    margin-right: 6px;
+    font-size: 0.85rem;
+  }
+
+  .fb-tag.right { background: var(--action); color: #FFFFFF; }
+  .fb-tag.hint  { background: var(--alert-dark); color: #FFFFFF; }
+  .fb-tag.how   { background: var(--highlight); color: var(--ink); }
+  .fb-tag.info  { background: var(--ink); color: #FFFFFF; }
+
+  .task-line {
+    margin: 0;
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: var(--ink);
+  }
+
+  .answer-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Panels, Legend & Diagrams */
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--neutral-line);
+    border-radius: var(--radius);
+    padding: 8px;
+    box-shadow: var(--shadow);
+  }
+
+  @media (min-width: 480px) {
+    .panel {
+      padding: 10px;
+    }
+  }
+
+  .panel + .panel {
+    margin-top: 10px;
+  }
+
+  .panel-title {
+    margin: 0 0 6px;
+    font-size: 0.96rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .legend-swatch {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .diagram-wrap {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .diagram-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+  }
+
+  .svg-slot-interactive {
+    cursor: pointer;
+  }
+
+  .svg-slot-interactive:focus-visible {
+    outline: none;
+  }
+
+  .svg-slot-interactive:focus-visible .slot-box {
+    stroke: var(--ink);
+    stroke-width: 3.5;
+  }
+
+  .summary-line {
+    margin: 8px 0 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    background: var(--bg);
+    border: 1px solid var(--neutral-line);
+    color: var(--ink);
+  }
+
+  .chip.action { background: var(--action-tint); border-color: var(--action); color: var(--action-dark); }
+  .chip.alert  { background: var(--alert-bg); border-color: var(--alert-dark); color: var(--alert-dark); }
+
+  /* Secondary / Static Cards */
+  .compare-strip {
+    background: var(--bg);
+    border: 1px solid var(--neutral-line);
+    border-radius: 8px;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+  }
+
+  .key-seq {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .key-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    background: var(--card);
+    border: 1.5px solid var(--action);
+    color: var(--ink);
+  }
+
+  .rules-card {
+    background: var(--card);
+    border: 1px solid var(--neutral-line);
+    border-radius: var(--radius);
+    padding: 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .rules-card h2 {
+    margin: 0 0 8px;
+    font-size: 1rem;
+  }
+
+  .rules-list {
+    margin: 0;
+    padding-left: 20px;
+  }
+
+  .rules-list li {
+    margin-bottom: 6px;
+    font-size: 0.94rem;
+  }
+
+  .rules-list li.pending-rule {
+    color: var(--ink-muted);
+    list-style-type: circle;
+  }
+
+  .code-card {
+    background: #172B20;
+    color: #ECF5EE;
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    overflow-x: auto;
+    margin-top: 10px;
+  }
+
+  .code-title {
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #B9DEC5;
+    margin-bottom: 6px;
+  }
+
+  .code-line {
+    display: block;
+    white-space: pre;
+  }
+
+  /* Bottom Back/Next navigation */
+  .bottom-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  /* Phone landscape: compact spacing, strict explicit order */
+  @media (max-height: 460px) and (orientation: landscape) {
+    .app {
+      gap: 6px;
+      padding: 6px 10px 14px;
+    }
+    .topbar {
+      order: 1;
+      padding: 6px 10px;
+    }
+    .task-strip {
+      order: 2;
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .diagram-area {
+      order: 3;
+    }
+    .extras-area {
+      order: 4;
+    }
+    .bottom-nav {
+      order: 5;
+    }
+    .step-title {
+      font-size: 0.96rem;
+      margin-top: 3px;
+    }
+    .rule-line, .feedback-line {
+      font-size: 0.86rem;
+      padding: 5px 8px;
+    }
+    .task-line {
+      font-size: 0.9rem;
+    }
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+</style>
+</head>
+<body>
+<div class="app" id="appRoot">
+  <header class="topbar" id="topBar">
+    <div class="topbar-row">
+      <div class="step-meta">
+        <span class="step-badge" id="stepCounter">1 / 5</span>
+        <div class="step-dots" id="stepDots" aria-hidden="true"></div>
+      </div>
+      <button type="button" class="btn" id="btnRestart">Restart step</button>
+    </div>
+    <h1 class="step-title" id="stepTitle"></h1>
+  </header>
+
+  <section class="task-strip" id="taskStrip" aria-live="polite"></section>
+  <section class="diagram-area" id="diagramArea"></section>
+  <section class="extras-area" id="extrasArea"></section>
+
+  <footer class="bottom-nav" id="bottomNav">
+    <button type="button" class="btn" id="btnBack">← Back</button>
+    <button type="button" class="btn btn-primary" id="btnNext">Next →</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const EMPTY = null;
+  const REMOVED = 'REMOVED';
+  const PHI = (Math.sqrt(5) - 1) / 2;
+
+  const STEPS = [
+    { id: 1, title: "A bigger table means new slots: you can't just copy" },
+    { id: 2, title: 'Rehash: place every key again' },
+    { id: 3, title: 'Patterns pile up: a prime size or the golden ratio spreads them' },
+    { id: 4, title: 'Double hashing: a second function for collisions' },
+    { id: 5, title: 'Recap: the rules' }
+  ];
+
+  // =========================================================================
+  // PURE HASHING & SIMULATION HELPERS (no hard-coded results)
+  // =========================================================================
+  function insertLinear(table, key, m) {
+    const home = key % m;
+    const path = [home];
+    let idx = home;
+    while (table[idx] !== EMPTY && table[idx] !== REMOVED) {
+      idx = (idx + 1) % m;
+      path.push(idx);
+    }
+    return { home, target: idx, path, probes: path.length };
+  }
+
+  function insertDoubleHash(table, key, m) {
+    const h1 = key % m;
+    const h2 = Math.floor(key / m) % m;
+    const path = [h1];
+    let idx = h1;
+    if (table[idx] !== EMPTY && table[idx] !== REMOVED) {
+      idx = h2;
+      path.push(idx);
+      while (table[idx] !== EMPTY && table[idx] !== REMOVED) {
+        idx = (idx + 1) % m;
+        path.push(idx);
+      }
+    }
+    return { h1, h2, target: idx, path, probes: path.length };
+  }
+
+  function countKeys(table) {
+    let n = 0;
+    for (const v of table) {
+      if (v !== EMPTY && v !== REMOVED) n++;
+    }
+    return n;
+  }
+
+  function walkOrder(table) {
+    const out = [];
+    for (const v of table) {
+      if (v !== EMPTY && v !== REMOVED) out.push(v);
+    }
+    return out;
+  }
+
+  function buildInitialOldTable() {
+    const t = Array(10).fill(EMPTY);
+    for (const k of [12, 25, 32, 47, 55]) {
+      const res = insertLinear(t, k, 10);
+      t[res.target] = k;
+    }
+    t[8] = REMOVED;
+    return t;
+  }
+
+  function computeBuckets(keys, hashFn, m) {
+    const counts = Array(m).fill(0);
+    const items = Array.from({ length: m }, () => []);
+    const slots = [];
+    for (const k of keys) {
+      const s = hashFn(k, m);
+      counts[s]++;
+      items[s].push(k);
+      slots.push(s);
+    }
+    const used = counts.filter(c => c > 0).length;
+    const maxPile = Math.max(...counts);
+    return { counts, items, slots, used, maxPile };
+  }
+
+  function fibFrac(k) {
+    const prod = k * PHI;
+    return prod - Math.floor(prod);
+  }
+
+  function fibSlot(k, m) {
+    return Math.floor(m * fibFrac(k));
+  }
+
+  // =========================================================================
+  // MOTION, TIMERS, AND PERSISTENT WIDTH OBSERVER
+  // =========================================================================
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function animMs(ms) {
+    return reducedMotionQuery.matches ? 0 : ms;
+  }
+
+  let currentStep = 1;
+  let stepDone = { 1: false, 2: false, 3: false, 4: false, 5: false };
+  let animToken = 0;
+  let isAnimating = false;
+  let activeTimers = [];
+
+  function clearTimers() {
+    for (const id of activeTimers) clearTimeout(id);
+    activeTimers = [];
+    animToken++;
+    isAnimating = false;
+  }
+
+  function wait(ms, fn) {
+    const token = animToken;
+    const delay = animMs(ms);
+    if (delay === 0) {
+      if (token === animToken) fn();
+      return;
+    }
+    const id = setTimeout(() => {
+      if (token === animToken) fn();
+    }, delay);
+    activeTimers.push(id);
+  }
+
+  function getPanelInnerWidth() {
+    const appEl = document.getElementById('appRoot');
+    const style = window.getComputedStyle(appEl);
+    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const appInner = Math.max(260, Math.floor(appEl.getBoundingClientRect().width - padX));
+    const panelPad = appInner < 460 ? 18 : 22;
+    return Math.max(240, appInner - panelPad);
+  }
+
+  // =========================================================================
+  // STEP STATES
+  // =========================================================================
+  const OLD_TABLE_BASE = buildInitialOldTable();
+  const S3_KEYS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120];
+
+  let s1 = {};
+  function resetStep1() {
+    const oldT = OLD_TABLE_BASE.slice();
+    const copiedT = Array(20).fill(EMPTY);
+    for (let i = 0; i < oldT.length; i++) {
+      copiedT[i] = oldT[i];
+    }
+    s1 = {
+      oldTable: oldT,
+      copiedTable: copiedT,
+      tries: 0,
+      feedback: {
+        kind: 'info',
+        tag: '',
+        text: 'Suppose we just copy every cell into the same slot number of the new 20-slot table.'
+      },
+      checkedMark: null, // { slot, kind: 'checkedEmpty' }
+      answered: false
+    };
+  }
+
+  let s2 = {};
+  function resetStep2() {
+    const oldT = OLD_TABLE_BASE.slice();
+    const newT = Array(20).fill(EMPTY);
+    // Place 12 instantly as the opening example
+    const res12 = insertLinear(newT, 12, 20);
+    newT[res12.target] = 12;
+    s2 = {
+      oldTable: oldT,
+      newTable: newT,
+      stage: 'place32', // 'place32' | 'predictFirst' | 'done'
+      tries: 0,
+      outlineSlots: [res12.target],
+      probeSlot: null, // { slot, kind: 'alert'|'target' }
+      feedback: {
+        kind: 'info',
+        tag: '',
+        text: `12 mod 20 = ${res12.home}, free → slot ${res12.target}.`
+      }
+    };
+  }
+
+  let s3 = {};
+  function resetStep3() {
+    s3 = {
+      stage: 'taskA', // 'taskA' | 'taskB' | 'taskC_pile' | 'taskC_watch' | 'done'
+      tries: 0,
+      feedback: null,
+      summaries: [],
+      resA: null,
+      resB: null,
+      fibDroppedCount: 1, // k=10 is shown as the rule's worked example
+      fibHighlightSlot: null,
+      lastDroppedKey: null,
+      pileGuess: null
+    };
+  }
+
+  let s4 = {};
+  function resetStep4() {
+    const dbl = Array(11).fill(EMPTY);
+    const lin = Array(11).fill(EMPTY);
+    const d11 = insertDoubleHash(dbl, 11, 11);
+    const l11 = insertLinear(lin, 11, 11);
+    dbl[d11.target] = 11;
+    lin[l11.target] = 11;
+    s4 = {
+      stage: 'tap22', // 'tap22' | 'tap55' | 'done'
+      dblTable: dbl,
+      linTable: lin,
+      dblProbes: d11.probes,
+      linProbes: l11.probes,
+      insertedCount: 1,
+      tries: 0,
+      dblOutline: [d11.target],
+      linOutline: [l11.target],
+      dblProbeMark: null, // { slot, kind: 'alert'|'h2'|'target' }
+      feedback: {
+        kind: 'info',
+        tag: '',
+        text: `11: h₁(11) = ${d11.h1}, free → slot ${d11.target}. That took 1 probe (a probe = one slot checked).`
+      }
+    };
+  }
+
+  const S5_QUESTIONS = [
+    {
+      prompt: 'The table would become more than half full. What happens?',
+      options: ['Remove a key', 'Rehash into a bigger table', 'Nothing'],
+      correctIdx: 1,
+      hint: 'Think back to step 1: what did we do when the table reached half full?',
+      why: 'When load factor would go past 0.5, we rehash into a bigger table.',
+      ruleText: 'Keep the load factor ≤ 0.5 and rehash when it would go over.'
+    },
+    {
+      prompt: "Why can't rehash just copy the cells?",
+      options: ['Copying is too slow', 'Keys change', 'Slots depend on m'],
+      correctIdx: 2,
+      hint: 'Home slots use k mod m. When m doubles, what changes?',
+      why: 'Home slots use k mod m, so changing m changes where keys belong.',
+      ruleText: 'Slots depend on m, so rehash places every key again (removed markers are dropped).'
+    },
+    {
+      prompt: 'Keys 5, 10, 15, …, 60. Which table size spreads them better?',
+      options: ['10', '11', '20'],
+      correctIdx: 1,
+      hint: 'Multiples of 5 pile up when 5 and m share a factor. Which size shares no factor with 5?',
+      buildWhy: () => {
+        const keys = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
+        const r10 = computeBuckets(keys, (k, m) => k % m, 10);
+        const r20 = computeBuckets(keys, (k, m) => k % m, 20);
+        const r11 = computeBuckets(keys, (k, m) => k % m, 11);
+        return `m = 10 uses only ${r10.used} slots (pile ${r10.maxPile}) and m = 20 only ${r20.used} (pile ${r20.maxPile}); prime m = 11 uses ${r11.used} slots (longest pile ${r11.maxPile}).`;
+      },
+      ruleText: 'Regular keys pile up, so use a prime m or golden-ratio hashing.'
+    },
+    {
+      prompt: 'In double hashing, where does find(k) look first?',
+      options: ['h₁(k)', 'h₂(k)', 'slot 0'],
+      correctIdx: 0,
+      hint: 'A search follows the exact same order as insert.',
+      why: 'Search always starts at h₁(k), then h₂(k), then steps right.',
+      ruleText: 'Double hashing uses a second function, and a search follows the same steps.'
+    },
+    {
+      prompt: 'Rehash cost?',
+      options: ['O(1)', 'O(n + m)', 'O(n²)'],
+      correctIdx: 1,
+      hint: 'One rehash looks at every old slot and places every key once. Is that constant, linear or quadratic work?',
+      why: 'One rehash takes O(n + m), and it happens rarely, so add stays O(1) on average.',
+      ruleText: 'Rehash is O(n + m) but rare.'
+    }
+  ];
+
+  let s5 = {};
+  function resetStep5() {
+    s5 = {
+      qIdx: 0,
+      tries: 0,
+      rulesFilled: [],
+      feedback: null
+    };
+  }
+
+  resetStep1();
+  resetStep2();
+  resetStep3();
+  resetStep4();
+  resetStep5();
+
+  // =========================================================================
+  // RENDER HELPERS
+  // =========================================================================
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function renderFeedbackHtml(fb) {
+    if (!fb) return '';
+    let cls = '';
+    let tagCls = 'right';
+    if (fb.kind === 'hint') { cls = 'is-hint'; tagCls = 'hint'; }
+    else if (fb.kind === 'how') { cls = 'is-how'; tagCls = 'how'; }
+    else if (fb.kind === 'info') { cls = 'is-info'; tagCls = 'info'; }
+    const tagHtml = fb.tag ? `<span class="fb-tag ${tagCls}">${escapeHtml(fb.tag)}</span>` : '';
+    return `<p class="feedback-line ${cls}">${tagHtml}${escapeHtml(fb.text)}</p>`;
+  }
+
+  function renderLegendHtml(items) {
+    if (!items.length) return '';
+    return `<div class="legend-row">${items.map(it =>
+      `<span class="legend-item"><span class="legend-swatch" style="${it.style}"></span><span>${escapeHtml(it.label)}</span></span>`
+    ).join('')}</div>`;
+  }
+
+  function renderCodeCard(title, lines) {
+    return `
+      <div class="code-card" aria-label="${escapeHtml(title)}">
+        <div class="code-title">In Java</div>
+        ${lines.map(l => `<span class="code-line">${escapeHtml(l)}</span>`).join('')}
+      </div>
+    `;
+  }
+
+  function renderHeaderAndNav() {
+    document.getElementById('stepCounter').textContent = `${currentStep} / ${STEPS.length}`;
+    document.getElementById('stepTitle').textContent = STEPS[currentStep - 1].title;
+
+    const dotsEl = document.getElementById('stepDots');
+    dotsEl.innerHTML = '';
+    for (let i = 1; i <= STEPS.length; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'step-dot' + (i === currentStep ? ' current' : (stepDone[i] ? ' done' : ''));
+      dotsEl.appendChild(dot);
+    }
+
+    const btnBack = document.getElementById('btnBack');
+    const btnNext = document.getElementById('btnNext');
+    btnBack.disabled = currentStep === 1;
+    if (currentStep === STEPS.length) {
+      btnNext.style.display = 'none';
+      btnNext.disabled = true;
+      btnNext.classList.remove('pulse-next');
+    } else {
+      btnNext.style.display = '';
+      btnNext.disabled = !stepDone[currentStep];
+      btnNext.textContent = 'Next →';
+      if (!btnNext.disabled && stepDone[currentStep]) {
+        btnNext.classList.add('pulse-next');
+      } else {
+        btnNext.classList.remove('pulse-next');
+      }
+    }
+  }
+
+  function renderTableSvg(tableArr, opts) {
+    const svgW = opts.width;
+    const len = tableArr.length;
+    let cols = 5;
+    if (len === 11) {
+      cols = svgW >= 550 ? 11 : (svgW >= 340 ? 6 : 5);
+    } else if (len === 10) {
+      cols = svgW >= 620 ? 10 : 5;
+    } else {
+      cols = svgW >= 500 ? 10 : 5;
+    }
+    const rows = Math.ceil(len / cols);
+    const gap = 4;
+    const cellW = Math.max(44, Math.floor((svgW - (cols - 1) * gap) / cols));
+    const cellH = opts.compact ? 40 : Math.max(46, Math.min(54, cellW));
+    const totalW = cols * cellW + (cols - 1) * gap;
+    const startX = Math.max(0, Math.floor((svgW - totalW) / 2));
+    const svgH = rows * cellH + (rows - 1) * gap + 2;
+
+    const outlines = new Set(opts.outlineSlots || []);
+    const probeMark = opts.probeMark || null;
+    const patId = opts.patId || 'removedPat';
+
+    let inner = `
+      <defs>
+        <pattern id="${patId}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="8" height="8" fill="#FCECE5"/>
+          <line x1="0" y1="0" x2="0" y2="8" stroke="#BF5B34" stroke-width="2.5"/>
+        </pattern>
+      </defs>
+    `;
+
+    for (let i = 0; i < len; i++) {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      const x = startX + c * (cellW + gap);
+      const y = 1 + r * (cellH + gap);
+      const val = tableArr[i];
+
+      let fill = '#CFE0D3';
+      let stroke = '#8AA896';
+      let sw = 1.5;
+      let dash = '';
+      let displayText = '—';
+      let textColor = '#1D3A2A';
+      let valSize = opts.compact ? 14 : 15;
+
+      if (val === REMOVED) {
+        fill = `url(#${patId})`;
+        stroke = '#BF5B34';
+        sw = 2;
+        displayText = 'removed';
+        textColor = '#A54925';
+        valSize = 12;
+      } else if (val !== EMPTY) {
+        fill = outlines.has(i) ? '#E2F2E8' : '#FFFFFF';
+        stroke = '#2F7D4F';
+        sw = outlines.has(i) ? 3 : 2;
+        displayText = String(val);
+      }
+
+      if (probeMark && probeMark.slot === i) {
+        if (probeMark.kind === 'checkedEmpty') {
+          fill = '#FCECE5';
+          stroke = '#BF5B34';
+          sw = 2.5;
+          dash = 'stroke-dasharray="5 3"';
+        } else if (probeMark.kind === 'alert') {
+          stroke = '#BF5B34';
+          sw = 3.5;
+        } else if (probeMark.kind === 'h2') {
+          fill = '#FCF1D8';
+          stroke = '#D49A2A';
+          sw = 3;
+        } else {
+          fill = '#FCF1D8';
+          stroke = '#2F7D4F';
+          sw = 3;
+        }
+      }
+
+      const ariaState = val === EMPTY ? 'empty' : (val === REMOVED ? 'removed marker' : `holds ${val}`);
+      const ariaLbl = `${opts.label} slot ${i}, ${ariaState}`;
+      const valY = y + (opts.compact ? 31 : Math.round(cellH * 0.72));
+
+      if (opts.interactive) {
+        inner += `
+          <g class="svg-slot-interactive" data-slot="${i}" role="button" tabindex="0" aria-label="${escapeHtml(ariaLbl)}">
+            <rect class="slot-box" x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash}/>
+            <text x="${x + 5}" y="${y + 13}" font-size="12" font-weight="700" fill="#426150">${i}</text>
+            <text x="${x + cellW / 2}" y="${valY}" text-anchor="middle" font-size="${valSize}" font-weight="700" fill="${textColor}">${displayText}</text>
+          </g>
+        `;
+      } else {
+        inner += `
+          <g>
+            <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash}/>
+            <text x="${x + 5}" y="${y + 13}" font-size="12" font-weight="700" fill="#426150">${i}</text>
+            <text x="${x + cellW / 2}" y="${valY}" text-anchor="middle" font-size="${valSize}" font-weight="700" fill="${textColor}">${displayText}</text>
+          </g>
+        `;
+      }
+    }
+
+    return `<svg class="diagram-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="${escapeHtml(opts.label)}">${inner}</svg>`;
+  }
+
+  // =========================================================================
+  // RENDER DISPATCH
+  // =========================================================================
+  function render() {
+    renderHeaderAndNav();
+    const strip = document.getElementById('taskStrip');
+    const diagram = document.getElementById('diagramArea');
+    const extras = document.getElementById('extrasArea');
+    const w = getPanelInnerWidth();
+
+    if (currentStep === 1) renderStep1(strip, diagram, extras, w);
+    else if (currentStep === 2) renderStep2(strip, diagram, extras, w);
+    else if (currentStep === 3) renderStep3(strip, diagram, extras, w);
+    else if (currentStep === 4) renderStep4(strip, diagram, extras, w);
+    else if (currentStep === 5) renderStep5(strip, diagram, extras, w);
+  }
+
+  // =========================================================================
+  // STEP 1 RENDER & LOGIC
+  // =========================================================================
+  const S1_OPTIONS = [
+    { label: 'Yes: 12 is in slot 2', correct: false, hint: "find doesn't know where 12 was copied. It computes 12 mod 20 and looks in that slot." },
+    { label: 'No: find checks slot 12', correct: true },
+    { label: 'Yes: find checks every slot', correct: false, hint: 'Checking every slot would make find slow. It computes 12 mod 20 and looks in that slot.' }
+  ];
+
+  function renderStep1(strip, diagram, extras, w) {
+    const nKeys = countKeys(s1.oldTable);
+    const mOld = s1.oldTable.length;
+    const mNew = s1.copiedTable.length;
+    const where12 = s1.copiedTable.indexOf(12);
+
+    const ruleLine = `Rule: when the table is half full (${nKeys} keys in ${mOld} slots), we move to a table twice as big: ${mNew} slots.`;
+    const taskLine = s1.answered
+      ? 'Step done: press Next.'
+      : `Your turn: 12 was copied into slot ${where12}. Does find(12) find it?`;
+
+    strip.innerHTML = `
+      <p class="rule-line">${escapeHtml(ruleLine)}</p>
+      ${renderFeedbackHtml(s1.feedback)}
+      <p class="task-line">${escapeHtml(taskLine)}</p>
+      ${!s1.answered ? `
+        <div class="answer-row">
+          ${S1_OPTIONS.map((o, idx) => `<button type="button" class="btn" data-s1-opt="${idx}">${escapeHtml(o.label)}</button>`).join('')}
+        </div>
+      ` : ''}
+    `;
+
+    const legendItems = [
+      { label: 'Empty slot', style: 'background:#CFE0D3; border:1.5px solid #8AA896;' },
+      { label: 'Key', style: 'background:#FFFFFF; border:2px solid #2F7D4F;' },
+      { label: 'Removed marker', style: 'background:repeating-linear-gradient(45deg,#FCECE5,#FCECE5 3px,#BF5B34 3px,#BF5B34 5px); border:2px solid #BF5B34;' }
+    ];
+    if (s1.checkedMark) {
+      legendItems.push({ label: 'Checked by find(12): empty', style: 'background:#FCECE5; border:2.5px dashed #BF5B34;' });
+    }
+
+    diagram.innerHTML = `
+      <div class="panel">
+        ${renderLegendHtml(legendItems)}
+        <div class="panel-title"><span>Old table (m = ${mOld}, k mod ${mOld})</span></div>
+        <div class="diagram-wrap">${renderTableSvg(s1.oldTable, { width: w, label: 'Old table', interactive: false, compact: true, patId: 's1OldPat' })}</div>
+        <div class="panel-title" style="margin-top:6px;"><span>New table (m = ${mNew}), cells copied to the same slot numbers</span></div>
+        <div class="diagram-wrap">${renderTableSvg(s1.copiedTable, { width: w, label: 'New table with cells copied to the same slot numbers', interactive: false, probeMark: s1.checkedMark, patId: 's1NewPat' })}</div>
+      </div>
+    `;
+
+    extras.innerHTML = '';
+
+    strip.querySelectorAll('[data-s1-opt]').forEach(btn => {
+      btn.addEventListener('click', () => handleS1Answer(Number(btn.getAttribute('data-s1-opt'))));
+    });
+  }
+
+  function finishS1Check(tag, kind) {
+    const mNew = s1.copiedTable.length;
+    const expected = 12 % mNew;
+    const actualSlot = s1.copiedTable.indexOf(12);
+    s1.checkedMark = { slot: expected, kind: 'checkedEmpty' };
+    s1.answered = true;
+    stepDone[1] = true;
+    s1.feedback = {
+      kind,
+      tag,
+      text: `find(12) computes 12 mod ${mNew} = ${expected}. Slot ${expected} is empty, so find says "not found", even though 12 is in slot ${actualSlot}. Copying breaks find. Every key must be placed again with k mod ${mNew}: that's rehashing.`
+    };
+    render();
+  }
+
+  function handleS1Answer(idx) {
+    if (s1.answered) return;
+    const opt = S1_OPTIONS[idx];
+    if (opt.correct) {
+      finishS1Check('Right!', 'right');
+      return;
+    }
+    s1.tries++;
+    if (s1.tries === 1) {
+      s1.feedback = { kind: 'hint', tag: 'Try again:', text: opt.hint };
+      render();
+    } else {
+      finishS1Check("Here's how:", 'how');
+    }
+  }
+
+  // =========================================================================
+  // STEP 2 RENDER & LOGIC
+  // =========================================================================
+  function renderStep2(strip, diagram, extras, w) {
+    const ruleLine = 'Rule: start with an empty 20-slot table. Go through the old table from slot 0 and place each real key with k mod 20 (linear probing if taken).';
+    let taskLine = 'Step done: press Next.';
+    let answers = null;
+    if (s2.stage === 'place32') {
+      taskLine = isAnimating ? 'Watch: placing 32 into the 20-slot table.' : 'Your turn: tap the slot where 32 goes in the 20-slot table.';
+    } else if (s2.stage === 'predictFirst') {
+      taskLine = 'Your turn: we add(62). Walking the new table from slot 0, which key comes first?';
+      answers = [12, 62, 25];
+    }
+
+    strip.innerHTML = `
+      <p class="rule-line">${escapeHtml(ruleLine)}</p>
+      ${renderFeedbackHtml(s2.feedback)}
+      <p class="task-line">${escapeHtml(taskLine)}</p>
+      ${answers ? `
+        <div class="answer-row">
+          ${answers.map(a => `<button type="button" class="btn" data-s2-ans="${a}">${a}</button>`).join('')}
+        </div>
+      ` : ''}
+    `;
+
+    const legendItems = [
+      { label: 'Empty slot', style: 'background:#CFE0D3; border:1.5px solid #8AA896;' },
+      { label: 'Key', style: 'background:#FFFFFF; border:2px solid #2F7D4F;' }
+    ];
+    if (s2.outlineSlots.length > 0) {
+      legendItems.push({ label: 'Just placed', style: 'background:#E2F2E8; border:3px solid #2F7D4F;' });
+    }
+    if (s2.probeSlot && s2.probeSlot.kind === 'alert') {
+      legendItems.push({ label: 'Taken', style: 'background:#FFFFFF; border:3.5px solid #BF5B34;' });
+    }
+    if (s2.probeSlot && s2.probeSlot.kind === 'target') {
+      legendItems.push({ label: 'Lands here', style: 'background:#FCF1D8; border:3px solid #2F7D4F;' });
+    }
+    legendItems.push({
+      label: 'Removed marker',
+      style: 'background:repeating-linear-gradient(45deg,#FCECE5,#FCECE5 3px,#BF5B34 3px,#BF5B34 5px); border:2px solid #BF5B34;'
+    });
+
+    const canTap = s2.stage === 'place32' && !isAnimating;
+
+    diagram.innerHTML = `
+      <div class="panel">
+        ${renderLegendHtml(legendItems)}
+        <div class="panel-title"><span>Old table (m = 10)</span></div>
+        <div class="diagram-wrap">${renderTableSvg(s2.oldTable, { width: w, label: 'Old table', interactive: false, compact: true, patId: 's2OldPat' })}</div>
+        <div class="panel-title" style="margin-top:8px;"><span>New table (m = 20, k mod 20)</span></div>
+        <div class="diagram-wrap">${renderTableSvg(s2.newTable, { width: w, label: 'New table', interactive: canTap, outlineSlots: s2.outlineSlots, probeMark: s2.probeSlot, patId: 's2NewPat' })}</div>
+      </div>
+    `;
+
+    if (s2.stage === 'done') {
+      const oldOrder = walkOrder(s2.oldTable);
+      const newOrder = walkOrder(s2.newTable);
+      const javaLines = [
+        'int[] rehash(int[] old) {',
+        '  int m = old.length * 2;',
+        '  int[] table = new int[m];',
+        '  Arrays.fill(table, EMPTY);',
+        '  for (int k : old) {',
+        '    if (k == EMPTY || k == REMOVED) continue;',
+        '    int i = k % m;',
+        '    while (table[i] != EMPTY)',
+        '      i = (i + 1) % m;',
+        '    table[i] = k;',
+        '  }',
+        '  return table;',
+        '}'
+      ];
+      extras.innerHTML = `
+        <div class="panel">
+          <div class="panel-title"><span>Walk order changed</span></div>
+          <div class="compare-strip">
+            <strong>Old (m = 10):</strong>
+            <div class="key-seq">${oldOrder.map(k => `<span class="key-pill">${k}</span>`).join('')}</div>
+          </div>
+          <div class="compare-strip">
+            <strong>New (m = 20):</strong>
+            <div class="key-seq">${newOrder.map(k => `<span class="key-pill">${k}</span>`).join('')}</div>
+          </div>
+          <p style="margin:6px 0 0; font-size:0.93rem;">Positions changed, so the order changed. That's why a HashSet never promises an order.</p>
+        </div>
+        ${renderCodeCard('Java rehash method', javaLines)}
+      `;
+    } else {
+      extras.innerHTML = '';
+    }
+
+    strip.querySelectorAll('[data-s2-ans]').forEach(btn => {
+      btn.addEventListener('click', () => handleS2PredictFirst(Number(btn.getAttribute('data-s2-ans'))));
+    });
+
+    if (canTap) {
+      diagram.querySelectorAll('[data-slot]').forEach(el => {
+        const slot = Number(el.getAttribute('data-slot'));
+        el.addEventListener('click', () => handleS2SlotTap(slot));
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleS2SlotTap(slot);
+          }
+        });
+      });
+    }
+  }
+
+  function finish32AndAutoPlaceRest(tag, kind) {
+    const res32 = insertLinear(s2.newTable, 32, 20);
+    s2.newTable[res32.target] = 32;
+
+    const restPlaced = [];
+    const autoSlots = [];
+    for (let i = 4; i < s2.oldTable.length; i++) {
+      const k = s2.oldTable[i];
+      if (k === EMPTY || k === REMOVED) continue;
+      const r = insertLinear(s2.newTable, k, 20);
+      s2.newTable[r.target] = k;
+      autoSlots.push(r.target);
+      restPlaced.push(`${k} → ${r.target}`);
+    }
+
+    const removedIdx = s2.oldTable.indexOf(REMOVED);
+    s2.outlineSlots = autoSlots;
+    s2.probeSlot = null;
+    s2.stage = 'predictFirst';
+    s2.tries = 0;
+    s2.feedback = {
+      kind,
+      tag,
+      text: `32 mod 20 = ${res32.home} is taken, so linear probing puts 32 in slot ${res32.target}. Then ${restPlaced.join(', ')} go straight home; slot ${removedIdx} (removed marker) is skipped.`
+    };
+    render();
+  }
+
+  function handleS2SlotTap(slot) {
+    if (isAnimating || s2.stage !== 'place32') return;
+    const res32 = insertLinear(s2.newTable, 32, 20);
+    if (slot === res32.target) {
+      finish32AndAutoPlaceRest('Right!', 'right');
+    } else {
+      s2.tries++;
+      if (s2.tries === 1) {
+        s2.feedback = {
+          kind: 'hint',
+          tag: 'Try again:',
+          text: slot === res32.home
+            ? `Slot ${res32.home} is taken by ${s2.newTable[res32.home]}. Linear probing: step right one slot.`
+            : 'Compute 32 mod 20.'
+        };
+        render();
+      } else {
+        isAnimating = true;
+        s2.outlineSlots = [];
+        s2.probeSlot = { slot: res32.home, kind: 'alert' };
+        render();
+        wait(750, () => {
+          s2.probeSlot = { slot: res32.target, kind: 'target' };
+          render();
+          wait(750, () => {
+            isAnimating = false;
+            finish32AndAutoPlaceRest("Here's how:", 'how');
+          });
+        });
+      }
+    }
+  }
+
+  function handleS2PredictFirst(val) {
+    if (isAnimating || s2.stage !== 'predictFirst') return;
+    const simTable = s2.newTable.slice();
+    const res62 = insertLinear(simTable, 62, 20);
+    simTable[res62.target] = 62;
+    const newOrder = walkOrder(simTable);
+    const firstNew = newOrder[0];
+    const firstOld = walkOrder(s2.oldTable)[0];
+
+    if (val === firstNew) {
+      s2.newTable[res62.target] = 62;
+      s2.outlineSlots = [res62.target];
+      s2.probeSlot = null;
+      s2.stage = 'done';
+      stepDone[2] = true;
+      s2.tries = 0;
+      s2.feedback = {
+        kind: 'right',
+        tag: 'Right!',
+        text: `62 mod 20 = ${res62.home}, so ${firstNew} lands in slot ${res62.target} and comes first. In the old table ${firstOld} came first: positions changed, so the order changed.`
+      };
+      render();
+    } else {
+      s2.tries++;
+      if (s2.tries === 1) {
+        s2.feedback = {
+          kind: 'hint',
+          tag: 'Try again:',
+          text: 'Where does 62 land (62 mod 20)? Then walk from slot 0.'
+        };
+        render();
+      } else {
+        s2.newTable[res62.target] = 62;
+        s2.outlineSlots = [res62.target];
+        s2.probeSlot = null;
+        s2.stage = 'done';
+        stepDone[2] = true;
+        s2.tries = 0;
+        s2.feedback = {
+          kind: 'how',
+          tag: "Here's how:",
+          text: `62 mod 20 = ${res62.home}, so ${firstNew} lands in slot ${res62.target} and comes first. In the old table ${firstOld} came first: positions changed, so the order changed.`
+        };
+        render();
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 3 RENDER & LOGIC
+  // =========================================================================
+  function renderBarChartSvg(w, m, result, compact) {
+    const chartH = compact ? 112 : 168;
+    const padL = 28;
+    const padR = 8;
+    const padT = 18;
+    const padB = compact ? 22 : 34;
+    const plotW = w - padL - padR;
+    const plotH = chartH - padT - padB;
+    const maxCount = result ? Math.max(4, result.maxPile) : 4;
+    const barGap = 4;
+    const barW = Math.max(12, Math.floor((plotW - barGap * (m - 1)) / m));
+    const totalBarsW = m * barW + (m - 1) * barGap;
+    const startX = padL + Math.max(0, Math.floor((plotW - totalBarsW) / 2));
+
+    let inner = `
+      <defs>
+        <pattern id="s3PilePat${m}${compact ? 'c' : ''}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="8" height="8" fill="#BF5B34"/>
+          <line x1="0" y1="0" x2="0" y2="8" stroke="#FCECE5" stroke-width="2"/>
+        </pattern>
+      </defs>
+      <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#8AA896" stroke-width="2"/>
+      <text x="${padL - 5}" y="${padT + 10}" text-anchor="end" font-size="12" fill="#426150">${maxCount}</text>
+      <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" font-size="12" fill="#426150">0</text>
+    `;
+
+    for (let i = 0; i < m; i++) {
+      const x = startX + i * (barW + barGap);
+      if (result) {
+        const cnt = result.counts[i];
+        const h = cnt === 0 ? 4 : Math.max(12, Math.round((cnt / maxCount) * plotH));
+        const y = padT + plotH - h;
+        let fill = '#CFE0D3';
+        let stroke = '#8AA896';
+        if (cnt === 1) { fill = '#2F7D4F'; stroke = '#25643F'; }
+        else if (cnt === 2) { fill = '#D49A2A'; stroke = '#724D06'; }
+        else if (cnt >= 3) { fill = `url(#s3PilePat${m}${compact ? 'c' : ''})`; stroke = '#A54925'; }
+
+        inner += `
+          <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+          ${cnt > 0 ? `<text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#1D3A2A">${cnt}</text>` : ''}
+        `;
+      }
+      inner += `<text x="${x + barW / 2}" y="${padT + plotH + 16}" text-anchor="middle" font-size="12" font-weight="700" fill="#1D3A2A">${i}</text>`;
+    }
+
+    if (!result) {
+      inner += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" text-anchor="middle" font-size="13" font-weight="700" fill="#426150">Answer above to see the result</text>`;
+    }
+
+    if (!compact) {
+      inner += `<text x="${padL + plotW / 2}" y="${chartH - 3}" text-anchor="middle" font-size="12" fill="#426150">Slot (0..${m - 1}) · bar = number of keys</text>`;
+    }
+
+    return `<svg class="diagram-svg" viewBox="0 0 ${w} ${chartH}" role="img" aria-label="Bar chart of keys per slot for m = ${m}">${inner}</svg>`;
+  }
+
+  function barLegendItems(result) {
+    if (!result) return [];
+    const items = [];
+    if (result.counts.some(c => c === 0)) items.push({ label: 'Empty', style: 'background:#CFE0D3; border:1.5px solid #8AA896;' });
+    if (result.counts.some(c => c === 1)) items.push({ label: '1 key', style: 'background:#2F7D4F; border:1.5px solid #25643F;' });
+    if (result.counts.some(c => c === 2)) items.push({ label: '2 keys', style: 'background:#D49A2A; border:1.5px solid #724D06;' });
+    if (result.counts.some(c => c >= 3)) items.push({ label: '3+ keys', style: 'background:repeating-linear-gradient(45deg,#BF5B34,#BF5B34 3px,#FCECE5 3px,#FCECE5 5px); border:1.5px solid #A54925;' });
+    return items;
+  }
+
+  function renderChartPanel(title, w, m, result, compact) {
+    return `
+      <div class="panel">
+        ${renderLegendHtml(barLegendItems(result))}
+        <div class="panel-title"><span>${escapeHtml(title)}</span></div>
+        <div class="diagram-wrap">${renderBarChartSvg(w, m, result, compact)}</div>
+      </div>
+    `;
+  }
+
+  function pileSlots(res) {
+    const out = [];
+    res.counts.forEach((c, i) => { if (c === res.maxPile) out.push(i); });
+    return out;
+  }
+
+  function renderFibLineAndStripSvg(w, droppedCount, highlightSlot) {
+    // 0-1 line with unlabelled dots + display 10-slot strip (keys >= 12px)
+    const padX = 12;
+    const span = Math.max(180, w - padX * 2);
+    const lineY = 26;
+
+    // Slot strip geometry
+    const cols = w >= 520 ? 10 : 5;
+    const rows = 10 / cols;
+    const gap = 4;
+    const cellW = Math.max(44, Math.floor((w - (cols - 1) * gap) / cols));
+    const cellH = 54;
+    const stripTotalW = cols * cellW + (cols - 1) * gap;
+    const stripX0 = Math.max(0, Math.floor((w - stripTotalW) / 2));
+    const stripY0 = 64;
+    const totalH = stripY0 + rows * cellH + (rows - 1) * gap + 4;
+
+    const placedKeys = S3_KEYS.slice(0, droppedCount);
+    const slotBuckets = Array.from({ length: 10 }, () => []);
+    for (const k of placedKeys) {
+      slotBuckets[fibSlot(k, 10)].push(k);
+    }
+
+    let inner = `
+      <line x1="${padX}" y1="${lineY}" x2="${padX + span}" y2="${lineY}" stroke="#1D3A2A" stroke-width="2.5"/>
+      <line x1="${padX}" y1="${lineY - 7}" x2="${padX}" y2="${lineY + 7}" stroke="#1D3A2A" stroke-width="2"/>
+      <line x1="${padX + span}" y1="${lineY - 7}" x2="${padX + span}" y2="${lineY + 7}" stroke="#1D3A2A" stroke-width="2"/>
+      <text x="${padX}" y="${lineY + 20}" text-anchor="middle" font-size="12" font-weight="700" fill="#426150">0</text>
+      <text x="${padX + span}" y="${lineY + 20}" text-anchor="middle" font-size="12" font-weight="700" fill="#426150">1</text>
+    `;
+
+    // Dots on 0-1 line (strictly unlabelled)
+    placedKeys.forEach((k, idx) => {
+      const f = fibFrac(k);
+      const cx = padX + f * span;
+      const isLatest = idx === placedKeys.length - 1 && highlightSlot !== null;
+      inner += `<circle cx="${cx}" cy="${lineY}" r="${isLatest ? 6.5 : 5}" fill="${isLatest ? '#D49A2A' : '#2F7D4F'}" stroke="#1D3A2A" stroke-width="1.5"/>`;
+    });
+
+    // Slot strip 0..9
+    for (let s = 0; s < 10; s++) {
+      const c = s % cols;
+      const r = Math.floor(s / cols);
+      const x = stripX0 + c * (cellW + gap);
+      const y = stripY0 + r * (cellH + gap);
+      const keysInSlot = slotBuckets[s];
+
+      let fill = '#CFE0D3';
+      let stroke = '#8AA896';
+      let sw = 1.5;
+      if (keysInSlot.length === 1) {
+        fill = '#E2F2E8';
+        stroke = '#2F7D4F';
+        sw = 2;
+      } else if (keysInSlot.length >= 2) {
+        fill = '#FCF1D8';
+        stroke = '#D49A2A';
+        sw = 2.5;
+      }
+      if (highlightSlot === s) {
+        fill = '#FCF1D8';
+        stroke = '#2F7D4F';
+        sw = 3;
+      }
+
+      const keyLabel = keysInSlot.length === 0 ? '—' : keysInSlot.join(', ');
+      const ariaState = keysInSlot.length === 0 ? 'empty' : `holds ${keyLabel}`;
+
+      let textHtml = '';
+      if (keysInSlot.length <= 1) {
+        textHtml = `<text x="${x + cellW / 2}" y="${y + 38}" text-anchor="middle" font-size="14" font-weight="700" fill="#1D3A2A">${keyLabel}</text>`;
+      } else {
+        textHtml = `
+          <text x="${x + cellW / 2}" y="${y + 30}" text-anchor="middle" font-size="12" font-weight="700" fill="#1D3A2A">${keysInSlot[0]}</text>
+          <text x="${x + cellW / 2}" y="${y + 46}" text-anchor="middle" font-size="12" font-weight="700" fill="#724D06">${keysInSlot[1]}</text>
+        `;
+      }
+
+      inner += `
+        <g>
+          <rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <text x="${x + 5}" y="${y + 14}" font-size="12" font-weight="700" fill="#426150">${s}</text>
+          ${textHtml}
+        </g>
+      `;
+    }
+
+    return `<svg class="diagram-svg" viewBox="0 0 ${w} ${totalH}" role="img" aria-label="Golden-ratio number line from 0 to 1 and 10-slot strip">${inner}</svg>`;
+  }
+
+  const S3_FIB_RULE_FULL = 'Rule: golden-ratio hashing: h(k) = ⌊10 · frac(k · 0.618…)⌋, where frac keeps only the part after the decimal point. It scatters keys evenly over the slots. Example: k = 10 → 6.18 → 0.18 → 1.8 → slot 1.';
+  const S3_FIB_RULE_SHORT = 'Rule: golden-ratio hashing: h(k) = ⌊10 · frac(k · 0.618…)⌋. It scatters keys evenly over the slots.';
+
+  function renderStep3(strip, diagram, extras, w) {
+    let ruleLine = '';
+    let taskLine = '';
+    let answers = null;
+
+    if (s3.stage === 'taskA') {
+      ruleLine = `Rule: h(k) = k mod 10. Keys: 10, 20, …, 120 (${S3_KEYS.length} keys).`;
+      taskLine = 'Your turn: how many slots get used?';
+      answers = [1, 5, 10];
+    } else if (s3.stage === 'taskB') {
+      ruleLine = 'Rule: try a prime table size: h(k) = k mod 11. Same keys.';
+      taskLine = 'Your turn: longest pile (most keys in one slot)?';
+      answers = [1, 2, 12];
+    } else if (s3.stage === 'taskC_pile') {
+      ruleLine = S3_FIB_RULE_FULL;
+      taskLine = 'Your turn: same keys, 10 slots. Longest pile?';
+      answers = [3, 2, 6];
+    } else if (s3.stage === 'taskC_watch') {
+      ruleLine = S3_FIB_RULE_SHORT;
+      taskLine = s3.lastDroppedKey === null
+        ? 'Watch: the remaining keys land one by one.'
+        : `Watch: key ${s3.lastDroppedKey} lands in slot ${fibSlot(s3.lastDroppedKey, 10)}.`;
+    } else {
+      ruleLine = S3_FIB_RULE_SHORT;
+      taskLine = 'Step done: press Next.';
+    }
+
+    strip.innerHTML = `
+      <p class="rule-line">${escapeHtml(ruleLine)}</p>
+      ${renderFeedbackHtml(s3.feedback)}
+      <p class="task-line">${escapeHtml(taskLine)}</p>
+      ${answers ? `
+        <div class="answer-row">
+          ${answers.map(a => `<button type="button" class="btn" data-s3-ans="${a}">${a}</button>`).join('')}
+        </div>
+      ` : ''}
+    `;
+
+    // The previous result always stays on screen (compact) while the next task is asked.
+    let panels = '';
+    if (s3.stage === 'taskA') {
+      panels = renderChartPanel('h(k) = k mod 10', w, 10, null, false);
+    } else if (s3.stage === 'taskB') {
+      panels = renderChartPanel('Result: k mod 10', w, 10, s3.resA, true)
+             + renderChartPanel('h(k) = k mod 11', w, 11, null, false);
+    } else {
+      const placed = S3_KEYS.slice(0, s3.fibDroppedCount);
+      const slotCounts = Array(10).fill(0);
+      for (const k of placed) slotCounts[fibSlot(k, 10)]++;
+      const fibLegend = [];
+      if (slotCounts.some(c => c === 0)) fibLegend.push({ label: 'Empty slot', style: 'background:#CFE0D3; border:1.5px solid #8AA896;' });
+      if (slotCounts.some(c => c === 1)) fibLegend.push({ label: '1 key', style: 'background:#E2F2E8; border:2px solid #2F7D4F;' });
+      if (slotCounts.some(c => c >= 2)) fibLegend.push({ label: '2 keys', style: 'background:#FCF1D8; border:2px solid #D49A2A;' });
+      if (s3.fibHighlightSlot !== null) fibLegend.push({ label: 'Just landed', style: 'background:#FCF1D8; border:3px solid #2F7D4F;' });
+      const fibPanel = `
+        <div class="panel">
+          ${renderLegendHtml(fibLegend)}
+          <div class="panel-title"><span>Golden-ratio hashing (m = 10)</span></div>
+          <div class="diagram-wrap">${renderFibLineAndStripSvg(w, s3.fibDroppedCount, s3.fibHighlightSlot)}</div>
+        </div>`;
+      const resultB = renderChartPanel('Result: k mod 11', w, 11, s3.resB, true);
+      // While predicting, the just-revealed m = 11 result sits on top; once keys start landing,
+      // the golden-ratio panel moves up so the watch happens right under the task strip.
+      panels = s3.stage === 'taskC_pile' ? resultB + fibPanel : fibPanel + resultB;
+    }
+
+    const summaryHtml = s3.summaries.length
+      ? `<p class="summary-line">${escapeHtml(s3.summaries.join(' · '))}</p>`
+      : '';
+
+    diagram.innerHTML = panels + summaryHtml;
+
+    if (s3.stage === 'done') {
+      const javaLines = [
+        'int modHash(int k, int m) { return k % m; }',
+        '',
+        'static final double PHI = (Math.sqrt(5) - 1) / 2;',
+        '',
+        'int fibHash(int k, int m) {',
+        '  double prod = k * PHI;',
+        '  double frac = prod - Math.floor(prod);',
+        '  return (int) Math.floor(m * frac);',
+        '}'
+      ];
+      extras.innerHTML = renderCodeCard('Java modulo and golden-ratio hashing', javaLines);
+    } else {
+      extras.innerHTML = '';
+    }
+
+    strip.querySelectorAll('[data-s3-ans]').forEach(btn => {
+      btn.addEventListener('click', () => handleS3Answer(Number(btn.getAttribute('data-s3-ans'))));
+    });
+  }
+
+  function finishS3Watch() {
+    const resC = computeBuckets(S3_KEYS, (k, m) => fibSlot(k, m), 10);
+    const summaryEntry = `golden ratio, m = 10: longest pile ${resC.maxPile}`;
+    if (!s3.summaries.includes(summaryEntry)) s3.summaries.push(summaryEntry);
+    s3.fibDroppedCount = S3_KEYS.length;
+    s3.fibHighlightSlot = null;
+    s3.lastDroppedKey = null;
+    s3.stage = 'done';
+    stepDone[3] = true;
+    const prev = s3.feedback || { kind: 'right', tag: 'Right!' };
+    s3.feedback = {
+      kind: prev.kind,
+      tag: prev.tag,
+      text: `You guessed ${s3.pileGuess}; the strip shows a longest pile of ${resC.maxPile} (slots ${pileSlots(resC).join(' and ')}). Even with m = 10 the pattern is broken: as good as the prime size. ${S3_KEYS.length} keys in 10 slots must still collide somewhere.`
+    };
+  }
+
+  function handleS3Answer(val) {
+    if (isAnimating) return;
+
+    if (s3.stage === 'taskA') {
+      const resA = computeBuckets(S3_KEYS, (k, m) => k % m, 10);
+      const explain = `Every multiple of 10 leaves remainder 0, so all ${S3_KEYS.length} keys pile into slot 0.`;
+      if (val === resA.used || s3.tries >= 1) {
+        const right = val === resA.used;
+        s3.resA = resA;
+        s3.summaries.push(`k mod 10: longest pile ${resA.maxPile}`);
+        s3.stage = 'taskB';
+        s3.tries = 0;
+        s3.feedback = right
+          ? { kind: 'right', tag: 'Right!', text: `Guess: ${val}, actual: ${resA.used} slot used. ${explain}` }
+          : { kind: 'how', tag: "Here's how:", text: `You guessed ${val}; actual: ${resA.used} slot used. ${explain}` };
+      } else {
+        s3.tries++;
+        s3.feedback = { kind: 'hint', tag: 'Try again:', text: 'Divide 10, 20, 30, … by 10. How many different remainders do you get?' };
+      }
+      render();
+    } else if (s3.stage === 'taskB') {
+      const resB = computeBuckets(S3_KEYS, (k, m) => k % m, 11);
+      const doubles = pileSlots(resB);
+      const explain = `11 shares no factor with 10, so the keys spread out; only slot ${doubles.join(' and ')} gets ${resB.maxPile}. Real tables often grow to a prime near double, like 23. We used 20 to keep the arithmetic easy.`;
+      if (val === resB.maxPile || s3.tries >= 1) {
+        const right = val === resB.maxPile;
+        s3.resB = resB;
+        s3.summaries.push(`k mod 11: longest pile ${resB.maxPile}`);
+        s3.stage = 'taskC_pile';
+        s3.tries = 0;
+        s3.fibDroppedCount = 1;
+        s3.fibHighlightSlot = null;
+        s3.feedback = right
+          ? { kind: 'right', tag: 'Right!', text: `Guess: ${val}, actual: ${resB.maxPile}. ${explain}` }
+          : { kind: 'how', tag: "Here's how:", text: `You guessed ${val}; actual: ${resB.maxPile}. ${explain}` };
+      } else {
+        s3.tries++;
+        s3.feedback = { kind: 'hint', tag: 'Try again:', text: `${S3_KEYS.length} keys, 11 slots: can each slot hold just one?` };
+      }
+      render();
+    } else if (s3.stage === 'taskC_pile') {
+      const resC = computeBuckets(S3_KEYS, (k, m) => fibSlot(k, m), 10);
+      if (val === resC.maxPile || s3.tries >= 1) {
+        const right = val === resC.maxPile;
+        s3.pileGuess = val;
+        s3.tries = 0;
+        s3.feedback = right
+          ? { kind: 'right', tag: 'Right!', text: 'Now watch the keys land to check.' }
+          : { kind: 'how', tag: "Here's how:", text: `Spread evenly, ${S3_KEYS.length} keys in 10 slots means a few slots get a second key and none needs a third. Watch the keys land.` };
+        startS3WatchDrops();
+      } else {
+        s3.tries++;
+        s3.feedback = { kind: 'hint', tag: 'Try again:', text: `${S3_KEYS.length} keys in 10 slots, spread as evenly as possible: how many keys does the fullest slot get?` };
+        render();
+      }
+    }
+  }
+
+  function startS3WatchDrops() {
+    s3.stage = 'taskC_watch';
+    s3.lastDroppedKey = null;
+    if (reducedMotionQuery.matches) {
+      finishS3Watch();
+      render();
+      return;
+    }
+
+    isAnimating = true;
+    render();
+    const stepDrop = () => {
+      if (s3.fibDroppedCount >= S3_KEYS.length) {
+        isAnimating = false;
+        finishS3Watch();
+        render();
+        return;
+      }
+      const nextKey = S3_KEYS[s3.fibDroppedCount];
+      s3.lastDroppedKey = nextKey;
+      s3.fibDroppedCount++;
+      s3.fibHighlightSlot = fibSlot(nextKey, 10);
+      render();
+      wait(700, stepDrop);
+    };
+    wait(700, stepDrop);
+  }
+
+  // =========================================================================
+  // STEP 4 RENDER & LOGIC
+  // =========================================================================
+  function renderStep4(strip, diagram, extras, w) {
+    const ruleLine = 'Rule: try h₁(k) = k mod 11. If taken, jump to h₂(k) = ⌊k / 11⌋ mod 11 (integer division: 55 / 11 = 5). If that is taken too, step right one slot at a time.';
+    let taskLine = 'Step done: press Next.';
+    if (s4.stage === 'tap22') {
+      taskLine = isAnimating ? 'Watch: inserting 22 into the double-hashing table.' : 'Your turn: insert 22 — tap the slot where 22 lands in the double-hashing table.';
+    } else if (s4.stage === 'tap55') {
+      taskLine = isAnimating ? 'Watch: inserting 55 into the double-hashing table.' : 'Your turn: insert 55 — tap the slot where 55 lands in the double-hashing table.';
+    }
+
+    strip.innerHTML = `
+      <p class="rule-line">${escapeHtml(ruleLine)}</p>
+      ${renderFeedbackHtml(s4.feedback)}
+      <p class="task-line">${escapeHtml(taskLine)}</p>
+    `;
+
+    const legendItems = [
+      { label: 'Empty slot', style: 'background:#CFE0D3; border:1.5px solid #8AA896;' },
+      { label: 'Key', style: 'background:#FFFFFF; border:2px solid #2F7D4F;' },
+      { label: 'Just placed', style: 'background:#E2F2E8; border:3px solid #2F7D4F;' }
+    ];
+    if (s4.dblProbeMark && s4.dblProbeMark.kind === 'alert') {
+      legendItems.push({ label: 'Taken', style: 'background:#FFFFFF; border:3.5px solid #BF5B34;' });
+    }
+    if (s4.dblProbeMark && s4.dblProbeMark.kind === 'h2') {
+      legendItems.push({ label: 'Jump to h₂', style: 'background:#FCF1D8; border:3px solid #D49A2A;' });
+    }
+    if (s4.dblProbeMark && s4.dblProbeMark.kind === 'target') {
+      legendItems.push({ label: 'Lands here', style: 'background:#FCF1D8; border:3px solid #2F7D4F;' });
+    }
+    const legend = renderLegendHtml(legendItems);
+
+    const canTap = (s4.stage === 'tap22' || s4.stage === 'tap55') && !isAnimating;
+    const dblAvg = (s4.dblProbes / s4.insertedCount).toFixed(1);
+    const linAvg = (s4.linProbes / s4.insertedCount).toFixed(1);
+
+    const dblBadge = s4.stage === 'done'
+      ? `Probes: ${s4.dblProbes} / ${s4.insertedCount} ≈ ${dblAvg}`
+      : `Probes so far: ${s4.dblProbes}`;
+    const linBadge = s4.stage === 'done'
+      ? `Probes: ${s4.linProbes} / ${s4.insertedCount} ≈ ${linAvg}`
+      : `Probes so far: ${s4.linProbes}`;
+
+    diagram.innerHTML = `
+      <div class="panel">
+        ${legend}
+        <div class="panel-title">
+          <span>Double hashing (tap here)</span>
+          <span class="chip action">${dblBadge}</span>
+        </div>
+        <div class="diagram-wrap">${renderTableSvg(s4.dblTable, { width: w, label: 'Double hashing table', interactive: canTap, outlineSlots: s4.dblOutline, probeMark: s4.dblProbeMark, patId: 's4DblPat' })}</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">
+          <span>For comparison: linear probing only</span>
+          <span class="chip ${s4.linProbes > s4.dblProbes ? 'alert' : ''}">${linBadge}</span>
+        </div>
+        <div class="diagram-wrap">${renderTableSvg(s4.linTable, { width: w, label: 'Linear probing comparison table', interactive: false, outlineSlots: s4.linOutline, patId: 's4LinPat' })}</div>
+      </div>
+    `;
+
+    if (s4.stage === 'done') {
+      const javaLines = [
+        'int h1(int k) { return k % 11; }',
+        'int h2(int k) { return (k / 11) % 11; }',
+        '',
+        'void insert(int[] t, int k) {',
+        '  int i = h1(k);',
+        '  if (t[i] != EMPTY) {',
+        '    i = h2(k);',
+        '    while (t[i] != EMPTY)',
+        '      i = (i + 1) % 11;',
+        '  }',
+        '  t[i] = k;',
+        '}'
+      ];
+      extras.innerHTML = renderCodeCard('Java double hashing insert', javaLines);
+    } else {
+      extras.innerHTML = '';
+    }
+
+    if (canTap) {
+      diagram.querySelectorAll('[data-slot]').forEach(el => {
+        const slot = Number(el.getAttribute('data-slot'));
+        el.addEventListener('click', () => handleS4SlotTap(slot));
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleS4SlotTap(slot);
+          }
+        });
+      });
+    }
+  }
+
+  function finishS4Stage22(tag, kind) {
+    const d22 = insertDoubleHash(s4.dblTable, 22, 11);
+    const l22 = insertLinear(s4.linTable, 22, 11);
+    s4.dblTable[d22.target] = 22;
+    s4.linTable[l22.target] = 22;
+    s4.dblProbes += d22.probes;
+    s4.linProbes += l22.probes;
+    s4.insertedCount++;
+
+    const autoOutD = [];
+    const autoOutL = [];
+    const placedNotes = [];
+    for (const k of [33, 44, 5]) {
+      const dk = insertDoubleHash(s4.dblTable, k, 11);
+      const lk = insertLinear(s4.linTable, k, 11);
+      s4.dblTable[dk.target] = k;
+      s4.linTable[lk.target] = k;
+      s4.dblProbes += dk.probes;
+      s4.linProbes += lk.probes;
+      s4.insertedCount++;
+      autoOutD.push(dk.target);
+      autoOutL.push(lk.target);
+      placedNotes.push(`${k} → ${dk.target}`);
+    }
+
+    s4.dblOutline = autoOutD;
+    s4.linOutline = autoOutL;
+    s4.dblProbeMark = null;
+    s4.stage = 'tap55';
+    s4.tries = 0;
+    s4.feedback = {
+      kind,
+      tag,
+      text: `22: h₁(22) = ${d22.h1} is taken → h₂(22) = ${d22.h2} → slot ${d22.target}. Same pattern as 22: ${placedNotes[0]}, ${placedNotes[1]}. Then 5: h₁(5) = 5, free → slot 5.`
+    };
+    render();
+  }
+
+  function finishS4Stage55(tag, kind) {
+    const d55 = insertDoubleHash(s4.dblTable, 55, 11);
+    const l55 = insertLinear(s4.linTable, 55, 11);
+    s4.dblTable[d55.target] = 55;
+    s4.linTable[l55.target] = 55;
+    s4.dblProbes += d55.probes;
+    s4.linProbes += l55.probes;
+    s4.insertedCount++;
+
+    s4.dblOutline = [d55.target];
+    s4.linOutline = [l55.target];
+    s4.dblProbeMark = null;
+    s4.stage = 'done';
+    stepDone[4] = true;
+    s4.tries = 0;
+
+    const linAvg = (s4.linProbes / s4.insertedCount).toFixed(1);
+    const dblAvg = (s4.dblProbes / s4.insertedCount).toFixed(1);
+
+    s4.feedback = {
+      kind,
+      tag,
+      text: `55: h₁ = ${d55.h1} is taken, h₂ = ${d55.h2} is taken, so step right to slot ${d55.target}. Averages: linear ${s4.linProbes} / ${s4.insertedCount} ≈ ${linAvg} vs double ${s4.dblProbes} / ${s4.insertedCount} ≈ ${dblAvg}. A search follows the same rules in the same order.`
+    };
+    render();
+  }
+
+  function handleS4SlotTap(slot) {
+    if (isAnimating) return;
+
+    if (s4.stage === 'tap22') {
+      const d22 = insertDoubleHash(s4.dblTable, 22, 11);
+      const l22 = insertLinear(s4.linTable, 22, 11);
+      if (slot === d22.target) {
+        finishS4Stage22('Right!', 'right');
+      } else {
+        s4.tries++;
+        if (s4.tries === 1) {
+          let hint = `h₁(22) = ${d22.h1} is taken, so compute h₂(22) = ⌊22 / 11⌋ mod 11.`;
+          if (slot === d22.h1) hint = `Slot ${d22.h1} is taken by ${s4.dblTable[d22.h1]}. Jump to h₂(22) = ⌊22 / 11⌋ mod 11.`;
+          else if (slot === l22.target) hint = `Slot ${slot} is where linear-only would put it! Double hashing jumps to h₂(22) = ⌊22 / 11⌋ mod 11 first.`;
+          s4.feedback = { kind: 'hint', tag: 'Try again:', text: hint };
+          render();
+        } else {
+          isAnimating = true;
+          s4.dblOutline = [];
+          s4.dblProbeMark = { slot: d22.h1, kind: 'alert' };
+          render();
+          wait(750, () => {
+            s4.dblProbeMark = { slot: d22.target, kind: 'h2' };
+            render();
+            wait(750, () => {
+              isAnimating = false;
+              finishS4Stage22("Here's how:", 'how');
+            });
+          });
+        }
+      }
+    } else if (s4.stage === 'tap55') {
+      const d55 = insertDoubleHash(s4.dblTable, 55, 11);
+      if (slot === d55.target) {
+        finishS4Stage55('Right!', 'right');
+      } else {
+        s4.tries++;
+        if (s4.tries === 1) {
+          let hint = `h₁(55) = ${d55.h1} is taken, h₂(55) = ${d55.h2} is also taken. Step right one slot from ${d55.h2}.`;
+          if (slot === d55.h1) hint = `Slot ${d55.h1} is taken by ${s4.dblTable[d55.h1]}. Jump to h₂(55) = ⌊55 / 11⌋ mod 11.`;
+          else if (slot === d55.h2) hint = `h₂(55) = ${d55.h2}, which already holds ${s4.dblTable[d55.h2]}! From h₂, step right one slot.`;
+          s4.feedback = { kind: 'hint', tag: 'Try again:', text: hint };
+          render();
+        } else {
+          isAnimating = true;
+          s4.dblOutline = [];
+          s4.dblProbeMark = { slot: d55.h1, kind: 'alert' };
+          render();
+          wait(750, () => {
+            s4.dblProbeMark = { slot: d55.h2, kind: 'alert' };
+            render();
+            wait(750, () => {
+              s4.dblProbeMark = { slot: d55.target, kind: 'target' };
+              render();
+              wait(750, () => {
+                isAnimating = false;
+                finishS4Stage55("Here's how:", 'how');
+              });
+            });
+          });
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 5 RENDER & LOGIC
+  // =========================================================================
+  function renderStep5(strip, diagram, extras) {
+    const done = s5.qIdx >= S5_QUESTIONS.length;
+    const q = done ? null : S5_QUESTIONS[s5.qIdx];
+
+    const ruleLine = 'Rule: each right answer fills one line of the rules card.';
+    const taskLine = done ? 'Widget done.' : `Your turn (${s5.qIdx + 1} / ${S5_QUESTIONS.length}): ${q.prompt}`;
+
+    strip.innerHTML = `
+      <p class="rule-line">${escapeHtml(ruleLine)}</p>
+      ${renderFeedbackHtml(s5.feedback)}
+      <p class="task-line">${escapeHtml(taskLine)}</p>
+      ${!done ? `
+        <div class="answer-row">
+          ${q.options.map((opt, idx) => `<button type="button" class="btn" data-s5-opt="${idx}">${escapeHtml(opt)}</button>`).join('')}
+        </div>
+      ` : ''}
+    `;
+
+    diagram.innerHTML = `
+      <div class="rules-card">
+        <h2>Rules</h2>
+        <ol class="rules-list">
+          ${S5_QUESTIONS.map((item, idx) => {
+            if (idx < s5.rulesFilled.length) {
+              return `<li>${escapeHtml(s5.rulesFilled[idx])}</li>`;
+            }
+            return `<li class="pending-rule">…</li>`;
+          }).join('')}
+        </ol>
+      </div>
+    `;
+
+    extras.innerHTML = '';
+
+    strip.querySelectorAll('[data-s5-opt]').forEach(btn => {
+      btn.addEventListener('click', () => handleS5Answer(Number(btn.getAttribute('data-s5-opt'))));
+    });
+  }
+
+  function handleS5Answer(optIdx) {
+    if (s5.qIdx >= S5_QUESTIONS.length) return;
+    const q = S5_QUESTIONS[s5.qIdx];
+    const whyText = q.buildWhy ? q.buildWhy() : q.why;
+    const hintText = q.buildHint ? q.buildHint() : q.hint;
+
+    if (optIdx === q.correctIdx) {
+      s5.rulesFilled.push(q.ruleText);
+      s5.qIdx++;
+      s5.tries = 0;
+      if (s5.qIdx >= S5_QUESTIONS.length) stepDone[5] = true;
+      s5.feedback = {
+        kind: 'right',
+        tag: 'Right!',
+        text: whyText
+      };
+      render();
+    } else {
+      s5.tries++;
+      if (s5.tries === 1) {
+        s5.feedback = {
+          kind: 'hint',
+          tag: 'Try again:',
+          text: hintText
+        };
+        render();
+      } else {
+        s5.rulesFilled.push(q.ruleText);
+        s5.qIdx++;
+        s5.tries = 0;
+        if (s5.qIdx >= S5_QUESTIONS.length) stepDone[5] = true;
+        s5.feedback = {
+          kind: 'how',
+          tag: "Here's how:",
+          text: `${q.options[q.correctIdx]}. ${whyText}`
+        };
+        render();
+      }
+    }
+  }
+
+  // =========================================================================
+  // GLOBAL NAVIGATION & RESIZE OBSERVER
+  // =========================================================================
+  function settlePendingAnimation() {
+    if (!isAnimating) return;
+    clearTimers();
+    if (currentStep === 2 && s2.stage === 'place32') {
+      finish32AndAutoPlaceRest("Here's how:", 'how');
+    } else if (currentStep === 3 && s3.stage === 'taskC_watch') {
+      finishS3Watch();
+    } else if (currentStep === 4) {
+      if (s4.stage === 'tap22') finishS4Stage22("Here's how:", 'how');
+      else if (s4.stage === 'tap55') finishS4Stage55("Here's how:", 'how');
+    }
+  }
+
+  document.getElementById('btnBack').addEventListener('click', () => {
+    if (currentStep > 1) {
+      settlePendingAnimation();
+      clearTimers();
+      currentStep--;
+      render();
+    }
+  });
+
+  document.getElementById('btnNext').addEventListener('click', () => {
+    if (currentStep < STEPS.length && stepDone[currentStep]) {
+      settlePendingAnimation();
+      clearTimers();
+      currentStep++;
+      render();
+    }
+  });
+
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    clearTimers();
+    if (currentStep === 1) resetStep1();
+    else if (currentStep === 2) resetStep2();
+    else if (currentStep === 3) resetStep3();
+    else if (currentStep === 4) resetStep4();
+    else if (currentStep === 5) resetStep5();
+    stepDone[currentStep] = false;
+    render();
+  });
+
+  let lastMeasuredWidth = -1;
+  function handleResize() {
+    const w = getPanelInnerWidth();
+    if (w !== lastMeasuredWidth) {
+      lastMeasuredWidth = w;
+      render();
+    }
+  }
+
+  const appRoot = document.getElementById('appRoot');
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => handleResize());
+    ro.observe(appRoot);
+  }
+  window.addEventListener('resize', handleResize);
+
+  lastMeasuredWidth = getPanelInnerWidth();
+  render();
+})();
+</script>
+</body>
+</html>
