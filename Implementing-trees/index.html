@@ -1,0 +1,2328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light only">
+<title>Implementing trees</title>
+<style>
+  :root {
+    color-scheme: light only;
+    --bg: #F3F1EE;
+    --surface: #FAF9F7;
+    --card: #FFFFFF;
+    --ink: #2E3B43;
+    --ink-muted: #515F68;
+    --action: #B0672A;
+    --action-text: #92501B;
+    --action-tint: #F7ECE2;
+    --link: #3F6E9C;
+    --link-text: #2D557C;
+    --link-tint: #E8F0F7;
+    --alert: #A23A2A;
+    --alert-tint: #F7E1DD;
+    --neutral: #D8D2CA;
+    --neutral-border: #8E867D;
+    --neutral-tint: #EAE6E0;
+    --ok: #2E6B4F;
+    --ok-tint: #E3F1EA;
+    --border: #CEC7BE;
+    --focus: #2D557C;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+    --radius: 10px;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+  }
+
+  button, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0;
+  }
+
+  /* Persistent outer container observed by ResizeObserver */
+  .app {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 6px 6px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Explicit top-to-bottom order on all sizes including phone landscape */
+  .topbar {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+  }
+
+  .top-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1 1 170px;
+  }
+
+  .step-num {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+
+  h1.step-title {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.25;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  /* Task strip directly above diagram */
+  .task-strip {
+    order: 2;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .rule-line {
+    font-size: 13.5px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+  }
+
+  .feedback-line {
+    font-size: 13.5px;
+    border-radius: 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    background: var(--neutral-tint);
+    color: var(--ink);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .feedback-line.ok {
+    background: var(--ok-tint);
+    border-color: var(--ok);
+  }
+
+  .feedback-line.hint {
+    background: var(--action-tint);
+    border-color: var(--action);
+  }
+
+  .feedback-line.reveal {
+    background: var(--link-tint);
+    border-color: var(--link);
+  }
+
+  .fb-tag {
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .feedback-line.ok .fb-tag { color: var(--ok); }
+  .feedback-line.hint .fb-tag { color: var(--action-text); }
+  .feedback-line.reveal .fb-tag { color: var(--link-text); }
+
+  .task-line {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--ink);
+    border-left: 4px solid var(--action);
+    padding: 4px 8px;
+    background: var(--surface);
+    border-radius: 0 6px 6px 0;
+  }
+
+  .task-line.done {
+    border-left-color: var(--ok);
+    background: var(--ok-tint);
+  }
+
+  .task-line.watch {
+    border-left-color: var(--link);
+    background: var(--link-tint);
+  }
+
+  .answer-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Diagram area */
+  .diagram-area {
+    order: 3;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .diagram-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--ink);
+    padding: 0 4px;
+  }
+
+  .diagram-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+    user-select: none;
+  }
+
+  .diagram-svg.wide-step1 {
+    max-width: 492px;
+  }
+
+  .diagram-svg.narrow-step1 {
+    max-width: 340px;
+    margin: 0 auto;
+  }
+
+  .diagram-svg.std-svg {
+    max-width: 460px;
+  }
+
+  .note-line {
+    font-size: 13px;
+    color: var(--ink);
+    padding: 0 4px;
+  }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 2px 4px 0;
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swatch-cell {
+    width: 16px;
+    height: 14px;
+    border-radius: 3px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .swatch-used {
+    background: var(--action-text);
+    border: 1px solid var(--action-text);
+  }
+
+  .swatch-empty {
+    background: var(--neutral);
+    border: 1px dashed var(--neutral-border);
+  }
+
+  /* Buttons */
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .btn:disabled {
+    background: var(--neutral-tint);
+    border-color: var(--neutral);
+    color: var(--ink-muted);
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+
+  .btn-ans {
+    background: var(--surface);
+    border-color: var(--link);
+    color: var(--ink);
+  }
+
+  .btn-next {
+    background: var(--action-text);
+    border-color: var(--action-text);
+    color: #FFFFFF;
+  }
+
+  @keyframes pulseNext {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(146, 80, 27, 0.55); }
+    50% { box-shadow: 0 0 0 5px rgba(146, 80, 27, 0.16); }
+  }
+
+  .btn-next.pulse {
+    animation: pulseNext 1.8s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn-next.pulse {
+      animation: none !important;
+    }
+  }
+
+  /* Bottom Back / Next bar */
+  .bottom-nav {
+    order: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Static In Java card (Step 2 finished only) */
+  .java-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .java-card-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .java-pre {
+    margin: 0;
+    padding: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* Array strip in Step 3 & comparison in Step 4 */
+  .array-strip {
+    display: grid;
+    gap: 6px;
+    padding: 0 4px;
+  }
+
+  .array-strip.narrow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .array-strip.wide {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .arr-cell {
+    min-height: 48px;
+    min-width: 44px;
+    border-radius: 8px;
+    border: 2px solid var(--border);
+    background: var(--card);
+    color: var(--ink);
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .arr-cell.clickable {
+    cursor: pointer;
+  }
+
+  .arr-cell.cell-empty {
+    background: var(--neutral);
+    border-style: dashed;
+    border-color: var(--neutral-border);
+  }
+
+  .arr-cell.cell-used {
+    background: var(--card);
+    border-color: var(--link);
+  }
+
+  .arr-cell.cell-asked {
+    background: var(--action-tint);
+    border-color: var(--action-text);
+  }
+
+  .arr-cell.cell-ok {
+    background: var(--ok-tint);
+    border-color: var(--ok);
+  }
+
+  .arr-cell.cell-both {
+    background: var(--action-tint);
+    border-color: var(--action-text);
+    box-shadow: 0 0 0 3px var(--ok);
+  }
+
+  .arr-cell.cell-placed {
+    border-color: var(--action);
+    box-shadow: 0 0 0 2px rgba(176, 103, 42, 0.25);
+  }
+
+  .arr-idx {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .arr-val {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  /* Step 4 comparison card */
+  .compare-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .strip-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    padding: 0 4px;
+  }
+
+  .strip-128 {
+    display: grid;
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+    gap: 2px;
+    padding: 0 4px;
+  }
+
+  .strip-128.wide {
+    grid-template-columns: repeat(32, minmax(0, 1fr));
+  }
+
+  .tiny-cell {
+    height: 12px;
+    border-radius: 2px;
+  }
+
+  .tiny-cell.used {
+    background: var(--action-text);
+    border: 1px solid var(--action-text);
+  }
+
+  .tiny-cell.empty {
+    background: var(--neutral);
+    border: 1px dashed var(--neutral-border);
+  }
+
+  /* Step 5 recap card */
+  .recap-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .recap-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .recap-item.filled {
+    background: var(--ok-tint);
+    border-color: var(--ok);
+  }
+
+  .blank-slot {
+    display: inline-block;
+    min-width: 56px;
+    text-align: center;
+    padding: 1px 8px;
+    border-bottom: 2px solid var(--action-text);
+    font-weight: 800;
+    color: var(--action-text);
+    background: var(--card);
+    border-radius: 4px 4px 0 0;
+  }
+
+  .recap-item.filled .blank-slot {
+    border-bottom-color: var(--ok);
+    color: var(--ok);
+  }
+
+  /* SVG interactive elements */
+  .svg-tap {
+    cursor: pointer;
+  }
+
+  .svg-tap:focus-visible rect.field-rect {
+    stroke: var(--focus);
+    stroke-width: 3px;
+  }
+
+  /* Phone landscape: keep exact top->strip->diagram->nav order; shrink diagram gently while keeping >=12px text and >=44px targets */
+  @media (max-height: 450px) and (orientation: landscape) {
+    .app {
+      padding: 4px 10px 8px;
+      gap: 6px;
+    }
+
+    .topbar {
+      order: 1;
+      padding: 4px 8px;
+    }
+
+    .task-strip {
+      order: 2;
+      padding: 6px 8px;
+      gap: 4px;
+    }
+
+    .diagram-area {
+      order: 3;
+      padding: 6px;
+      gap: 6px;
+    }
+
+    .bottom-nav {
+      order: 4;
+    }
+
+    .diagram-svg.wide-step1 {
+      max-height: 146px;
+    }
+
+    .diagram-svg.wide-step1.with-d {
+      max-height: 230px;
+    }
+
+    .diagram-svg.std-svg {
+      max-height: 172px;
+    }
+
+    .diagram-svg.step2-svg {
+      max-height: 194px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="top-title-wrap">
+      <div class="step-num" id="stepNum">Step 1 of 5</div>
+      <h1 class="step-title" id="stepTitle">A tree node has three links</h1>
+    </div>
+    <button type="button" class="btn" id="btnRestart">Restart step</button>
+  </header>
+
+  <section class="task-strip" id="taskStrip" aria-live="polite"></section>
+
+  <main class="diagram-area" id="diagramArea"></main>
+
+  <nav class="bottom-nav" id="bottomNav" aria-label="Step navigation">
+    <button type="button" class="btn" id="btnBack">Back</button>
+    <button type="button" class="btn btn-next" id="btnNext">Next</button>
+  </nav>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const PAL = {
+    card: "#FFFFFF",
+    surface: "#FAF9F7",
+    ink: "#2E3B43",
+    muted: "#515F68",
+    action: "#B0672A",
+    actionText: "#92501B",
+    actionTint: "#F7ECE2",
+    link: "#3F6E9C",
+    linkText: "#2D557C",
+    linkTint: "#E8F0F7",
+    alert: "#A23A2A",
+    alertTint: "#F7E1DD",
+    neutral: "#D8D2CA",
+    neutralBorder: "#8E867D",
+    ok: "#2E6B4F",
+    okTint: "#E3F1EA",
+    border: "#CEC7BE"
+  };
+
+  const LETTERS = ["M", "F", "T", "B", "H", "P", "W"];
+  const ARRAY_RULE = "Rule: Store nodes level by level from index 1. left = 2i, right = 2i + 1, parent = i / 2 (round down). Index 0 stays empty.";
+
+  function leftIndex(i) { return 2 * i; }
+  function rightIndex(i) { return 2 * i + 1; }
+  function parentIndex(i) { return Math.floor(i / 2); }
+
+  function computeChainIndices(count) {
+    const res = [];
+    let idx = 1;
+    for (let k = 0; k < count; k++) {
+      res.push(idx);
+      idx = rightIndex(idx);
+    }
+    return res;
+  }
+
+  const STEP_META = [
+    { title: "A tree node has three links" },
+    { title: "The tree needs an id-node" },
+    { title: "In an array, the index is the link" },
+    { title: "A lopsided tree wastes the array" },
+    { title: "Recap" }
+  ];
+
+  const appEl = document.getElementById("app");
+  const stepNumEl = document.getElementById("stepNum");
+  const stepTitleEl = document.getElementById("stepTitle");
+  const taskStripEl = document.getElementById("taskStrip");
+  const diagramAreaEl = document.getElementById("diagramArea");
+  const btnRestart = document.getElementById("btnRestart");
+  const btnBack = document.getElementById("btnBack");
+  const btnNext = document.getElementById("btnNext");
+
+  const NARROW_BREAKPOINT = 480;
+  let layoutWidth = 320;
+  function getLayoutWidth() {
+    const w = appEl.getBoundingClientRect().width;
+    return w > 0 ? w : window.innerWidth;
+  }
+  function isNarrow() {
+    return layoutWidth < NARROW_BREAKPOINT;
+  }
+
+  const state = {
+    step: 0,
+    animToken: 0,
+    isAnimating: false,
+    stepData: {}
+  };
+
+  function cancelAnim() {
+    state.animToken += 1;
+    state.isAnimating = false;
+    return state.animToken;
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function delay(ms) {
+    const actual = prefersReducedMotion() ? 0 : ms;
+    return new Promise((resolve) => setTimeout(resolve, actual));
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  const S2_POS_INIT = {
+    B: { x: 156, y: 96 },
+    A: { x: 94,  y: 148 },
+    C: { x: 218, y: 148 },
+    D: { x: 258, y: 194 }
+  };
+  const S2_POS_ROT = {
+    C: { x: 156, y: 96 },
+    B: { x: 96,  y: 148 },
+    A: { x: 50,  y: 194 },
+    D: { x: 222, y: 148 }
+  };
+
+  function clonePos(src) {
+    return {
+      B: { x: src.B.x, y: src.B.y },
+      A: { x: src.A.x, y: src.A.y },
+      C: { x: src.C.x, y: src.C.y },
+      D: { x: src.D.x, y: src.D.y }
+    };
+  }
+
+  /* ===================== STEP INITIALIZERS ===================== */
+  function createFreshStepData(idx) {
+    if (idx === 0) {
+      return {
+        taskIdx: 0, // 0: B.left, 1: A.parent, 2: B.right, 3: C.parent, 4: done (D placed)
+        wrongCount: 0,
+        arrows: [], // 'B.left', 'A.parent', 'B.right', 'C.parent', 'C.right', 'D.parent'
+        showD: false,
+        done: false,
+        feedback: { tag: "", kind: "neutral", text: "Like prev in a doubly linked list, the parent link points back up." }
+      };
+    }
+    if (idx === 1) {
+      return {
+        phase: "a_anim", // a_anim -> a_q1 -> a_q2 -> b_anim -> b_q -> b_fix -> c_q -> done
+        rotStep: 0, // 0=initial, 1=B.right null, 2=C.left=B & B.parent=C, 3=C.parent=null
+        nodePos: clonePos(S2_POS_INIT),
+        idLeftTarget: "B",
+        tWrongRed: false,
+        wrongCount: 0,
+        showWithoutNote: false,
+        done: false,
+        feedback: { tag: "", kind: "neutral", text: "Same tree, drawn smaller. You met rotations with AVL trees: a few links change and a new node becomes the root." }
+      };
+    }
+    if (idx === 2) {
+      const len = LETTERS.length + 1; // 8
+      return {
+        phase: "placing", // placing -> quiz -> done
+        placedCount: 0,
+        justPlacedIdx: null,
+        arrLen: len,
+        round: 0, // 0..3
+        wrongCount: 0,
+        askedIdx: null,
+        lastAnswerIdx: null, // number | null
+        lastEdgePair: null, // [fromIdx, toIdx] | null
+        done: false,
+        feedback: { tag: "", kind: "neutral", text: "New tree: 7 letters, every level full. No links are stored here: a node's position in the array is its link. An index is a cell's position number. The heap on the next page works this way." }
+      };
+    }
+    if (idx === 3) {
+      const chain = computeChainIndices(LETTERS.length);
+      return {
+        stage: 0, // 0=ask F (3), 1=ask T (7), 2=anim rest, 3=ask len (128), 4=done
+        knownCount: 1, // M=1 initially known
+        chainIndices: chain,
+        wrongCount: 0,
+        done: false,
+        feedback: {
+          tag: "",
+          kind: "neutral",
+          text: "Same 7 letters, but now each is the right child of the one before. A full-shaped tree has no gaps: every level is filled, and the last level fills from the left. A lopsided tree leans to one side."
+        }
+      };
+    }
+    if (idx === 4) {
+      return {
+        qIdx: 0, // 0..3
+        wrongCount: 0,
+        filled: [null, null, null, null],
+        done: false,
+        feedback: null
+      };
+    }
+    return {};
+  }
+
+  function createFinishedStepData(idx) {
+    if (idx === 0) {
+      return {
+        taskIdx: 4,
+        wrongCount: 0,
+        arrows: ["B.left", "A.parent", "B.right", "C.parent", "C.right", "D.parent"],
+        showD: true,
+        done: true,
+        feedback: { tag: "Right!", kind: "ok", text: "Same rule for D: C.right points down to D, and D.parent points up to C." }
+      };
+    }
+    if (idx === 1) {
+      return {
+        phase: "done",
+        rotStep: 3,
+        nodePos: clonePos(S2_POS_ROT),
+        idLeftTarget: "C",
+        tWrongRed: false,
+        wrongCount: 0,
+        showWithoutNote: true,
+        done: true,
+        feedback: { tag: "Right!", kind: "ok", text: "Only the id-node has parent pointing to itself, so only it can answer getRoot()." }
+      };
+    }
+    if (idx === 2) {
+      return {
+        phase: "done",
+        placedCount: LETTERS.length,
+        justPlacedIdx: null,
+        arrLen: LETTERS.length + 1,
+        round: 3,
+        wrongCount: 0,
+        askedIdx: S3_ROUNDS[S3_ROUNDS.length - 1].nodeIdx,
+        lastAnswerIdx: null,
+        lastEdgePair: null,
+        done: true,
+        feedback: { tag: "Right!", kind: "ok", text: "2 × 5 + 1 = 11, but the array ends at 7. H is a leaf." }
+      };
+    }
+    if (idx === 3) {
+      const chain = computeChainIndices(LETTERS.length);
+      return {
+        stage: 4,
+        knownCount: LETTERS.length,
+        chainIndices: chain,
+        wrongCount: 0,
+        done: true,
+        feedback: {
+          tag: "Right!",
+          kind: "ok",
+          text: `Same ${LETTERS.length} elements: ${LETTERS.length + 1} cells for a full-shaped tree, ${chain[chain.length - 1] + 1} for a lopsided one. The array works best when the tree is full-shaped.`
+        }
+      };
+    }
+    if (idx === 4) {
+      return {
+        qIdx: 4,
+        wrongCount: 0,
+        filled: ["2", "id-node.left", "2i", "full-shaped"],
+        done: true,
+        feedback: { tag: "Right!", kind: "ok", text: "Arrays suit full-shaped trees; lopsided trees waste cells." }
+      };
+    }
+    return {};
+  }
+
+  function ensureStepInitialized(idx) {
+    if (!state.stepData[idx]) {
+      state.stepData[idx] = createFreshStepData(idx);
+    }
+  }
+
+  function startStepEntryAnimations(idx) {
+    const token = state.animToken;
+    if (idx === 1) {
+      const d = state.stepData[1];
+      if (d.phase === "a_anim") runStep2RotationA(token);
+      else if (d.phase === "b_anim") runStep2RotationB(token);
+    } else if (idx === 2) {
+      const d = state.stepData[2];
+      if (d.phase === "placing") runStep3Placement(token);
+    }
+  }
+
+  function navigateToStep(idx, asFinished) {
+    cancelAnim();
+    state.step = idx;
+    if (asFinished) {
+      state.stepData[idx] = createFinishedStepData(idx);
+    } else {
+      state.stepData[idx] = createFreshStepData(idx);
+    }
+    render();
+    if (!asFinished) {
+      startStepEntryAnimations(idx);
+    }
+  }
+
+  /* ===================== STEP 1: NODES & LINKS ===================== */
+  const S1_TASKS = [
+    {
+      prompt: "Your turn: A becomes B's left child. Tap the field in B that must point to A.",
+      target: "B.left",
+      pair: ["B.left", "A.parent"],
+      okText: "B.left points down to A.",
+      hint: (f) => {
+        if (f === "B.right") return "A goes on the left.";
+        if (f === "B.parent") return "B is the parent, not the child. Pick a child field on the left.";
+        return "Start in the parent, B. The parent points down to its child.";
+      }
+    },
+    {
+      prompt: "Your turn: Now tap the field in A that must point back up to B.",
+      target: "A.parent",
+      pair: ["A.parent"],
+      okText: "A.parent points up to B.",
+      hint: (f) => f.startsWith("C.") ? "A is the child here, not C." : "The child points up to its parent."
+    },
+    {
+      prompt: "Your turn: C becomes B's right child. Tap the field in B that must point to C.",
+      target: "B.right",
+      pair: ["B.right"],
+      okText: "B.right points down to C.",
+      hint: (f) => {
+        if (f === "B.left") return "C goes on the right.";
+        if (f === "B.parent") return "B is the parent. Pick its right child field.";
+        return "Start in the parent, B. The parent points down to its child.";
+      }
+    },
+    {
+      prompt: "Your turn: Tap the field in C that must point back up to B.",
+      target: "C.parent",
+      pair: ["C.parent"],
+      okText: "C.parent points up to B.",
+      hint: (f) => f.startsWith("A.") ? "C is the child here, not A." : "The child points up to its parent."
+    }
+  ];
+
+  function renderStep1(d) {
+    const rule = "Rule: A node keeps its element and three links: left child, right child, parent. A parent–child link is stored twice: down in the parent, up in the child.";
+    const taskText = d.done
+      ? "Step done: press Next."
+      : S1_TASKS[d.taskIdx].prompt;
+
+    renderStrip(rule, d.feedback, taskText, [], d.done ? "done" : "turn");
+
+    const narrow = isNarrow();
+    const linked = new Set(d.arrows);
+    const nodesToDraw = d.showD ? ["B", "A", "C", "D"] : ["B", "A", "C"];
+
+    let svg = "";
+    if (narrow) {
+      // Fix 6: compact block cards so A and C sit side by side under B
+      const cw = 92;
+      const fh = 45;
+      const elemH = 32;
+      const ch = fh + elemH + fh; // 122
+      const pos = {
+        B: { x: 94,  y: 4 },
+        A: { x: 20,  y: 166 },
+        C: { x: 168, y: 166 },
+        D: { x: 180, y: 326 }
+      };
+      const vbW = 280;
+      const vbH = d.showD ? 456 : 296;
+
+      svg = `<svg class="diagram-svg narrow-step1" viewBox="0 0 ${vbW} ${vbH}" role="group" aria-label="Node cards for ${nodesToDraw.join(", ")}">
+        <defs>
+          <marker id="s1-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.link}"/>
+          </marker>
+          <marker id="s1-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.action}"/>
+          </marker>
+        </defs>`;
+
+      for (const id of nodesToDraw) {
+        const p = pos[id];
+        const isD = id === "D";
+        svg += `<g>`;
+        if (isD) {
+          svg += `<rect x="${p.x - 3}" y="${p.y - 3}" width="${cw + 6}" height="${ch + 6}" rx="8" fill="none" stroke="${PAL.action}" stroke-width="2"/>`;
+        }
+
+        // Row 1: parent (full card width)
+        const pKey = id + ".parent";
+        const pLinked = linked.has(pKey);
+        const pCanTap = !d.done && !pLinked;
+        svg += pCanTap
+          ? `<g class="svg-tap" data-s1-field="${pKey}" role="button" tabindex="0" aria-label="${id}'s parent field">`
+          : `<g>`;
+        svg += `<rect class="field-rect" x="${p.x}" y="${p.y}" width="${cw}" height="${fh}" rx="4" fill="${pLinked ? PAL.actionTint : PAL.surface}" stroke="${pLinked ? PAL.action : PAL.ink}" stroke-width="${pLinked ? 2.2 : 1.6}"/>`;
+        svg += `<text x="${p.x + cw / 2}" y="${p.y + 17}" text-anchor="middle" font-size="13" font-weight="700" fill="${PAL.ink}">parent</text>`;
+        svg += `<text x="${p.x + cw / 2}" y="${p.y + 36}" text-anchor="middle" font-size="13" font-weight="700" fill="${pLinked ? PAL.actionText : PAL.ink}">${pLinked ? "→" : "null"}</text>`;
+        svg += `</g>`;
+
+        // Row 2: element letter (not tappable)
+        const ey = p.y + fh;
+        svg += `<rect x="${p.x}" y="${ey}" width="${cw}" height="${elemH}" rx="4" fill="${PAL.card}" stroke="${PAL.ink}" stroke-width="2"/>`;
+        svg += `<text x="${p.x + cw / 2}" y="${ey + 22}" text-anchor="middle" font-size="16" font-weight="800" fill="${PAL.ink}">${id}</text>`;
+
+        // Row 3: left | right side by side (46 x 45 each)
+        const ry = ey + elemH;
+        const hw = cw / 2;
+        ["left", "right"].forEach((side, si) => {
+          const fx = p.x + si * hw;
+          const key = id + "." + side;
+          const isLinked = linked.has(key);
+          const canTap = !d.done && !isLinked;
+          svg += canTap
+            ? `<g class="svg-tap" data-s1-field="${key}" role="button" tabindex="0" aria-label="${id}'s ${side} field">`
+            : `<g>`;
+          svg += `<rect class="field-rect" x="${fx}" y="${ry}" width="${hw}" height="${fh}" rx="4" fill="${isLinked ? PAL.linkTint : PAL.surface}" stroke="${isLinked ? PAL.link : PAL.ink}" stroke-width="${isLinked ? 2.2 : 1.6}"/>`;
+          svg += `<text x="${fx + hw / 2}" y="${ry + 17}" text-anchor="middle" font-size="13" font-weight="700" fill="${PAL.ink}">${side}</text>`;
+          svg += `<text x="${fx + hw / 2}" y="${ry + 36}" text-anchor="middle" font-size="13" font-weight="700" fill="${isLinked ? PAL.linkText : PAL.ink}">${isLinked ? "→" : "null"}</text>`;
+          svg += `</g>`;
+        });
+
+        svg += `</g>`;
+      }
+
+      const narrowArrows = {
+        "B.left":   { d: "M 117 126 C 117 146, 88 144, 88 166", up: false },
+        "A.parent": { d: "M 46 166 C 24 114, 42 65, 94 65", up: true },
+        "B.right":  { d: "M 163 126 C 163 146, 192 144, 192 166", up: false },
+        "C.parent": { d: "M 234 166 C 256 114, 238 65, 186 65", up: true },
+        "C.right":  { d: "M 242 288 C 242 308, 246 306, 246 326", up: false },
+        "D.parent": { d: "M 200 326 C 138 308, 138 232, 168 227", up: true }
+      };
+
+      for (const key of d.arrows) {
+        const a = narrowArrows[key];
+        if (!a) continue;
+        svg += `<path d="${a.d}" fill="none" stroke="${a.up ? PAL.action : PAL.link}" stroke-width="2.4" ${a.up ? 'stroke-dasharray="6 4"' : ""} marker-end="url(#${a.up ? "s1-up" : "s1-down"})" stroke-linecap="round"/>`;
+      }
+      svg += `</svg>`;
+    } else {
+      const fw = 58;
+      const fh = 50;
+      const cardW = fw * 4;
+      const pos = {
+        B: { x: 130, y: 6 },
+        A: { x: 6, y: 106 },
+        C: { x: 254, y: 106 },
+        D: { x: 254, y: 198 }
+      };
+      const vbW = 492;
+      const vbH = d.showD ? 254 : 158;
+
+      svg = `<svg class="diagram-svg wide-step1 ${d.showD ? "with-d" : ""}" viewBox="0 0 ${vbW} ${vbH}" role="group" aria-label="Node cards for ${nodesToDraw.join(", ")}">
+        <defs>
+          <marker id="s1-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.link}"/>
+          </marker>
+          <marker id="s1-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.action}"/>
+          </marker>
+        </defs>`;
+
+      for (const id of nodesToDraw) {
+        const p = pos[id];
+        const isD = id === "D";
+        const cols = [
+          { sub: "parent", key: id + ".parent", tap: true },
+          { sub: "left", key: id + ".left", tap: true },
+          { sub: "node", key: null, tap: false },
+          { sub: "right", key: id + ".right", tap: true }
+        ];
+        svg += `<g>`;
+        if (isD) {
+          svg += `<rect x="${p.x - 3}" y="${p.y - 3}" width="${cardW + 6}" height="${fh + 6}" rx="8" fill="none" stroke="${PAL.action}" stroke-width="2"/>`;
+        }
+        cols.forEach((col, ci) => {
+          const fx = p.x + ci * fw;
+          const fy = p.y;
+          const isLinked = col.key && linked.has(col.key);
+          const canTap = !d.done && col.tap && !isLinked;
+          if (!col.tap) {
+            svg += `<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="4" fill="${PAL.card}" stroke="${PAL.ink}" stroke-width="2"/>`;
+            svg += `<text x="${fx + fw / 2}" y="${fy + 31}" text-anchor="middle" font-size="16" font-weight="800" fill="${PAL.ink}">${id}</text>`;
+          } else {
+            const isUp = col.sub === "parent";
+            const fill = isLinked ? (isUp ? PAL.actionTint : PAL.linkTint) : PAL.surface;
+            const stroke = isLinked ? (isUp ? PAL.action : PAL.link) : PAL.ink;
+            const valText = isLinked ? "→" : "null";
+            const valColor = isLinked ? (isUp ? PAL.actionText : PAL.linkText) : PAL.ink;
+
+            if (canTap) {
+              svg += `<g class="svg-tap" data-s1-field="${col.key}" role="button" tabindex="0" aria-label="${id}'s ${col.sub} field">`;
+            } else {
+              svg += `<g>`;
+            }
+            svg += `<rect class="field-rect" x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${isLinked ? 2.2 : 1.6}"/>`;
+            svg += `<text x="${fx + fw / 2}" y="${fy + 17}" text-anchor="middle" font-size="14" font-weight="700" fill="${PAL.ink}">${col.sub}</text>`;
+            svg += `<text x="${fx + fw / 2}" y="${fy + 39}" text-anchor="middle" font-size="14" font-weight="700" fill="${valColor}">${valText}</text>`;
+            svg += `</g>`;
+          }
+        });
+        svg += `</g>`;
+      }
+
+      const wideArrows = {
+        "B.left":   { d: "M 217 56 C 217 80, 151 78, 151 106", up: false },
+        "A.parent": { d: "M 35 106 C 35 58, 86 32, 130 31", up: true },
+        "B.right":  { d: "M 333 56 C 333 80, 399 78, 399 106", up: false },
+        "C.parent": { d: "M 283 106 C 283 78, 275 74, 275 56", up: true },
+        "C.right":  { d: "M 457 156 C 457 178, 399 176, 399 198", up: false },
+        "D.parent": { d: "M 283 198 C 283 176, 360 178, 360 156", up: true }
+      };
+
+      for (const key of d.arrows) {
+        const a = wideArrows[key];
+        if (!a) continue;
+        svg += `<path d="${a.d}" fill="none" stroke="${a.up ? PAL.action : PAL.link}" stroke-width="2.4" ${a.up ? 'stroke-dasharray="6 4"' : ""} marker-end="url(#${a.up ? "s1-up" : "s1-down"})" stroke-linecap="round"/>`;
+      }
+      svg += `</svg>`;
+    }
+
+    const hasDown = d.arrows.some((k) => k === "B.left" || k === "B.right" || k === "C.right");
+    const hasUp = d.arrows.some((k) => k === "A.parent" || k === "C.parent" || k === "D.parent");
+    let legendItems = "";
+    if (hasDown) {
+      legendItems += `
+        <span class="legend-item">
+          <svg width="28" height="12" aria-hidden="true"><line x1="2" y1="6" x2="22" y2="6" stroke="${PAL.link}" stroke-width="2.5"/><polygon points="20,2 28,6 20,10" fill="${PAL.link}"/></svg>
+          <span>link down</span>
+        </span>`;
+    }
+    if (hasUp) {
+      legendItems += `
+        <span class="legend-item">
+          <svg width="28" height="12" aria-hidden="true"><line x1="2" y1="6" x2="22" y2="6" stroke="${PAL.action}" stroke-width="2.5" stroke-dasharray="5 3"/><polygon points="20,2 28,6 20,10" fill="${PAL.action}"/></svg>
+          <span>link up</span>
+        </span>`;
+    }
+    const legendHtml = legendItems
+      ? `<div class="legend-row" aria-label="Legend">${legendItems}</div>`
+      : "";
+
+    const extraNote = d.done
+      ? `<div class="note-line">B is the root, so B.parent stays <code>null</code>.</div>`
+      : "";
+
+    diagramAreaEl.innerHTML = `
+      ${extraNote}
+      <div class="diagram-card">
+        ${svg}
+        ${legendHtml}
+      </div>`;
+  }
+
+  function handleStep1Tap(fieldKey) {
+    if (state.isAnimating) return;
+    const d = state.stepData[0];
+    if (d.done) return;
+    const t = S1_TASKS[d.taskIdx];
+
+    if (fieldKey === t.target) {
+      d.arrows.push(t.target);
+      d.wrongCount = 0;
+      advanceStep1("Right!", "ok", t.okText);
+      return;
+    }
+
+    d.wrongCount += 1;
+    if (d.wrongCount === 1) {
+      d.feedback = { tag: "Try again:", kind: "hint", text: t.hint(fieldKey) };
+      render();
+    } else {
+      d.arrows.push(t.target);
+      d.wrongCount = 0;
+      advanceStep1("Here's how:", "reveal", t.okText);
+    }
+  }
+
+  function advanceStep1(tag, kind, text) {
+    const d = state.stepData[0];
+    if (d.taskIdx < 3) {
+      d.taskIdx += 1;
+      d.feedback = { tag, kind, text };
+      render();
+    } else {
+      // Task 5: instantly place D as C's right child with both arrows
+      d.taskIdx = 4;
+      d.showD = true;
+      d.arrows.push("C.right", "D.parent");
+      d.done = true;
+      d.feedback = {
+        tag,
+        kind,
+        text: "Same rule for D: C.right points down to D, and D.parent points up to C."
+      };
+      render();
+    }
+  }
+
+  /* ===================== STEP 2: THE TREE NEEDS AN ID-NODE ===================== */
+  const JAVA_SNIPPET = [
+    'class BTree1<E> {',
+    '  BTree1<E> left, right;',
+    '  BTree1<E> parent;',
+    '  E element;',
+    '  BTree1() { parent = this; }',
+    '  BTree1<E> getRoot() {',
+    '    if (parent != this)',
+    '      throw new TreeException(',
+    '        "Not a BTree1");',
+    '    return left; // the root',
+    '  }',
+    '}'
+  ].join("\n");
+
+  function step2Svg(d, withIdNode) {
+    const rotated = d.rotStep >= 2;
+    const rootIsC = d.rotStep >= 3;
+    const pos = d.nodePos;
+
+    let svg = `<svg class="diagram-svg std-svg step2-svg" viewBox="0 0 296 214" role="img" aria-label="${withIdNode ? "Tree with id-node" : "Tree with T pointing to node B"}">
+      <defs>
+        <marker id="s2-link" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.link}"/>
+        </marker>
+        <marker id="s2-act" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.action}"/>
+        </marker>
+        <marker id="s2-alrt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="${PAL.alert}"/>
+        </marker>
+      </defs>`;
+
+    if (!withIdNode) {
+      // T points straight at B
+      const tColor = d.tWrongRed ? PAL.alert : PAL.link;
+      const tFill = d.tWrongRed ? PAL.alertTint : PAL.linkTint;
+      const tTextColor = d.tWrongRed ? PAL.alert : PAL.linkText;
+      const tMarker = d.tWrongRed ? "s2-alrt" : "s2-link";
+      svg += `<rect x="10" y="14" width="38" height="28" rx="6" fill="${tFill}" stroke="${tColor}" stroke-width="2"/>`;
+      svg += `<text x="29" y="33" text-anchor="middle" font-size="14" font-weight="800" fill="${tTextColor}">T</text>`;
+      svg += `<line x1="48" y1="32" x2="${pos.B.x - 16}" y2="${pos.B.y - 11}" stroke="${tColor}" stroke-width="2.5" marker-end="url(#${tMarker})"/>`;
+      if (d.tWrongRed) {
+        svg += `<text x="56" y="24" font-size="13.5" font-weight="800" fill="${PAL.alert}">T → B (not the root)</text>`;
+      }
+    } else {
+      // T -> id-node drawn like a Step 1 node card: parent | left | — | right
+      svg += `<rect x="6" y="30" width="32" height="28" rx="6" fill="${PAL.linkTint}" stroke="${PAL.link}" stroke-width="2"/>`;
+      svg += `<text x="22" y="49" text-anchor="middle" font-size="14" font-weight="800" fill="${PAL.linkText}">T</text>`;
+      svg += `<line x1="38" y1="44" x2="58" y2="44" stroke="${PAL.link}" stroke-width="2.2" marker-end="url(#s2-link)"/>`;
+
+      const ix = 60;
+      const iy = 22;
+      const fw = 48;
+      const fh = 44;
+      const leftMoved = d.idLeftTarget === "C";
+      const idFields = [
+        { sub: "parent", val: "→", fill: PAL.actionTint, stroke: PAL.action, valColor: PAL.actionText, isElem: false },
+        { sub: "left", val: "→", fill: leftMoved ? PAL.actionTint : PAL.linkTint, stroke: leftMoved ? PAL.action : PAL.link, valColor: leftMoved ? PAL.actionText : PAL.linkText, isElem: false },
+        { sub: "", val: "—", fill: PAL.card, stroke: PAL.ink, valColor: PAL.ink, isElem: true },
+        { sub: "right", val: "null", fill: PAL.surface, stroke: PAL.ink, valColor: PAL.ink, isElem: false }
+      ];
+      idFields.forEach((f, fi) => {
+        const fx = ix + fi * fw;
+        svg += `<rect x="${fx}" y="${iy}" width="${fw}" height="${fh}" rx="4" fill="${f.fill}" stroke="${f.stroke}" stroke-width="${f.isElem ? 2 : 1.6}"/>`;
+        if (f.isElem) {
+          svg += `<text x="${fx + fw / 2}" y="${iy + 28}" text-anchor="middle" font-size="15" font-weight="800" fill="${f.valColor}">${f.val}</text>`;
+        } else {
+          svg += `<text x="${fx + fw / 2}" y="${iy + 16}" text-anchor="middle" font-size="13.5" font-weight="700" fill="${PAL.ink}">${f.sub}</text>`;
+          svg += `<text x="${fx + fw / 2}" y="${iy + 36}" text-anchor="middle" font-size="13.5" font-weight="700" fill="${f.valColor}">${f.val}</text>`;
+        }
+      });
+
+      // Small loop arrow from parent field back to its own card, labelled "itself"
+      svg += `<path d="M 76 22 C 70 4, 100 4, 96 22" fill="none" stroke="${PAL.action}" stroke-width="2" marker-end="url(#s2-act)"/>`;
+      svg += `<text x="106" y="16" font-size="13.5" font-weight="700" fill="${PAL.actionText}">itself</text>`;
+
+      // id-node.left arrow starts at bottom centre of left field: (132, 66)
+      if (d.idLeftTarget === "B" && d.rotStep >= 2) {
+        const endX = Math.round(pos.B.x - 10);
+        const endY = Math.round(pos.B.y - 13);
+        const cp1x = Math.round(132 + (endX - 132) * 0.43);
+        const cp1y = Math.round(66 + (endY - 66) * 0.23);
+        const cp2x = Math.round(132 + (endX - 132) * 0.87);
+        const cp2y = Math.round(66 + (endY - 66) * 0.55);
+        svg += `<path d="M 132 66 C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${endX} ${endY}" fill="none" stroke="${PAL.link}" stroke-width="2.4" marker-end="url(#s2-link)"/>`;
+      } else {
+        const targetPos = d.idLeftTarget === "C" ? pos.C : pos.B;
+        svg += `<line x1="132" y1="66" x2="${targetPos.x}" y2="${targetPos.y - 16}" stroke="${leftMoved ? PAL.action : PAL.link}" stroke-width="2.4" marker-end="url(#${leftMoved ? "s2-act" : "s2-link"})"/>`;
+      }
+    }
+
+    // Tree edges
+    const edges = [];
+    if (!rotated) {
+      edges.push(["B", "A", false]);
+      if (d.rotStep === 0) edges.push(["B", "C", false]);
+      edges.push(["C", "D", false]);
+    } else {
+      edges.push(["C", "B", true]);
+      edges.push(["B", "A", false]);
+      edges.push(["C", "D", false]);
+    }
+
+    for (const [u, v, isAct] of edges) {
+      const p1 = pos[u];
+      const p2 = pos[v];
+      svg += `<line x1="${p1.x}" y1="${p1.y + 15}" x2="${p2.x}" y2="${p2.y - 17}" stroke="${isAct ? PAL.action : PAL.link}" stroke-width="2.2" marker-end="url(#${isAct ? "s2-act" : "s2-link"})"/>`;
+    }
+
+    // On-diagram label for each rotation move (all inside viewBox 0..296)
+    if (d.rotStep === 1) {
+      svg += `<text x="192" y="124" font-size="13.5" font-weight="700" fill="${PAL.actionText}">B.right = null</text>`;
+    } else if (d.rotStep === 2) {
+      svg += `<text x="190" y="84" text-anchor="start" font-size="13.5" font-weight="700" fill="${PAL.actionText}">C.left = B</text>`;
+      svg += `<text x="190" y="99" text-anchor="start" font-size="13.5" font-weight="700" fill="${PAL.actionText}">B.parent = C</text>`;
+    } else if (d.rotStep === 3) {
+      svg += `<text x="176" y="101" font-size="13.5" font-weight="700" fill="${PAL.actionText}">C.parent = null</text>`;
+    }
+
+    // Nodes as circles
+    const showRootHighlight = rootIsC && (withIdNode || (d.phase !== "a_anim" && d.phase !== "a_q1"));
+    for (const id of ["B", "A", "C", "D"]) {
+      const p = pos[id];
+      const isNewRoot = showRootHighlight && id === "C";
+      const isWrongT = !withIdNode && d.tWrongRed && id === "B";
+      const fill = isWrongT ? PAL.alertTint : isNewRoot ? PAL.actionTint : PAL.card;
+      const stroke = isWrongT ? PAL.alert : isNewRoot ? PAL.action : PAL.ink;
+      svg += `<circle cx="${p.x}" cy="${p.y}" r="15" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>`;
+      svg += `<text x="${p.x}" y="${p.y + 5}" text-anchor="middle" font-size="14.5" font-weight="800" fill="${isWrongT ? PAL.alert : PAL.ink}">${id}</text>`;
+    }
+
+    svg += `</svg>`;
+    return svg;
+  }
+
+  function renderStep2(d) {
+    const showIdCard = d.phase === "b_anim" || d.phase === "b_q" || d.phase === "b_fix" || d.phase === "c_q" || d.phase === "done";
+    let rule;
+    if (d.phase === "c_q" || d.phase === "done") {
+      rule = "Rule: The id-node is a BTree1 object too, like the tree nodes. It marks itself with parent = itself, so methods can tell it apart.";
+    } else if (showIdCard) {
+      rule = "Rule: An id-node is one extra node that T points to. Its left link holds the root. T never has to change.";
+    } else {
+      rule = "Rule: The tree variable T must lead to the whole tree, even when the root node changes.";
+    }
+
+    let taskText = "";
+    let taskKind = "turn";
+    let answers = [];
+
+    const watchForRotStep = (step) => {
+      if (step === 1) return "Watch (1 of 3): B.right = null. C had no left child to hand over to B.";
+      if (step === 2) return "Watch (2 of 3): C.left = B and B.parent = C. B moves down under C.";
+      if (step === 3) return "Watch (3 of 3): C.parent = null.";
+      return "";
+    };
+
+    if (d.phase === "a_anim") {
+      taskText = d.rotStep === 0
+        ? "Watch: rotating left at B."
+        : watchForRotStep(d.rotStep);
+      taskKind = "watch";
+    } else if (d.phase === "a_q1") {
+      taskText = "Your turn: After the rotation, which node is the root?";
+      answers = [
+        { id: "B", label: "B" },
+        { id: "C", label: "C" },
+        { id: "A", label: "A" }
+      ];
+    } else if (d.phase === "a_q2") {
+      taskText = "Your turn: The rotation runs inside a method called on the tree. Can that method change your variable T to point to C?";
+      answers = [
+        { id: "yes", label: "Yes, it sets T = C" },
+        { id: "no", label: "No, it can only change links inside objects" }
+      ];
+    } else if (d.phase === "b_anim") {
+      taskText = d.rotStep === 0
+        ? "Watch: You've seen an id-node before, in the doubly linked list. Here is the same rotation with one."
+        : watchForRotStep(d.rotStep);
+      taskKind = "watch";
+    } else if (d.phase === "b_fix") {
+      taskText = "Watch: the id-node's left link moves to the new root, C.";
+      taskKind = "watch";
+    } else if (d.phase === "b_q") {
+      taskText = "Your turn: Which one link must change so T still leads to the whole tree?";
+      answers = [
+        { id: "tc", label: "T → C" },
+        { id: "bnull", label: "B.parent → null" },
+        { id: "idleft", label: "id-node.left → C" }
+      ];
+    } else if (d.phase === "c_q") {
+      taskText = "Your turn: Which one can answer getRoot()?";
+      answers = [
+        { id: "nodeb", label: "Node B" },
+        { id: "idnode", label: "The id-node" },
+        { id: "both", label: "Both" }
+      ];
+    } else {
+      taskText = "Step done: press Next.";
+      taskKind = "done";
+    }
+
+    renderStrip(rule, d.feedback, taskText, answers, taskKind);
+    renderStep2Diagram(d);
+  }
+
+  function renderStep2Diagram(d) {
+    const showIdCard = d.phase === "b_anim" || d.phase === "b_q" || d.phase === "b_fix" || d.phase === "c_q" || d.phase === "done";
+    const cardTitle = showIdCard ? `<h2 class="card-title">Again, with an id-node</h2>` : "";
+    const withoutNote = d.showWithoutNote
+      ? `<div class="note-line">Without an id-node: the root changed to C, but T still pointed to B.</div>`
+      : "";
+
+    let legendHtml = "";
+    if (!showIdCard && d.tWrongRed) {
+      legendHtml = `
+        <div class="legend-row">
+          <span class="legend-item">
+            <svg width="24" height="12" aria-hidden="true"><line x1="2" y1="6" x2="18" y2="6" stroke="${PAL.alert}" stroke-width="2.5"/><polygon points="16,2 24,6 16,10" fill="${PAL.alert}"/></svg>
+            <span>T points to the wrong node</span>
+          </span>
+        </div>`;
+    }
+
+    const javaCard = d.done
+      ? `<div class="java-card">
+           <div class="java-card-title">In Java</div>
+           <pre class="java-pre">${esc(JAVA_SNIPPET)}</pre>
+         </div>`
+      : "";
+
+    diagramAreaEl.innerHTML = `
+      <div class="diagram-card">
+        ${cardTitle}
+        ${step2Svg(d, showIdCard)}
+        ${legendHtml}
+      </div>
+      ${withoutNote}
+      ${javaCard}`;
+  }
+
+  function animateNodePositions(d, fromPos, toPos, durationMs, token) {
+    if (prefersReducedMotion()) {
+      d.nodePos = clonePos(toPos);
+      renderStep2Diagram(d);
+      return Promise.resolve(state.animToken === token);
+    }
+    return new Promise((resolve) => {
+      const start = performance.now();
+      function tick(now) {
+        if (state.animToken !== token) {
+          resolve(false);
+          return;
+        }
+        const rawT = Math.min(1, (now - start) / durationMs);
+        const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+        for (const id of ["B", "A", "C", "D"]) {
+          d.nodePos[id].x = fromPos[id].x + (toPos[id].x - fromPos[id].x) * t;
+          d.nodePos[id].y = fromPos[id].y + (toPos[id].y - fromPos[id].y) * t;
+        }
+        renderStep2Diagram(d);
+        if (rawT < 1) {
+          requestAnimationFrame(tick);
+        } else {
+          resolve(true);
+        }
+      }
+      requestAnimationFrame(tick);
+    });
+  }
+
+  async function animateRotationMoves(d, token) {
+    d.rotStep = 1;
+    render();
+    await delay(750);
+    if (state.animToken !== token) return false;
+
+    d.rotStep = 2;
+    render();
+    const fromPos = clonePos(S2_POS_INIT);
+    const moved = await animateNodePositions(d, fromPos, S2_POS_ROT, 700, token);
+    if (!moved) return false;
+    await delay(300);
+    if (state.animToken !== token) return false;
+
+    d.rotStep = 3;
+    render();
+    await delay(750);
+    return state.animToken === token;
+  }
+
+  async function runStep2RotationA(token) {
+    const d = state.stepData[1];
+    state.isAnimating = true;
+    await delay(500);
+    if (state.animToken !== token) return;
+    const ok = await animateRotationMoves(d, token);
+    if (!ok) return;
+    d.phase = "a_q1";
+    d.wrongCount = 0;
+    state.isAnimating = false;
+    render();
+  }
+
+  async function runStep2RotationB(token) {
+    const d = state.stepData[1];
+    state.isAnimating = true;
+    await delay(1000);
+    if (state.animToken !== token) return;
+    const ok = await animateRotationMoves(d, token);
+    if (!ok) return;
+    d.phase = "b_q";
+    d.wrongCount = 0;
+    state.isAnimating = false;
+    render();
+  }
+
+  function resolveStep2Q1(tag, kind) {
+    const d = state.stepData[1];
+    d.tWrongRed = true;
+    d.phase = "a_q2";
+    d.wrongCount = 0;
+    d.feedback = { tag, kind, text: "C is the root. But T still points to B, so T holds only part of the tree." };
+    render();
+  }
+
+  function resolveStep2Q2(tag, kind) {
+    const d = state.stepData[1];
+    const token = state.animToken;
+    d.tWrongRed = false;
+    d.showWithoutNote = true;
+    d.feedback = { tag, kind, text: "A method can change links inside objects, but not your variable T. So T must point to something that never moves." };
+    d.rotStep = 0;
+    d.nodePos = clonePos(S2_POS_INIT);
+    d.idLeftTarget = "B";
+    d.phase = "b_anim";
+    state.isAnimating = true;
+    render();
+    runStep2RotationB(token);
+  }
+
+  async function resolveStep2PartB(tag, kind) {
+    const d = state.stepData[1];
+    const token = state.animToken;
+    state.isAnimating = true;
+    d.phase = "b_fix";
+    d.feedback = { tag, kind, text: "T never changes. Only the id-node's left link moves to the new root." };
+    render();
+    await delay(350);
+    if (state.animToken !== token) return;
+
+    d.idLeftTarget = "C";
+    render();
+    await delay(750);
+    if (state.animToken !== token) return;
+
+    d.phase = "c_q";
+    d.wrongCount = 0;
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep2Answer(id) {
+    if (state.isAnimating) return;
+    const d = state.stepData[1];
+
+    if (d.phase === "a_q1") {
+      if (id === "C") {
+        resolveStep2Q1("Right!", "ok");
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          const hint = id === "B"
+            ? "B moved down. Which node has no parent now?"
+            : "A is a leaf. Look at the top of the tree.";
+          d.feedback = { tag: "Try again:", kind: "hint", text: hint };
+          render();
+        } else {
+          resolveStep2Q1("Here's how:", "reveal");
+        }
+      }
+      return;
+    }
+
+    if (d.phase === "a_q2") {
+      if (id === "no") {
+        resolveStep2Q2("Right!", "ok");
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          d.feedback = { tag: "Try again:", kind: "hint", text: "A method gets its own copy of the reference. Changing that copy doesn't change your T." };
+          render();
+        } else {
+          resolveStep2Q2("Here's how:", "reveal");
+        }
+      }
+      return;
+    }
+
+    if (d.phase === "b_q") {
+      if (id === "idleft") {
+        resolveStep2PartB("Right!", "ok");
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          const hint = id === "tc"
+            ? "The method can't change your variable T. Which link inside an object can it change?"
+            : "B now has a parent, C. Which link should hold the root?";
+          d.feedback = { tag: "Try again:", kind: "hint", text: hint };
+          render();
+        } else {
+          resolveStep2PartB("Here's how:", "reveal");
+        }
+      }
+      return;
+    }
+
+    if (d.phase === "c_q") {
+      if (id === "idnode") {
+        d.phase = "done";
+        d.done = true;
+        d.feedback = { tag: "Right!", kind: "ok", text: "Only the id-node has parent pointing to itself, so only it can answer getRoot()." };
+        render();
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          d.feedback = { tag: "Try again:", kind: "hint", text: "B.parent is C, not B itself. getRoot() checks for parent = itself." };
+          render();
+        } else {
+          d.phase = "done";
+          d.done = true;
+          d.feedback = { tag: "Here's how:", kind: "reveal", text: "Only the id-node has parent pointing to itself, so only it can answer getRoot()." };
+          render();
+        }
+      }
+    }
+  }
+
+  /* ===================== STEP 3: IN AN ARRAY, THE INDEX IS THE LINK ===================== */
+  const FULL_TREE_POS = [
+    null,
+    { x: 148, y: 24 },
+    { x: 78,  y: 72 },
+    { x: 218, y: 72 },
+    { x: 42,  y: 122 },
+    { x: 114, y: 122 },
+    { x: 182, y: 122 },
+    { x: 254, y: 122 }
+  ];
+
+  const S3_ROUNDS = [
+    { nodeIdx: 3, op: "left" },
+    { nodeIdx: 7, op: "parent" },
+    { nodeIdx: 2, op: "right" },
+    { nodeIdx: 5, op: "right" }
+  ];
+
+  function computeRoundTarget(r, arrLen) {
+    const i = r.nodeIdx;
+    let raw;
+    if (r.op === "left") raw = leftIndex(i);
+    else if (r.op === "right") raw = rightIndex(i);
+    else raw = parentIndex(i);
+    const inBounds = raw >= 1 && raw < arrLen;
+    return { raw, expected: inBounds ? raw : "none" };
+  }
+
+  function step3PromptForRound(r) {
+    const letter = LETTERS[r.nodeIdx - 1];
+    const opName = r.op === "left" ? "left child" : r.op === "right" ? "right child" : "parent";
+    return `Your turn: Where is ${letter}'s ${opName}? (${letter} is at ${r.nodeIdx}.) Tap its cell, or No such node.`;
+  }
+
+  function step3HintForRound(r, guess) {
+    if (guess === 0) return "Index 0 is always empty.";
+    const i = r.nodeIdx;
+    if (r.op === "left") return `left child = 2i, so 2 × ${i} = ?`;
+    if (r.op === "right") return `right child = 2i + 1, so 2 × ${i} + 1 = ?`;
+    return `parent = i / 2 (round down), so ${i} / 2 = ?`;
+  }
+
+  function step3ExplainForRound(r, arrLen) {
+    const i = r.nodeIdx;
+    const { raw, expected } = computeRoundTarget(r, arrLen);
+    if (expected === "none") {
+      const letter = LETTERS[i - 1];
+      return `2 × ${i} + 1 = ${raw}, but the array ends at ${arrLen - 1}. ${letter} is a leaf.`;
+    }
+    if (r.op === "left") return `2 × ${i} = ${raw}.`;
+    if (r.op === "right") return `2 × ${i} + 1 = ${raw}.`;
+    return `${i} / 2 = ${raw}, rounded down.`;
+  }
+
+  function renderStep3(d) {
+    let taskText = "";
+    let taskKind = "turn";
+    let answers = [];
+
+    if (d.phase === "placing") {
+      taskText = "Watch: the nodes go into the array level by level.";
+      taskKind = "watch";
+    } else if (d.phase === "quiz") {
+      taskText = step3PromptForRound(S3_ROUNDS[d.round]);
+      answers = [{ id: "none", label: "No such node" }];
+    } else {
+      taskText = "Step done: press Next.";
+      taskKind = "done";
+    }
+
+    renderStrip(ARRAY_RULE, d.feedback, taskText, answers, taskKind);
+
+    let svg = `<svg class="diagram-svg std-svg" viewBox="0 0 296 146" role="img" aria-label="Full binary tree of 7 nodes">`;
+    for (let i = 2; i <= LETTERS.length; i++) {
+      const p = FULL_TREE_POS[parentIndex(i)];
+      const n = FULL_TREE_POS[i];
+      const hi = d.lastEdgePair &&
+        ((d.lastEdgePair[0] === i && d.lastEdgePair[1] === parentIndex(i)) ||
+         (d.lastEdgePair[1] === i && d.lastEdgePair[0] === parentIndex(i)));
+      svg += `<line x1="${p.x}" y1="${p.y}" x2="${n.x}" y2="${n.y}" stroke="${hi ? PAL.ok : PAL.link}" stroke-width="${hi ? 3.5 : 2}"/>`;
+    }
+    for (let i = 1; i <= LETTERS.length; i++) {
+      const p = FULL_TREE_POS[i];
+      const isPlaced = i <= d.placedCount;
+      const isJustPlaced = d.phase === "placing" && d.justPlacedIdx === i;
+      const isAsked = d.phase !== "placing" && d.askedIdx === i;
+      const isAns = d.phase !== "placing" && d.lastAnswerIdx === i;
+      const isBoth = isAsked && isAns;
+
+      // Quiz hides badges except on asked, last-answer, or done
+      const showBadge = d.phase === "placing"
+        ? isPlaced
+        : d.phase === "done"
+          ? true
+          : (isAsked || isAns);
+
+      const fill = isAsked ? PAL.actionTint : isAns ? PAL.okTint : PAL.card;
+      const stroke = isAsked ? PAL.action : isAns ? PAL.ok : isJustPlaced ? PAL.action : PAL.ink;
+      if (isBoth) {
+        svg += `<circle cx="${p.x}" cy="${p.y}" r="22" fill="none" stroke="${PAL.ok}" stroke-width="2.8"/>`;
+      }
+      svg += `<circle cx="${p.x}" cy="${p.y}" r="18" fill="${fill}" stroke="${stroke}" stroke-width="${isAsked || isAns || isJustPlaced ? 2.8 : 2}"/>`;
+      svg += `<text x="${p.x}" y="${p.y + 5}" text-anchor="middle" font-size="15" font-weight="800" fill="${PAL.ink}">${LETTERS[i - 1]}</text>`;
+      if (showBadge) {
+        const badgeColor = isAsked ? PAL.actionText : isAns ? PAL.ok : PAL.linkText;
+        svg += `<circle cx="${p.x + 15}" cy="${p.y - 13}" r="10.5" fill="${badgeColor}" stroke="${PAL.card}" stroke-width="1.5"/>`;
+        svg += `<text x="${p.x + 15}" y="${p.y - 9}" text-anchor="middle" font-size="13.5" font-weight="800" fill="#FFFFFF">${i}</text>`;
+      }
+    }
+    svg += `</svg>`;
+
+    const narrow = isNarrow();
+    let cells = "";
+    for (let i = 0; i < d.arrLen; i++) {
+      const isEmpty = i === 0 || i > d.placedCount;
+      const isJustPlaced = d.phase === "placing" && d.justPlacedIdx === i;
+      const isAsked = d.phase !== "placing" && d.askedIdx === i;
+      const isAns = d.phase !== "placing" && d.lastAnswerIdx === i;
+      const isBoth = isAsked && isAns;
+      const canTap = d.phase === "quiz" && !state.isAnimating;
+
+      const showLetter = d.phase === "placing"
+        ? (i >= 1 && i <= d.placedCount)
+        : d.phase === "done"
+          ? (i >= 1 && i <= d.placedCount)
+          : isAns;
+
+      const cls = [
+        "arr-cell",
+        isEmpty ? "cell-empty" : "cell-used",
+        isJustPlaced ? "cell-placed" : "",
+        isBoth ? "cell-both" : (isAsked ? "cell-asked" : (isAns ? "cell-ok" : "")),
+        canTap ? "clickable" : ""
+      ].filter(Boolean).join(" ");
+      const val = i === 0 ? "—" : (showLetter ? LETTERS[i - 1] : "");
+      const aria = i === 0
+        ? "Index 0, empty"
+        : (showLetter ? `Index ${i}, ${LETTERS[i - 1]}` : `Index ${i}`);
+      if (canTap) {
+        cells += `<button type="button" class="${cls}" data-s3-cell="${i}" aria-label="${aria}">
+          <span class="arr-idx">[${i}]</span>
+          <span class="arr-val">${val}</span>
+        </button>`;
+      } else {
+        cells += `<div class="${cls}" aria-label="${aria}">
+          <span class="arr-idx">[${i}]</span>
+          <span class="arr-val">${val}</span>
+        </div>`;
+      }
+    }
+
+    let legendItems = "";
+    if (d.phase === "placing" && d.justPlacedIdx !== null) {
+      legendItems += `<span class="legend-item"><span class="swatch-cell" style="background:${PAL.card};border:2px solid ${PAL.action};"></span><span>just placed</span></span>`;
+    }
+    if (d.phase !== "placing" && d.askedIdx !== null) {
+      legendItems += `<span class="legend-item"><span class="swatch-cell" style="background:${PAL.actionTint};border:2px solid ${PAL.actionText};"></span><span>asked</span></span>`;
+    }
+    if (d.phase !== "placing" && (d.lastAnswerIdx !== null || d.lastEdgePair !== null)) {
+      legendItems += `<span class="legend-item"><span class="swatch-cell" style="background:${PAL.okTint};border:2px solid ${PAL.ok};"></span><span>last answer</span></span>`;
+    }
+    if (d.placedCount > 0) {
+      legendItems += `<span class="legend-item"><span class="swatch-cell" style="background:${PAL.card};border:2px solid ${PAL.link};"></span><span>used</span></span>`;
+    }
+    legendItems += `<span class="legend-item"><span class="swatch-cell swatch-empty"></span><span>empty</span></span>`;
+    const legendHtml = `<div class="legend-row">${legendItems}</div>`;
+
+    diagramAreaEl.innerHTML = `
+      <div class="diagram-card">
+        ${svg}
+        <div class="array-strip ${narrow ? "narrow" : "wide"}" aria-label="Array cells 0 to ${d.arrLen - 1}">${cells}</div>
+        ${legendHtml}
+      </div>`;
+  }
+
+  async function runStep3Placement(token) {
+    const d = state.stepData[2];
+    state.isAnimating = true;
+    for (let i = 1; i <= LETTERS.length; i++) {
+      await delay(400);
+      if (state.animToken !== token) return;
+      d.placedCount = i;
+      d.justPlacedIdx = i;
+      render();
+    }
+    await delay(300);
+    if (state.animToken !== token) return;
+    d.justPlacedIdx = null;
+    d.askedIdx = S3_ROUNDS[0].nodeIdx;
+    d.phase = "quiz";
+    state.isAnimating = false;
+    render();
+  }
+
+  function resolveStep3Round(tag, kind) {
+    const d = state.stepData[2];
+    const r = S3_ROUNDS[d.round];
+    const { expected } = computeRoundTarget(r, d.arrLen);
+    const explain = step3ExplainForRound(r, d.arrLen);
+
+    d.lastAnswerIdx = typeof expected === "number" ? expected : null;
+    d.lastEdgePair = typeof expected === "number" ? [r.nodeIdx, expected] : null;
+    d.feedback = { tag, kind, text: explain };
+    d.wrongCount = 0;
+
+    if (d.round < S3_ROUNDS.length - 1) {
+      d.round += 1;
+      d.askedIdx = S3_ROUNDS[d.round].nodeIdx;
+    } else {
+      // Keep only the current round's node (H) highlighted when "No such node" resolves
+      d.askedIdx = r.nodeIdx;
+      d.phase = "done";
+      d.done = true;
+    }
+    render();
+  }
+
+  function handleStep3Guess(guess) {
+    if (state.isAnimating) return;
+    const d = state.stepData[2];
+    if (d.phase !== "quiz") return;
+    const r = S3_ROUNDS[d.round];
+    const { expected } = computeRoundTarget(r, d.arrLen);
+    const normGuess = guess === "none" ? "none" : Number(guess);
+
+    if (normGuess === expected) {
+      resolveStep3Round("Right!", "ok");
+      return;
+    }
+
+    d.wrongCount += 1;
+    if (d.wrongCount === 1) {
+      d.feedback = { tag: "Try again:", kind: "hint", text: step3HintForRound(r, normGuess) };
+      render();
+    } else {
+      resolveStep3Round("Here's how:", "reveal");
+    }
+  }
+
+  /* ===================== STEP 4: A LOPSIDED TREE WASTES THE ARRAY ===================== */
+  function renderStep4(d) {
+    const chain = d.chainIndices;
+    const fullLen = LETTERS.length + 1;
+    const fullUsed = LETTERS.length;
+    const fullEmpty = fullLen - fullUsed;
+    const chainLen = chain[chain.length - 1] + 1;
+    const chainUsed = LETTERS.length;
+    const chainEmpty = chainLen - chainUsed;
+
+    let taskText = "";
+    let taskKind = "turn";
+    let answers = [];
+
+    if (d.stage === 0) {
+      taskText = `Your turn: M is at ${chain[0]}. F is M's right child. At which index is F?`;
+      answers = [
+        { id: String(2 * chain[0]), label: String(2 * chain[0]) },
+        { id: String(2 * chain[0] + 2), label: String(2 * chain[0] + 2) },
+        { id: String(chain[1]), label: String(chain[1]) }
+      ];
+    } else if (d.stage === 1) {
+      taskText = `Your turn: T is F's right child. At which index is T?`;
+      answers = [
+        { id: String(chain[2]), label: String(chain[2]) },
+        { id: String(2 * chain[1]), label: String(2 * chain[1]) },
+        { id: String(2 * chain[1] + 2), label: String(2 * chain[1] + 2) }
+      ];
+    } else if (d.stage === 2) {
+      taskText = "Watch: placing B, H, P and W with 2i + 1.";
+      taskKind = "watch";
+    } else if (d.stage === 3) {
+      taskText = `Your turn: W is at index ${chain[chain.length - 1]}. How many cells must the array have?`;
+      answers = [
+        { id: String(chainLen / 2), label: String(chainLen / 2) },
+        { id: String(chain[chain.length - 1]), label: String(chain[chain.length - 1]) },
+        { id: String(chainLen), label: String(chainLen) },
+        { id: String(LETTERS.length), label: String(LETTERS.length) }
+      ];
+    } else {
+      taskText = "Step done: press Next.";
+      taskKind = "done";
+    }
+
+    renderStrip(ARRAY_RULE, d.feedback, taskText, answers, taskKind);
+
+    let svg = `<svg class="diagram-svg std-svg" viewBox="0 0 296 188" role="img" aria-label="Right-leaning chain of 7 nodes">`;
+    for (let k = 0; k < LETTERS.length; k++) {
+      const cx = 30 + k * 36;
+      const cy = 20 + k * 24;
+      if (k > 0) {
+        const px = 30 + (k - 1) * 36;
+        const py = 20 + (k - 1) * 24;
+        svg += `<line x1="${px}" y1="${py}" x2="${cx}" y2="${cy}" stroke="${PAL.link}" stroke-width="2.2"/>`;
+      }
+    }
+    for (let k = 0; k < LETTERS.length; k++) {
+      const cx = 30 + k * 36;
+      const cy = 20 + k * 24;
+      const isKnown = k < d.knownCount;
+      svg += `<circle cx="${cx}" cy="${cy}" r="14" fill="${isKnown ? PAL.actionTint : PAL.card}" stroke="${isKnown ? PAL.action : PAL.ink}" stroke-width="2"/>`;
+      svg += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="800" fill="${PAL.ink}">${LETTERS[k]}</text>`;
+      if (isKnown) {
+        const idxVal = chain[k];
+        const bw = idxVal >= 100 ? 36 : idxVal >= 10 ? 28 : 20;
+        svg += `<rect x="${cx + 12}" y="${cy - 18}" width="${bw}" height="19" rx="9.5" fill="${PAL.actionText}"/>`;
+        svg += `<text x="${cx + 12 + bw / 2}" y="${cy - 3.5}" text-anchor="middle" font-size="13.5" font-weight="800" fill="#FFFFFF">${idxVal}</text>`;
+      }
+    }
+    svg += `</svg>`;
+
+    let compareHtml = "";
+    if (d.stage === 4) {
+      const filledSet = new Set(chain);
+      let fullCells = "";
+      for (let i = 0; i < fullLen; i++) {
+        fullCells += `<div class="tiny-cell ${i === 0 ? "empty" : "used"}"></div>`;
+      }
+      let chainCells = "";
+      for (let i = 0; i < chainLen; i++) {
+        chainCells += `<div class="tiny-cell ${filledSet.has(i) ? "used" : "empty"}"></div>`;
+      }
+      const wideClass = isNarrow() ? "" : "wide";
+
+      compareHtml = `
+        <div class="diagram-card compare-block">
+          <h2 class="card-title">Full-shaped tree vs lopsided tree</h2>
+          <div class="strip-label">Full-shaped tree: ${fullLen} cells — ${fullUsed} used, ${fullEmpty} empty (index 0)</div>
+          <div class="strip-128 ${wideClass}" style="grid-template-columns:repeat(${fullLen}, minmax(0, 1fr));max-width:240px;" aria-label="Full-shaped tree strip: ${fullUsed} used, ${fullEmpty} empty">${fullCells}</div>
+          <div class="strip-label">Lopsided tree: ${chainLen} cells — ${chainUsed} used, ${chainEmpty} empty (index 0 included)</div>
+          <div class="strip-128 ${wideClass}" aria-label="Lopsided tree strip: ${chainUsed} used, ${chainEmpty} empty">${chainCells}</div>
+          <div class="legend-row">
+            <span class="legend-item"><span class="swatch-cell swatch-used"></span><span>used</span></span>
+            <span class="legend-item"><span class="swatch-cell swatch-empty"></span><span>empty</span></span>
+          </div>
+        </div>`;
+    }
+
+    diagramAreaEl.innerHTML = `
+      <div class="diagram-card">${svg}</div>
+      ${compareHtml}`;
+  }
+
+  async function runStep4AutoChain(tag, kind) {
+    const d = state.stepData[3];
+    const token = state.animToken;
+    const chain = d.chainIndices;
+    state.isAnimating = true;
+    d.stage = 2;
+    d.knownCount = 3;
+    d.feedback = { tag, kind, text: `Each step: 2i + 1. ${chain[2]} → ${chain[3]} → ${chain[4]} → ${chain[5]} → ${chain[6]}.` };
+    render();
+
+    for (let k = 4; k <= LETTERS.length; k++) {
+      await delay(700);
+      if (state.animToken !== token) return;
+      d.knownCount = k;
+      render();
+    }
+
+    await delay(300);
+    if (state.animToken !== token) return;
+    d.stage = 3;
+    d.wrongCount = 0;
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep4Answer(id) {
+    if (state.isAnimating) return;
+    const d = state.stepData[3];
+    const chain = d.chainIndices;
+    const val = Number(id);
+
+    if (d.stage === 0) {
+      const target = chain[1];
+      if (val === target) {
+        d.knownCount = 2;
+        d.stage = 1;
+        d.wrongCount = 0;
+        d.feedback = { tag: "Right!", kind: "ok", text: `2 × ${chain[0]} + 1 = ${target}.` };
+        render();
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          const hint = val === 2 * chain[0]
+            ? "2i is the left child. F is the right child."
+            : `right child = 2i + 1, so 2 × ${chain[0]} + 1 = ?`;
+          d.feedback = { tag: "Try again:", kind: "hint", text: hint };
+          render();
+        } else {
+          d.knownCount = 2;
+          d.stage = 1;
+          d.wrongCount = 0;
+          d.feedback = { tag: "Here's how:", kind: "reveal", text: `2 × ${chain[0]} + 1 = ${target}.` };
+          render();
+        }
+      }
+      return;
+    }
+
+    if (d.stage === 1) {
+      const target = chain[2];
+      if (val === target) {
+        runStep4AutoChain("Right!", "ok");
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          const hint = val === 2 * chain[1]
+            ? "2i is the left child. T is the right child."
+            : `right child = 2i + 1, so 2 × ${chain[1]} + 1 = ?`;
+          d.feedback = { tag: "Try again:", kind: "hint", text: hint };
+          render();
+        } else {
+          runStep4AutoChain("Here's how:", "reveal");
+        }
+      }
+      return;
+    }
+
+    if (d.stage === 3) {
+      const lastIdx = chain[chain.length - 1];
+      const targetLen = lastIdx + 1;
+      const fullLen = LETTERS.length + 1;
+      const finalMsg = `Same ${LETTERS.length} elements: ${fullLen} cells for a full-shaped tree, ${targetLen} for a lopsided one. The array works best when the tree is full-shaped.`;
+      if (val === targetLen) {
+        d.stage = 4;
+        d.done = true;
+        d.feedback = { tag: "Right!", kind: "ok", text: finalMsg };
+        render();
+      } else {
+        d.wrongCount += 1;
+        if (d.wrongCount === 1) {
+          const hint = val === lastIdx
+            ? `The indices start at 0, so the last index is ${lastIdx}.`
+            : `The array must reach index ${lastIdx}.`;
+          d.feedback = { tag: "Try again:", kind: "hint", text: hint };
+          render();
+        } else {
+          d.stage = 4;
+          d.done = true;
+          d.feedback = { tag: "Here's how:", kind: "reveal", text: finalMsg };
+          render();
+        }
+      }
+    }
+  }
+
+  /* ===================== STEP 5: RECAP ===================== */
+  const S5_CHAIN = computeChainIndices(LETTERS.length);
+  const S5_CHAIN_LEN = S5_CHAIN[S5_CHAIN.length - 1] + 1;
+  const S5_EX_NODE = 3;
+  const S5_EX_LEFT = leftIndex(S5_EX_NODE);
+  const S5_QUESTIONS = [
+    {
+      prompt: "Your turn: Linking a child to its parent changes how many fields?",
+      options: [
+        { id: "1", label: "1" },
+        { id: "2", label: "2" },
+        { id: "3", label: "3" }
+      ],
+      correct: "2",
+      fill: "2",
+      hint: () => "A parent–child link is stored twice: down in the parent, up in the child.",
+      explain: "It changes 2 fields: one down in the parent, one up in the child."
+    },
+    {
+      prompt: "Your turn: Another rotation makes D the new root. Which one link changes?",
+      options: [
+        { id: "td", label: "T → D" },
+        { id: "dpar", label: "D.parent → id-node" },
+        { id: "idleft", label: "id-node.left → D" }
+      ],
+      correct: "idleft",
+      fill: "id-node.left",
+      hint: (id) => id === "td"
+        ? "A method can't change your variable T."
+        : "The root's parent is null. Which link holds the root?",
+      explain: "When the root changes, only id-node.left changes, so T never changes."
+    },
+    {
+      prompt: "Your turn: In the array, the left child of index i is at…",
+      options: [
+        { id: "2i", label: "2i" },
+        { id: "i+1", label: "i + 1" },
+        { id: "2i+1", label: "2i + 1" }
+      ],
+      correct: "2i",
+      fill: "2i",
+      hint: () => `In step 3, T at index ${S5_EX_NODE} had its left child at index ${S5_EX_LEFT}.`,
+      explain: "left = 2i, right = 2i + 1, parent = i / 2."
+    },
+    {
+      prompt: "Your turn: The array layout works best when the tree is…",
+      options: [
+        { id: "lopsided", label: "lopsided" },
+        { id: "full-shaped", label: "full-shaped" },
+        { id: "any", label: "any shape" }
+      ],
+      correct: "full-shaped",
+      fill: "full-shaped",
+      hint: () => `A lopsided ${LETTERS.length}-node tree needed ${S5_CHAIN_LEN} cells.`,
+      explain: "Arrays suit full-shaped trees; lopsided trees waste cells."
+    }
+  ];
+
+  function renderStep5(d) {
+    const rule = "Rule: Each answer fills one blank in the rules card.";
+    const q = d.done ? null : S5_QUESTIONS[d.qIdx];
+    const taskText = d.done ? "Lesson done." : q.prompt;
+    const answers = d.done ? [] : q.options;
+
+    renderStrip(rule, d.feedback, taskText, answers, d.done ? "done" : "turn");
+
+    const rows = [
+      `1. Linking a child to its parent changes <span class="blank-slot">${d.filled[0] || "?"}</span> fields: one down, one up.`,
+      `2. When the root changes, only <span class="blank-slot">${d.filled[1] || "?"}</span> changes, so T never changes.`,
+      `3. In the array, left = <span class="blank-slot">${d.filled[2] || "?"}</span>, right = 2i + 1, parent = i / 2.`,
+      `4. The array layout works best when the tree is <span class="blank-slot">${d.filled[3] || "?"}</span>.`
+    ];
+
+    const listHtml = rows.map((html, i) => `
+      <li class="recap-item ${d.filled[i] ? "filled" : ""}">${html}</li>`).join("");
+
+    diagramAreaEl.innerHTML = `
+      <div class="diagram-card" style="padding:8px;">
+        <h2 class="card-title">Rules recap</h2>
+        <ul class="recap-list">${listHtml}</ul>
+      </div>`;
+  }
+
+  function handleStep5Answer(id) {
+    const d = state.stepData[4];
+    if (d.done) return;
+    const q = S5_QUESTIONS[d.qIdx];
+
+    if (id === q.correct) {
+      d.filled[d.qIdx] = q.fill;
+      d.wrongCount = 0;
+      d.feedback = { tag: "Right!", kind: "ok", text: q.explain };
+      if (d.qIdx < S5_QUESTIONS.length - 1) {
+        d.qIdx += 1;
+      } else {
+        d.qIdx = 4;
+        d.done = true;
+      }
+      render();
+      return;
+    }
+
+    d.wrongCount += 1;
+    if (d.wrongCount === 1) {
+      d.feedback = { tag: "Try again:", kind: "hint", text: q.hint(id) };
+      render();
+    } else {
+      d.filled[d.qIdx] = q.fill;
+      d.wrongCount = 0;
+      d.feedback = { tag: "Here's how:", kind: "reveal", text: q.explain };
+      if (d.qIdx < S5_QUESTIONS.length - 1) {
+        d.qIdx += 1;
+      } else {
+        d.qIdx = 4;
+        d.done = true;
+      }
+      render();
+    }
+  }
+
+  /* ===================== SHARED STRIP & CHROME ===================== */
+  function renderStrip(ruleText, feedback, taskText, answers, taskKind) {
+    let fbHtml = "";
+    if (feedback) {
+      const tagPart = feedback.tag ? `<span class="fb-tag">${esc(feedback.tag)}</span>` : "";
+      fbHtml = `<div class="feedback-line ${feedback.kind}">${tagPart}<span>${esc(feedback.text)}</span></div>`;
+    }
+
+    let ansHtml = "";
+    if (answers && answers.length > 0) {
+      ansHtml = `<div class="answer-row">${answers.map((a) =>
+        `<button type="button" class="btn btn-ans" data-ans="${esc(a.id)}">${esc(a.label)}</button>`
+      ).join("")}</div>`;
+    }
+
+    taskStripEl.innerHTML = `
+      <div class="rule-line">${esc(ruleText)}</div>
+      ${fbHtml}
+      <div class="task-line ${taskKind}">${esc(taskText)}</div>
+      ${ansHtml}`;
+  }
+
+  function updateChrome(done) {
+    const idx = state.step;
+    stepNumEl.textContent = `Step ${idx + 1} of ${STEP_META.length}`;
+    stepTitleEl.textContent = STEP_META[idx].title;
+    btnBack.disabled = idx === 0;
+
+    if (idx === STEP_META.length - 1) {
+      btnNext.style.display = "none";
+    } else {
+      btnNext.style.display = "inline-flex";
+      btnNext.disabled = !done;
+      btnNext.classList.toggle("pulse", Boolean(done));
+    }
+  }
+
+  function render() {
+    layoutWidth = getLayoutWidth();
+    ensureStepInitialized(state.step);
+    const d = state.stepData[state.step];
+    updateChrome(d.done);
+
+    if (state.step === 0) renderStep1(d);
+    else if (state.step === 1) renderStep2(d);
+    else if (state.step === 2) renderStep3(d);
+    else if (state.step === 3) renderStep4(d);
+    else if (state.step === 4) renderStep5(d);
+
+    bindDynamicEvents();
+  }
+
+  function bindDynamicEvents() {
+    // Step 1 SVG fields
+    diagramAreaEl.querySelectorAll("[data-s1-field]").forEach((el) => {
+      const fire = () => handleStep1Tap(el.getAttribute("data-s1-field"));
+      el.addEventListener("click", fire);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          fire();
+        }
+      });
+    });
+
+    // Step 3 array cells
+    diagramAreaEl.querySelectorAll("[data-s3-cell]").forEach((el) => {
+      el.addEventListener("click", () => handleStep3Guess(el.getAttribute("data-s3-cell")));
+    });
+
+    // Task strip answer buttons
+    taskStripEl.querySelectorAll("[data-ans]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const id = el.getAttribute("data-ans");
+        if (state.step === 1) handleStep2Answer(id);
+        else if (state.step === 2) handleStep3Guess(id);
+        else if (state.step === 3) handleStep4Answer(id);
+        else if (state.step === 4) handleStep5Answer(id);
+      });
+    });
+  }
+
+  /* ===================== GLOBAL CONTROLS & RESIZE OBSERVER ===================== */
+  btnRestart.addEventListener("click", () => navigateToStep(state.step, false));
+  btnBack.addEventListener("click", () => {
+    if (state.step > 0) navigateToStep(state.step - 1, true);
+  });
+  btnNext.addEventListener("click", () => {
+    const d = state.stepData[state.step];
+    if (d && d.done && state.step < STEP_META.length - 1) {
+      navigateToStep(state.step + 1, false);
+    }
+  });
+
+  let lastNarrow = null;
+  function handleContainerResize() {
+    const w = getLayoutWidth();
+    const nowNarrow = w < NARROW_BREAKPOINT;
+    if (lastNarrow !== nowNarrow) {
+      lastNarrow = nowNarrow;
+      layoutWidth = w;
+      render();
+    }
+  }
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(handleContainerResize);
+    ro.observe(appEl);
+  }
+  window.addEventListener("resize", handleContainerResize);
+
+  // Initial load
+  layoutWidth = getLayoutWidth();
+  lastNarrow = isNarrow();
+  navigateToStep(0, false);
+})();
+</script>
+</body>
+</html>
