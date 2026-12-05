@@ -1,0 +1,2156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Iterating a tree</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #EDF2F6;
+    --surface: #FFFFFF;
+    --surface-soft: #F7FAFC;
+    --border: #CBD7E3;
+    --ink: #102A43;
+    --ink-muted: #486581;
+    --cursor: #2667D9;
+    --cursor-soft: #E8F0FE;
+    --done: #2B7A4B;
+    --done-soft: #E6F4EC;
+    --edge: #E2962B;
+    --edge-text: #8F5404;
+    --edge-soft: #FFF5E6;
+    --parent-arrow: #627D98;
+    --radius: 10px;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.45;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, [role="button"] {
+    font-family: inherit;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--cursor);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* Explicit vertical order across all screen sizes including phone landscape */
+  .topbar       { order: 1; }
+  .task-strip   { order: 2; }
+  .diagram-area { order: 3; }
+  .nav-footer   { order: 4; }
+
+  /* 1. Top bar */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    min-width: 0;
+  }
+
+  .topbar-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .step-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--cursor-soft);
+    color: var(--cursor);
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--surface-soft);
+    border-color: var(--ink-muted);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-next-ready {
+    background: var(--cursor);
+    border-color: var(--cursor);
+    color: #FFFFFF;
+  }
+
+  .btn-next-ready:hover:not(:disabled) {
+    background: #1D55B8;
+    border-color: #1D55B8;
+  }
+
+  @keyframes pulseNext {
+    0%   { box-shadow: 0 0 0 0 rgba(38, 103, 217, 0.55); }
+    70%  { box-shadow: 0 0 0 8px rgba(38, 103, 217, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(38, 103, 217, 0); }
+  }
+
+  .pulse-next {
+    animation: pulseNext 1.6s ease-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-next {
+      animation: none;
+      box-shadow: 0 0 0 3px var(--cursor);
+    }
+    * {
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  /* 2. Persistent Task Strip (above diagram) */
+  .task-strip {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .rule-line {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .feedback-line {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    background: var(--surface-soft);
+    border-left: 4px solid var(--border);
+    color: var(--ink);
+  }
+
+  .feedback-line.is-right {
+    background: var(--done-soft);
+    border-left-color: var(--done);
+  }
+
+  .feedback-line.is-try {
+    background: var(--edge-soft);
+    border-left-color: var(--edge);
+  }
+
+  .feedback-line.is-how {
+    background: var(--cursor-soft);
+    border-left-color: var(--cursor);
+  }
+
+  .fb-tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+    margin-right: 4px;
+  }
+
+  .feedback-line.is-right .fb-tag {
+    background: var(--done);
+    color: #FFFFFF;
+  }
+
+  .feedback-line.is-try .fb-tag {
+    background: var(--edge);
+    color: var(--ink);
+  }
+
+  .feedback-line.is-how .fb-tag {
+    background: var(--cursor);
+    color: #FFFFFF;
+  }
+
+  .task-line {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .answer-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .answer-btn {
+    flex: 1 1 130px;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 8px 12px;
+  }
+
+  /* 3. Diagram Area */
+  .diagram-area {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    min-width: 0;
+  }
+
+  .diagram-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .hidden-keys-note {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .badge-counter {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--edge-soft);
+    border: 1px solid var(--edge);
+    color: var(--edge-text);
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  svg.tree-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    max-width: 500px;
+    margin: 0 auto;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .node-group {
+    cursor: default;
+  }
+
+  .node-group.is-tappable {
+    cursor: pointer;
+  }
+
+  .node-group:focus-visible .node-ring-focus {
+    stroke: var(--cursor);
+    stroke-width: 3.5;
+    opacity: 1;
+  }
+
+  .node-hit {
+    fill: transparent;
+  }
+
+  .tree-edge {
+    stroke: #9FB3C8;
+    stroke-width: 3;
+    fill: none;
+  }
+
+  .tree-edge.is-walked {
+    stroke: var(--edge);
+    stroke-width: 5.5;
+  }
+
+  .parent-link {
+    stroke: var(--parent-arrow);
+    stroke-width: 1.7;
+    stroke-dasharray: 4 3;
+    fill: none;
+  }
+
+  /* Returned strip & Step 4 bar chart */
+  .strip-block {
+    margin-top: 8px;
+  }
+
+  .strip-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .strip-cells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .strip-cell {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 1.5px dashed var(--border);
+    background: var(--surface-soft);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ink-muted);
+  }
+
+  .strip-cell.is-filled {
+    border-style: solid;
+    border-color: var(--done);
+    background: var(--done-soft);
+    color: #164429;
+  }
+
+  .chart-wrap {
+    margin-top: 8px;
+    padding: 8px 6px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .chart-bars {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 3px;
+    align-items: end;
+    height: 100px;
+    padding-top: 20px;
+    border-bottom: 1.5px solid var(--ink-muted);
+  }
+
+  .chart-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: 100%;
+    min-width: 0;
+  }
+
+  .chart-val {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 2px;
+    line-height: 1;
+  }
+
+  .chart-bar {
+    width: 78%;
+    max-width: 28px;
+    background: var(--cursor);
+    border-radius: 4px 4px 0 0;
+  }
+
+  .chart-bar.is-long {
+    background: var(--edge);
+  }
+
+  .chart-bar.is-active {
+    outline: 2px solid var(--ink);
+  }
+
+  .chart-labels {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 2px;
+    margin-top: 4px;
+  }
+
+  .chart-lbl {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .total-line {
+    margin: 8px 0 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .chart-caption {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  /* Rules card (Step 5) */
+  .rules-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+
+  .rules-card h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .rules-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+  }
+
+  .rules-list li.is-pending {
+    color: var(--ink-muted);
+    list-style-type: circle;
+  }
+
+  .rules-list li.is-solved {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /* Static In Java card (after step finishes) */
+  .java-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    min-width: 0;
+  }
+
+  .java-card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0 0 6px;
+  }
+
+  .java-card pre {
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-x: auto;
+    max-width: 100%;
+    color: var(--ink);
+  }
+
+  /* 4. Footer Navigation */
+  .nav-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .nav-footer .btn {
+    min-width: 108px;
+  }
+
+  .completed-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--done-soft);
+    border: 1.5px solid var(--done);
+    color: #164429;
+    font-weight: 700;
+    font-size: 14px;
+  }
+
+  /* Layout mode rules controlled by ResizeObserver via data-layout */
+  .app[data-layout="narrow"] {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .app[data-layout="narrow"] .answer-btn {
+    flex: 1 1 100%;
+  }
+
+  .app[data-layout="phone-landscape"] {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .app[data-layout="phone-landscape"] .topbar {
+    padding: 4px 8px;
+  }
+
+  .app[data-layout="phone-landscape"] .task-strip {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .app[data-layout="phone-landscape"] svg.tree-svg {
+    max-width: 340px;
+  }
+
+  .app[data-layout="wide"] .step-title {
+    font-size: 1.24rem;
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-layout="narrow">
+  <header class="topbar" aria-label="Lesson step header">
+    <div class="topbar-head">
+      <span class="step-pill" id="stepPill">1 / 5</span>
+      <h1 class="step-title" id="stepTitle">Where does the walk start?</h1>
+    </div>
+    <button type="button" class="btn" id="btnRestart">Restart step</button>
+  </header>
+
+  <section class="task-strip" id="taskStrip" aria-live="polite">
+    <p class="rule-line" id="ruleLine"><strong>Rule:</strong> <span id="ruleText"></span></p>
+    <p class="feedback-line" id="feedbackLine" hidden><span class="fb-tag" id="fbTag"></span> <span id="fbText"></span></p>
+    <p class="task-line" id="taskLine"><strong id="taskPrefix"></strong> <span id="taskText"></span></p>
+    <div class="answer-row" id="answerRow" hidden></div>
+  </section>
+
+  <section class="diagram-area" id="diagramArea"></section>
+
+  <footer class="nav-footer" aria-label="Step navigation">
+    <button type="button" class="btn" id="btnBack">← Back</button>
+    <button type="button" class="btn" id="btnNext" disabled>Next →</button>
+    <span class="completed-tag" id="completedTag" hidden>Completed ✓</span>
+  </footer>
+</div>
+
+<script>
+(function() {
+  "use strict";
+
+  /* ====== DATA (single source of truth) ====== */
+  const TREE_DATA = {
+    50: { key: 50, left: 30, right: 70, parent: null, x: 194, y: 84 },
+    30: { key: 30, left: 20, right: 40, parent: 50,   x: 98,  y: 146 },
+    70: { key: 70, left: 60, right: 80, parent: 50,   x: 290, y: 146 },
+    20: { key: 20, left: null, right: null, parent: 30, x: 34,  y: 210 },
+    40: { key: 40, left: null, right: 45,   parent: 30, x: 146, y: 210 },
+    60: { key: 60, left: null, right: 65,   parent: 70, x: 242, y: 210 },
+    80: { key: 80, left: null, right: null, parent: 70, x: 354, y: 210 },
+    45: { key: 45, left: null, right: null, parent: 40, x: 178, y: 270 },
+    65: { key: 65, left: null, right: null, parent: 60, x: 274, y: 270 }
+  };
+
+  const ROOT_KEY = 50;
+
+  /* Real tree traversal functions over TREE_DATA */
+  function leftmost(startKey) {
+    if (startKey === null) return { target: null, path: [], edges: 0 };
+    const path = [startKey];
+    let cur = startKey;
+    while (TREE_DATA[cur].left !== null) {
+      cur = TREE_DATA[cur].left;
+      path.push(cur);
+    }
+    return { target: cur, path, edges: path.length - 1 };
+  }
+
+  function inorderNext(key) {
+    const node = TREE_DATA[key];
+    if (node.right !== null) {
+      const sub = leftmost(node.right);
+      const path = [key, ...sub.path];
+      return { target: sub.target, path, edges: path.length - 1 };
+    }
+    const path = [key];
+    let child = key;
+    let p = node.parent;
+    while (p !== null && TREE_DATA[p].right === child) {
+      path.push(p);
+      child = p;
+      p = TREE_DATA[p].parent;
+    }
+    if (p !== null) {
+      path.push(p);
+      return { target: p, path, edges: path.length - 1 };
+    }
+    // Climbing past the root to null (end) crosses no tree edge
+    path.push(null);
+    return { target: null, path, edges: path.length - 2 };
+  }
+
+  function computeTreeLevels(key) {
+    if (key === null) return 0;
+    const node = TREE_DATA[key];
+    return 1 + Math.max(computeTreeLevels(node.left), computeTreeLevels(node.right));
+  }
+
+  function computeWalk(rootKey) {
+    const order = [];
+    const moves = [];
+    const startMove = leftmost(rootKey);
+    moves.push({ label: "S", from: null, to: startMove.target, path: startMove.path, edges: startMove.edges });
+
+    let cur = startMove.target;
+    while (cur !== null) {
+      order.push(cur);
+      const nxt = inorderNext(cur);
+      moves.push({ label: String(cur), from: cur, to: nxt.target, path: nxt.path, edges: nxt.edges });
+      cur = nxt.target;
+    }
+
+    const totalEdges = moves.reduce((sum, m) => sum + m.edges, 0);
+    const n = order.length;
+    const treeEdges = n - 1;
+    const levels = computeTreeLevels(rootKey);
+    const naiveTotal = n * levels;
+    let longestMove = moves[0];
+    for (const m of moves) {
+      if (m.edges > longestMove.edges) longestMove = m;
+    }
+
+    const allEdges = [];
+    for (const kStr of Object.keys(TREE_DATA)) {
+      const k = Number(kStr);
+      const node = TREE_DATA[k];
+      if (node.left !== null) allEdges.push([k, node.left]);
+      if (node.right !== null) allEdges.push([k, node.right]);
+    }
+
+    return { order, moves, totalEdges, n, treeEdges, levels, naiveTotal, longestMove, allEdges };
+  }
+
+  const WALK = computeWalk(ROOT_KEY);
+
+  function edgeKey(a, b) {
+    return a < b ? a + "-" + b : b + "-" + a;
+  }
+
+  function describeNodePosition(key) {
+    if (key === ROOT_KEY) return "root";
+    const steps = [];
+    let cur = key;
+    while (cur !== ROOT_KEY) {
+      const p = TREE_DATA[cur].parent;
+      steps.unshift(TREE_DATA[p].left === cur ? "left" : "right");
+      cur = p;
+    }
+    if (steps.length === 1) return `${steps[0]} child of the root`;
+    let desc = `the root's ${steps[0]} child`;
+    for (let i = 1; i < steps.length - 1; i++) {
+      desc = `the ${steps[i]} child of ${desc}`;
+    }
+    return `${steps[steps.length - 1]} child of ${desc}`;
+  }
+
+  function pathToDirections(path) {
+    const dirs = [];
+    for (let i = 1; i < path.length; i++) {
+      const prev = path[i - 1], curr = path[i];
+      if (curr === null) {
+        dirs.push("past the root: null (end)");
+      } else if (TREE_DATA[prev].left === curr) {
+        dirs.push("left");
+      } else if (TREE_DATA[prev].right === curr) {
+        dirs.push("right");
+      } else if (TREE_DATA[prev].parent === curr) {
+        dirs.push("up");
+      }
+    }
+    return dirs;
+  }
+
+  function formatDirections(dirs) {
+    if (dirs.length >= 2 && dirs[0] === "right" && dirs.every(d => d === "left" || d === "right")) {
+      return dirs.join(", then ");
+    }
+    return dirs.join(", ");
+  }
+
+  const WHY_RIGHT = "Why: everything in the right subtree is bigger than the returned node. The smallest of those is as far left as you can go.";
+  const WHY_NO_RIGHT = "Why: arriving from a right child means that parent is smaller, so it was already returned. Arriving from a left child means that parent is bigger, so it is next.";
+
+  /* ====== STATIC JAVA SNIPPETS ====== */
+  const JAVA_STEP1 =
+`InorderItr() { next = leftmost(root); }
+
+private Node<E> leftmost(Node<E> n) {
+    if (n == null) return null;
+    while (n.left != null) n = n.left;
+    return n;
+}`;
+
+  const JAVA_STEP3 =
+`private Node<E> inorderNext(Node<E> x) {
+    if (x.right != null) return leftmost(x.right);
+    while (x.parent != null && x == x.parent.right) x = x.parent;
+    return x.parent; // null after the last key
+}`;
+
+  const JAVA_STEP4 =
+`public boolean hasNext() { return next != null; }
+
+public E next() {
+    if (next == null) throw new NoSuchElementException();
+    Node<E> x = next;
+    next = inorderNext(x);
+    return x.element;
+}`;
+
+  /* ====== STEP DEFINITIONS (computed from TREE_DATA / WALK) ====== */
+  const STEP_TITLES = [
+    "Where does the walk start?",
+    "Successor when there is a right child",
+    "Successor when there is no right child",
+    "How much does the whole walk cost?",
+    "Recap"
+  ];
+
+  const STEP2_EXAMPLE = {
+    returned: 40,
+    move: inorderNext(40)
+  };
+
+  const STEP3_EXAMPLE = {
+    returned: 20,
+    move: inorderNext(20)
+  };
+
+  function buildStep2Questions() {
+    const m50 = inorderNext(50);
+    const m30 = inorderNext(30);
+    return [
+      {
+        id: "s2q1",
+        returned: 50,
+        move: m50,
+        prompt: "Suppose next() just returned the marked node. Which directions lead to the successor (= the next key in sorted order)?",
+        hint: "after the right step, keep going left as far as you can. Does that node have a left child?",
+        options: [
+          { label: "right", correct: false },
+          { label: formatDirections(pathToDirections(m50.path)), correct: true },
+          { label: formatDirections(["right", "left", "left"]), correct: false }
+        ]
+      },
+      {
+        id: "s2q2",
+        returned: 30,
+        move: m30,
+        prompt: "Suppose next() just returned the marked node. Which directions lead to the successor?",
+        hint: "you go right only once. After that, is there a left child to follow?",
+        options: [
+          { label: "right, then right", correct: false },
+          { label: "right, then left", correct: false },
+          { label: formatDirections(pathToDirections(m30.path)), correct: true }
+        ]
+      }
+    ];
+  }
+
+  function buildStep3Questions() {
+    const m65 = inorderNext(65);
+    const m45 = inorderNext(45);
+    const m80 = inorderNext(80);
+    return [
+      {
+        id: "s3q1",
+        returned: 65,
+        move: m65,
+        prompt: "Suppose next() just returned the marked node. Which directions lead to the successor?",
+        hint: "after the first step up, did you arrive from a left child or a right child?",
+        options: [
+          { label: formatDirections(pathToDirections(m65.path)), correct: true },
+          { label: "up", correct: false },
+          { label: "up, up, up", correct: false }
+        ]
+      },
+      {
+        id: "s3q2",
+        returned: 45,
+        move: m45,
+        prompt: "Suppose next() just returned the marked node. Which directions lead to the successor?",
+        hint: "the first two steps up arrive from right children. Keep climbing.",
+        options: [
+          { label: "up, up", correct: false },
+          { label: "up", correct: false },
+          { label: formatDirections(pathToDirections(m45.path)), correct: true }
+        ]
+      },
+      {
+        id: "s3q3",
+        returned: 80,
+        move: m80,
+        prompt: "Suppose next() just returned the marked node. Which directions does the cursor follow?",
+        hint: "every step up arrives from a right child. What is above the root?",
+        options: [
+          { label: "up", correct: false },
+          { label: formatDirections(pathToDirections(m80.path)), correct: true },
+          { label: "up, up", correct: false }
+        ]
+      }
+    ];
+  }
+
+  const STEP2_QS = buildStep2Questions();
+  const STEP3_QS = buildStep3Questions();
+
+  function buildRevealMovesList() {
+    const items = [STEP2_EXAMPLE, ...STEP2_QS, STEP3_EXAMPLE, ...STEP3_QS];
+    return items.map(item => {
+      const endLabel = item.move.target === null ? "null (end)" : String(item.move.target);
+      return `${item.returned} → ${endLabel}`;
+    }).join(", ");
+  }
+
+  const STEP5_QS = [
+    {
+      id: "s5q1",
+      ruleSlot: "1. Where the first next() starts: the leftmost node.",
+      prompt: "Where does the first next() start?",
+      hint: "Try again: sorted order starts with the smallest key in the tree.",
+      options: [
+        { label: "the root", correct: false },
+        { label: "the leftmost node", correct: true },
+        { label: "the rightmost node", correct: false }
+      ]
+    },
+    {
+      id: "s5q2",
+      ruleSlot: "2. Right child present: go right once, then left as far as possible.",
+      prompt: "A node has a right child. Where is its successor?",
+      hint: "Try again: the smallest key in the right subtree is next.",
+      options: [
+        { label: "always its right child", correct: false },
+        { label: "its parent", correct: false },
+        { label: "go right once, then left as far as possible", correct: true }
+      ]
+    },
+    {
+      id: "s5q3",
+      ruleSlot: "3. No right child: go up to the first parent reached from a left child.",
+      prompt: "A node has no right child. Where is its successor?",
+      hint: "Try again: climb parent links until you come up from a left child.",
+      options: [
+        { label: "the first parent you reach from a left child", correct: true },
+        { label: "always its parent", correct: false },
+        { label: "null", correct: false }
+      ]
+    },
+    {
+      id: "s5q4",
+      ruleSlot: "4. End of walk: hasNext() becomes false when climbing goes past the root.",
+      prompt: "When does hasNext() become false?",
+      hint: "Try again: think about what happened after returning the largest key.",
+      options: [
+        { label: "when the cursor reaches a leaf", correct: false },
+        { label: "after the root is returned", correct: false },
+        { label: "when climbing goes past the root", correct: true }
+      ]
+    },
+    {
+      id: "s5q5",
+      ruleSlot: `5. Total walk cost: 2 × (n − 1) edge steps (${WALK.totalEdges} for ${WALK.n} nodes), O(1) on average per next().`,
+      prompt: "How many edge steps does the whole walk of an n-node tree take?",
+      hint: "Try again: each of the (n − 1) edges is walked once down and once up.",
+      options: [
+        { label: "n − 1", correct: false },
+        { label: "2 × (n − 1)", correct: true },
+        { label: "n × n", correct: false }
+      ]
+    }
+  ];
+
+  /* ====== APP & STEP STATE ====== */
+  let currentStep = 0; // 0..4
+  let animToken = 0;
+  let isAnimating = false;
+  let pendingCommit = null; // commits in-flight move if user navigates away mid-animation
+  let lastQuestionKey = null;
+
+  const stepDone = [false, false, false, false, false];
+  let state = {};
+
+  function initStep(idx) {
+    if (idx === 0) {
+      const startMove = leftmost(ROOT_KEY);
+      state[0] = {
+        move: startMove,
+        cursor: null,
+        litEdges: [],
+        edgesCount: 0,
+        wrong: 0,
+        phase: "ask", // "ask" | "anim" | "done"
+        fbType: "",
+        fbTag: "",
+        fbText: "",
+        taskPrefix: "Your turn:",
+        taskText: "the keys are hidden on purpose, because the iterator only follows links and never compares keys. Tap the node the first next() returns."
+      };
+    } else if (idx === 1) {
+      state[1] = {
+        qIdx: 0,
+        wrong: 0,
+        justReturned: STEP2_EXAMPLE.returned,
+        cursor: undefined,
+        litEdges: [],
+        edgesCount: 0,
+        phase: "watch-init", // "watch-init" | "watch" | "ask" | "anim" | "done"
+        fbType: "",
+        fbTag: "",
+        fbText: "",
+        taskPrefix: "Watch:",
+        taskText: "suppose next() just returned the marked node. It has a right child, so the cursor moves to the successor (= the next key in sorted order)."
+      };
+    } else if (idx === 2) {
+      state[2] = {
+        qIdx: 0,
+        wrong: 0,
+        justReturned: STEP3_EXAMPLE.returned,
+        cursor: undefined, // undefined = no cursor pill yet; null = cursor on null (end)
+        litEdges: [],
+        edgesCount: 0,
+        showKeys: false,
+        phase: "watch-init", // "watch-init" | "watch" | "ask" | "anim" | "done"
+        fbType: "",
+        fbTag: "",
+        fbText: "",
+        taskPrefix: "Watch:",
+        taskText: "each node also stores a parent link (= a link up to its parent), drawn as a dashed arrow. The cursor goes up."
+      };
+    } else if (idx === 3) {
+      state[3] = {
+        wrong: 0,
+        guessed: null,
+        phase: "ask", // "ask" | "anim" | "done"
+        cursor: undefined,
+        returned: [],
+        litEdge: null,
+        tickMap: new Map(), // edgeKey -> { down: bool, up: bool }
+        edgesCount: 0,
+        activeBarIdx: -1,
+        completedBars: 0,
+        fbType: "",
+        fbTag: "",
+        fbText: "",
+        taskPrefix: "Your turn:",
+        taskText: `the walk returns all ${WALK.n} keys. How many edge steps does it take in total?`
+      };
+    } else if (idx === 4) {
+      state[4] = {
+        qIdx: 0,
+        wrong: 0,
+        solvedCount: 0,
+        phase: "ask", // "ask" | "done"
+        fbType: "",
+        fbTag: "",
+        fbText: "",
+        taskPrefix: "Your turn:",
+        taskText: STEP5_QS[0].prompt
+      };
+    }
+  }
+
+  for (let i = 0; i < 5; i++) initStep(i);
+
+  /* ====== DOM REFERENCES (persistent elements) ====== */
+  const appEl = document.getElementById("app");
+  const stepPill = document.getElementById("stepPill");
+  const stepTitle = document.getElementById("stepTitle");
+  const btnRestart = document.getElementById("btnRestart");
+  const ruleText = document.getElementById("ruleText");
+  const feedbackLine = document.getElementById("feedbackLine");
+  const fbTag = document.getElementById("fbTag");
+  const fbText = document.getElementById("fbText");
+  const taskPrefix = document.getElementById("taskPrefix");
+  const taskText = document.getElementById("taskText");
+  const answerRow = document.getElementById("answerRow");
+  const diagramArea = document.getElementById("diagramArea");
+  const btnBack = document.getElementById("btnBack");
+  const btnNext = document.getElementById("btnNext");
+  const completedTag = document.getElementById("completedTag");
+
+  /* ====== RESPONSIVE LAYOUT (ResizeObserver + window fallback) ====== */
+  function getLayoutMode(container) {
+    const w = container.clientWidth || window.innerWidth;
+    const h = window.innerHeight || 800;
+    if (h <= 440 && w >= 480) return "phone-landscape";
+    if (w < 520) return "narrow";
+    if (w < 820) return "medium";
+    return "wide";
+  }
+
+  function applyLayout() {
+    const mode = getLayoutMode(appEl);
+    if (appEl.getAttribute("data-layout") !== mode) {
+      appEl.setAttribute("data-layout", mode);
+    }
+  }
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => applyLayout());
+    ro.observe(appEl);
+  }
+  window.addEventListener("resize", applyLayout);
+
+  /* ====== TIMING & CANCELLATION ====== */
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function sleep(ms, token) {
+    if (prefersReducedMotion()) return Promise.resolve(token === animToken);
+    return new Promise(resolve => {
+      setTimeout(() => resolve(token === animToken), ms);
+    });
+  }
+
+  function cancelAndCommitAnimation() {
+    ++animToken;
+    if (isAnimating && pendingCommit) {
+      const fn = pendingCommit;
+      pendingCommit = null;
+      isAnimating = false;
+      fn();
+    } else {
+      pendingCommit = null;
+      isAnimating = false;
+    }
+  }
+
+  /* ====== SVG LEGEND & TREE RENDERING ====== */
+  function legendSwatch(kind) {
+    if (kind === "cursor") {
+      return `<svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="10" fill="#2667D9" stroke="#102A43" stroke-width="2"/>
+      </svg>`;
+    }
+    if (kind === "justReturned") {
+      return `<svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="10" fill="#FFFFFF" stroke="#2B7A4B" stroke-width="4"/>
+      </svg>`;
+    }
+    if (kind === "returned") {
+      return `<svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="13" cy="15" r="10" fill="#E6F4EC" stroke="#2B7A4B" stroke-width="2"/>
+        <circle cx="21" cy="7" r="6" fill="#2B7A4B" stroke="#FFFFFF" stroke-width="1"/>
+        <text x="21" y="10" text-anchor="middle" font-size="9" font-weight="700" fill="#FFFFFF">✓</text>
+      </svg>`;
+    }
+    if (kind === "walkedEdge") {
+      return `<svg width="24" height="16" viewBox="0 0 24 16" aria-hidden="true">
+        <line x1="2" y1="8" x2="22" y2="8" stroke="#E2962B" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>`;
+    }
+    if (kind === "parentLink") {
+      return `<svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
+        <line x1="3" y1="8" x2="20" y2="8" stroke="#627D98" stroke-width="1.8" stroke-dasharray="4 3"/>
+        <polygon points="18,4 25,8 18,12" fill="#627D98"/>
+      </svg>`;
+    }
+    if (kind === "nullPill") {
+      return `<svg width="34" height="18" viewBox="0 0 34 18" aria-hidden="true">
+        <rect x="2" y="2" width="30" height="14" rx="7" fill="#FFFFFF" stroke="#2667D9" stroke-width="1.8" stroke-dasharray="3 2"/>
+      </svg>`;
+    }
+    if (kind === "bothBadge") {
+      return `<svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true">
+        <rect x="1" y="2" width="28" height="16" rx="8" fill="#E6F4EC" stroke="#2B7A4B" stroke-width="1.5"/>
+        <text x="15" y="14" text-anchor="middle" font-size="11" font-weight="700" fill="#164429">↓↑</text>
+      </svg>`;
+    }
+    if (kind === "oneBadge") {
+      return `<svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true">
+        <rect x="1" y="2" width="24" height="16" rx="8" fill="#FFF5E6" stroke="#E2962B" stroke-width="1.5"/>
+        <text x="13" y="14" text-anchor="middle" font-size="11" font-weight="700" fill="#8F5404">↓</text>
+      </svg>`;
+    }
+    return "";
+  }
+
+  function buildTreeSVG(opts) {
+    const {
+      cursor = undefined,     // number | null | undefined
+      justReturned = null,    // number | null
+      returnedSet = null,     // Set<number> | null
+      litEdges = new Set(),   // Set<edgeKey>
+      tickMap = null,         // Map<edgeKey, { down, up }>
+      showParentLinks = false,
+      showNullPill = false,
+      showKeys = true,
+      tappable = false
+    } = opts;
+
+    const viewBox = showNullPill ? "0 0 388 306" : "0 30 388 276";
+    const R = 23;
+    const HIT_R = 32;
+    const treeLabel = showKeys
+      ? `Binary search tree with ${WALK.n} keys`
+      : "Binary search tree with hidden keys";
+
+    let svg = `<svg class="tree-svg" viewBox="${viewBox}" role="img" aria-label="${treeLabel}">`;
+    if (showParentLinks) {
+      svg += `<defs>
+        <marker id="parentArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#627D98"/>
+        </marker>
+      </defs>`;
+    }
+
+    // 1. Edges and optional parent links + tick badges
+    for (const [a, b] of WALK.allEdges) {
+      const na = TREE_DATA[a], nb = TREE_DATA[b]; // a is parent, b is child
+      const ek = edgeKey(a, b);
+      const isLit = litEdges.has(ek);
+      svg += `<line class="tree-edge${isLit ? " is-walked" : ""}" x1="${na.x}" y1="${na.y}" x2="${nb.x}" y2="${nb.y}"/>`;
+
+      if (showParentLinks) {
+        const dx = na.x - nb.x, dy = na.y - nb.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        // Offset slightly toward outside of tree so arrow never overlaps edge line
+        const side = (nb.x < na.x) ? -1 : 1;
+        const ox = -uy * 8 * side;
+        const oy = ux * 8 * side;
+        const sx = nb.x + ux * (R + 3) + ox;
+        const sy = nb.y + uy * (R + 3) + oy;
+        const ex = na.x - ux * (R + 5) + ox;
+        const ey = na.y - uy * (R + 5) + oy;
+        svg += `<line class="parent-link" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" marker-end="url(#parentArrow)"/>`;
+      }
+
+      if (tickMap && tickMap.has(ek)) {
+        const t = tickMap.get(ek);
+        const mx = (na.x + nb.x) / 2;
+        const my = (na.y + nb.y) / 2;
+        const both = t.down && t.up;
+        const txt = (t.down ? "↓" : "") + (t.up ? "↑" : "");
+        const bg = both ? "#E6F4EC" : "#FFF5E6";
+        const bd = both ? "#2B7A4B" : "#E2962B";
+        const fg = both ? "#164429" : "#8F5404";
+        svg += `<g aria-hidden="true">
+          <rect x="${mx - 20}" y="${my - 12}" width="40" height="24" rx="12" fill="${bg}" stroke="${bd}" stroke-width="1.8"/>
+          <text x="${mx}" y="${my + 6}" text-anchor="middle" font-size="17" font-weight="700" fill="${fg}">${txt}</text>
+        </g>`;
+      }
+    }
+
+    // 2. "null (end)" dashed pill (visible for all of Steps 3 and 4)
+    if (showNullPill) {
+      const isNullCursor = (cursor === null);
+      svg += `<g aria-label="null (end)">
+        ${isNullCursor ? `<rect x="132" y="0" width="124" height="34" rx="17" fill="none" stroke="#2667D9" stroke-width="2.5"/>` : ""}
+        <rect x="137" y="3" width="114" height="28" rx="14"
+          fill="${isNullCursor ? "#2667D9" : "#FFFFFF"}"
+          stroke="#2667D9" stroke-width="2"
+          stroke-dasharray="${isNullCursor ? "none" : "5 3"}"/>
+        <text x="194" y="23" text-anchor="middle" font-size="17" font-weight="700" font-family="ui-monospace, monospace"
+          fill="${isNullCursor ? "#FFFFFF" : "#2667D9"}">null (end)</text>
+      </g>`;
+    }
+
+    // 3. Nodes
+    for (const k of Object.keys(TREE_DATA).map(Number)) {
+      const n = TREE_DATA[k];
+      const isCursor = (cursor === k);
+      const isJustRet = (justReturned === k);
+      const isRet = returnedSet ? returnedSet.has(k) : false;
+
+      let fill = "#FFFFFF";
+      let stroke = "#102A43";
+      let sw = 2.4;
+      let textFill = "#102A43";
+
+      if (isRet) {
+        fill = "#E6F4EC";
+        stroke = "#2B7A4B";
+        sw = 2.6;
+        textFill = "#164429";
+      }
+      if (isJustRet) {
+        stroke = "#2B7A4B";
+        sw = 5;
+      }
+      if (isCursor) {
+        fill = "#2667D9";
+        stroke = isJustRet ? "#2B7A4B" : "#102A43";
+        sw = isJustRet ? 4.5 : 2.6;
+        textFill = "#FFFFFF";
+      }
+
+      const posDesc = describeNodePosition(k);
+      const tapAttrs = tappable
+        ? `tabindex="0" role="button" data-node="${k}" aria-label="${showKeys ? `Node ${k}` : posDesc}${isCursor ? ", current cursor" : ""}"`
+        : "";
+
+      svg += `<g class="node-group${tappable ? " is-tappable" : ""}" ${tapAttrs}>`;
+      if (tappable) {
+        svg += `<circle class="node-hit" cx="${n.x}" cy="${n.y}" r="${HIT_R}"/>`;
+        svg += `<circle class="node-ring-focus" cx="${n.x}" cy="${n.y}" r="${R + 5}" fill="none" opacity="0"/>`;
+      }
+      if (isCursor) {
+        svg += `<circle cx="${n.x}" cy="${n.y}" r="${R + 5}" fill="none" stroke="#2667D9" stroke-width="2.5"/>`;
+      }
+      svg += `<circle cx="${n.x}" cy="${n.y}" r="${R}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      if (showKeys) {
+        svg += `<text x="${n.x}" y="${n.y + 6.5}" text-anchor="middle" font-size="19" font-weight="700" fill="${textFill}">${k}</text>`;
+      }
+
+      if (isRet) {
+        svg += `<circle cx="${n.x + R - 3}" cy="${n.y - R + 3}" r="11.5" fill="#2B7A4B" stroke="#FFFFFF" stroke-width="1.8"/>`;
+        svg += `<text x="${n.x + R - 3}" y="${n.y - R + 9}" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">✓</text>`;
+      }
+
+      if (isCursor) {
+        const w = 56, px = Math.max(4, Math.min(388 - w - 4, n.x - w / 2));
+        svg += `<rect x="${px}" y="${n.y - R - 26}" width="${w}" height="23" rx="11.5" fill="#2667D9"/>`;
+        svg += `<text x="${px + w / 2}" y="${n.y - R - 9.5}" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">next</text>`;
+      } else if (isJustRet) {
+        const w = 88, px = Math.max(4, Math.min(388 - w - 4, n.x - w / 2));
+        svg += `<rect x="${px}" y="${n.y - R - 26}" width="${w}" height="23" rx="11.5" fill="#2B7A4B"/>`;
+        svg += `<text x="${px + w / 2}" y="${n.y - R - 9.5}" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">returned</text>`;
+      }
+
+      svg += `</g>`;
+    }
+
+    svg += `</svg>`;
+    return svg;
+  }
+
+  /* ====== RENDER TASK STRIP IN PLACE (preserves aria-live & focus) ====== */
+  function renderTaskStrip(cfg) {
+    ruleText.textContent = cfg.rule;
+
+    if (cfg.fbText) {
+      feedbackLine.hidden = false;
+      feedbackLine.className = `feedback-line is-${cfg.fbType}`;
+      fbTag.textContent = cfg.fbTag;
+      fbText.textContent = cfg.fbText;
+    } else {
+      feedbackLine.hidden = true;
+      fbTag.textContent = "";
+      fbText.textContent = "";
+    }
+
+    taskPrefix.textContent = cfg.taskPrefix;
+    taskText.textContent = cfg.taskText;
+
+    if (!cfg.options || cfg.options.length === 0) {
+      answerRow.hidden = true;
+      if (lastQuestionKey !== null) {
+        answerRow.innerHTML = "";
+        lastQuestionKey = null;
+      }
+      return;
+    }
+
+    answerRow.hidden = false;
+    if (lastQuestionKey !== cfg.questionKey) {
+      const wasInAnswers = answerRow.contains(document.activeElement);
+      answerRow.innerHTML = "";
+      cfg.options.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn answer-btn";
+        btn.textContent = opt.label;
+        btn.disabled = !!cfg.disabled;
+        btn.addEventListener("click", () => cfg.onAnswer(i));
+        answerRow.appendChild(btn);
+      });
+      lastQuestionKey = cfg.questionKey;
+      if (wasInAnswers && !cfg.disabled && answerRow.firstElementChild) {
+        answerRow.firstElementChild.focus();
+      }
+    } else {
+      answerRow.querySelectorAll("button").forEach(btn => {
+        btn.disabled = !!cfg.disabled;
+      });
+    }
+  }
+
+  /* ====== RENDER WHOLE VIEW ====== */
+  function render() {
+    applyLayout();
+
+    stepPill.textContent = `${currentStep + 1} / 5`;
+    stepTitle.textContent = STEP_TITLES[currentStep];
+    btnBack.disabled = (currentStep === 0);
+
+    const done = stepDone[currentStep];
+    if (currentStep === 4) {
+      btnNext.hidden = true;
+      btnNext.classList.remove("pulse-next", "btn-next-ready");
+      completedTag.hidden = !done;
+    } else {
+      btnNext.hidden = false;
+      completedTag.hidden = true;
+      btnNext.disabled = !done;
+      btnNext.classList.toggle("btn-next-ready", done);
+      btnNext.classList.toggle("pulse-next", done && !isAnimating);
+    }
+
+    if (currentStep === 0) renderStep1();
+    else if (currentStep === 1) renderStep2();
+    else if (currentStep === 2) renderStep3();
+    else if (currentStep === 3) renderStep4();
+    else if (currentStep === 4) renderStep5();
+  }
+
+  /* ---- STEP 1: Where does the walk start? ---- */
+  function renderStep1() {
+    const st = state[0];
+    renderTaskStrip({
+      rule: "In a search tree, smaller keys are always on the left. The iterator returns the smallest key first.",
+      fbType: st.fbType,
+      fbTag: st.fbTag,
+      fbText: st.fbText,
+      taskPrefix: st.taskPrefix,
+      taskText: st.taskText,
+      options: null
+    });
+
+    const activeNode = document.activeElement && document.activeElement.closest(".node-group")
+      ? document.activeElement.dataset.node
+      : null;
+
+    const legend = [
+      { kind: "cursor", label: "cursor" },
+      { kind: "walkedEdge", label: "walked edge" }
+    ];
+
+    const svg = buildTreeSVG({
+      cursor: st.cursor,
+      litEdges: new Set(st.litEdges),
+      showKeys: false,
+      tappable: (st.phase === "ask")
+    });
+
+    let html = `<div class="card">
+      <div class="diagram-head">
+        <div class="legend-row">${legend.map(l => `<span class="legend-item">${legendSwatch(l.kind)}${l.label}</span>`).join("")}</div>
+        <span class="hidden-keys-note">Keys hidden until the end of step 3</span>
+        <span class="badge-counter">Edge steps: ${st.edgesCount}</span>
+      </div>
+      ${svg}
+    </div>`;
+
+    if (st.phase === "done") {
+      html += `<div class="java-card">
+        <p class="java-card-title">In Java</p>
+        <pre><code>${esc(JAVA_STEP1)}</code></pre>
+      </div>`;
+    }
+
+    diagramArea.innerHTML = html;
+
+    diagramArea.querySelectorAll(".node-group.is-tappable").forEach(el => {
+      el.addEventListener("click", () => handleStep1Tap(Number(el.dataset.node)));
+      el.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleStep1Tap(Number(el.dataset.node));
+        }
+      });
+    });
+
+    if (activeNode && st.phase === "ask") {
+      const targetEl = diagramArea.querySelector(`.node-group[data-node="${activeNode}"]`);
+      if (targetEl) targetEl.focus();
+    }
+  }
+
+  function finishStep1(fbType, fbTagText, fbBody) {
+    const st = state[0];
+    st.cursor = st.move.target;
+    st.litEdges = [];
+    for (let i = 1; i < st.move.path.length; i++) {
+      st.litEdges.push(edgeKey(st.move.path[i - 1], st.move.path[i]));
+    }
+    st.edgesCount = st.move.edges;
+    st.phase = "done";
+    st.fbType = fbType;
+    st.fbTag = fbTagText;
+    st.fbText = fbBody;
+    st.taskPrefix = "Step done:";
+    st.taskText = "press Next.";
+    stepDone[0] = true;
+  }
+
+  async function runStep1Animation(fbType, fbTagText, fbBody) {
+    const st = state[0];
+    const token = ++animToken;
+    isAnimating = true;
+    st.phase = "anim";
+    st.fbType = fbType;
+    st.fbTag = fbTagText;
+    st.fbText = fbBody;
+    st.taskPrefix = "Watch:";
+    st.taskText = "the cursor moves from the root as far left as possible.";
+    pendingCommit = () => finishStep1(fbType, fbTagText, fbBody);
+
+    const path = st.move.path;
+    for (let i = 0; i < path.length; i++) {
+      st.cursor = path[i];
+      st.litEdges = [];
+      for (let j = 1; j <= i; j++) {
+        st.litEdges.push(edgeKey(path[j - 1], path[j]));
+      }
+      st.edgesCount = i;
+      render();
+      if (!(await sleep(750, token))) return;
+    }
+
+    pendingCommit = null;
+    isAnimating = false;
+    finishStep1(fbType, fbTagText, fbBody);
+    render();
+  }
+
+  function handleStep1Tap(key) {
+    const st = state[0];
+    if (st.phase !== "ask" || isAnimating) return;
+
+    const solvedText =
+      `The smallest key is as far left as you can go: ${st.move.edges} edge steps from the root. ` +
+      `The cursor (= the node next() will return next) starts there (1 edge step = one move along one line of the tree).`;
+
+    if (key === st.move.target) {
+      runStep1Animation("right", "Right!", solvedText);
+    } else {
+      st.wrong += 1;
+      if (st.wrong === 1) {
+        st.fbType = "try";
+        st.fbTag = "Try again:";
+        st.fbText = "smaller keys are on the left. Keep going left from the root.";
+        render();
+      } else {
+        runStep1Animation(
+          "how",
+          "Here's how:",
+          `the smallest key is as far left as you can go: ${st.move.edges} edge steps from the root. The cursor (= the node next() will return next) starts there (1 edge step = one move along one line of the tree).`
+        );
+      }
+    }
+  }
+
+  /* ---- STEP 2 & STEP 3 SHARED MULTI-QUESTION MOVE LOGIC ---- */
+  function renderStep2Or3(stepIdx, questions, ruleStr, showParentLinks, showNullPill) {
+    const st = state[stepIdx];
+    const q = questions[Math.min(st.qIdx, questions.length - 1)];
+    const showOptions = (st.phase === "ask" || st.phase === "anim");
+
+    renderTaskStrip({
+      questionKey: showOptions ? q.id : null,
+      rule: ruleStr,
+      fbType: st.fbType,
+      fbTag: st.fbTag,
+      fbText: st.fbText,
+      taskPrefix: st.taskPrefix,
+      taskText: st.taskText,
+      options: showOptions ? q.options : null,
+      disabled: st.phase !== "ask" || isAnimating,
+      onAnswer: (optIdx) => handleMoveQuestionAnswer(stepIdx, questions, optIdx)
+    });
+
+    const legend = showParentLinks
+      ? [
+          { kind: "justReturned", label: "just returned" },
+          { kind: "cursor", label: "cursor" },
+          { kind: "walkedEdge", label: "walked edge" },
+          { kind: "parentLink", label: "parent link" },
+          { kind: "nullPill", label: "null (end)" }
+        ]
+      : [
+          { kind: "justReturned", label: "just returned" },
+          { kind: "cursor", label: "cursor" },
+          { kind: "walkedEdge", label: "walked edge" }
+        ];
+
+    const showKeys = (stepIdx === 2) ? !!st.showKeys : false;
+
+    const svg = buildTreeSVG({
+      cursor: st.cursor,
+      justReturned: st.justReturned,
+      litEdges: new Set(st.litEdges),
+      showParentLinks,
+      showNullPill,
+      showKeys
+    });
+
+    const hiddenNote = showKeys
+      ? ""
+      : `<span class="hidden-keys-note">Keys hidden until the end of step 3</span>`;
+
+    let html = `<div class="card">
+      <div class="diagram-head">
+        <div class="legend-row">${legend.map(l => `<span class="legend-item">${legendSwatch(l.kind)}${l.label}</span>`).join("")}</div>
+        ${hiddenNote}
+        <span class="badge-counter">Edge steps (this move): ${st.edgesCount}</span>
+      </div>
+      ${svg}
+    </div>`;
+
+    if (stepIdx === 2 && st.phase === "done") {
+      html += `<div class="java-card">
+        <p class="java-card-title">In Java</p>
+        <pre><code>${esc(JAVA_STEP3)}</code></pre>
+      </div>`;
+    }
+
+    diagramArea.innerHTML = html;
+  }
+
+  function renderStep2() {
+    renderStep2Or3(
+      1,
+      STEP2_QS,
+      "Right child? Go right once, then left as far as you can.",
+      false,
+      false
+    );
+  }
+
+  function renderStep3() {
+    renderStep2Or3(
+      2,
+      STEP3_QS,
+      "No right child? Go up until you arrive from a left child. That parent is next. No such parent: next is null.",
+      true,
+      true
+    );
+  }
+
+  function commitWatchExample(stepIdx) {
+    const st = state[stepIdx];
+    const ex = (stepIdx === 1) ? STEP2_EXAMPLE : STEP3_EXAMPLE;
+    const questions = (stepIdx === 1) ? STEP2_QS : STEP3_QS;
+    const dirStr = formatDirections(pathToDirections(ex.move.path));
+    const unit = ex.move.edges === 1 ? "edge step" : "edge steps";
+
+    st.fbType = "how";
+    st.fbTag = "Here's how:";
+    if (stepIdx === 1) {
+      st.fbText = `Example: ${dirStr} (${ex.move.edges} ${unit}), then stop because there is no left child. ${WHY_RIGHT}`;
+    } else {
+      st.fbText = `Each node also stores a parent link (= a link up to its parent), drawn as a dashed arrow. Example: ${dirStr} (${ex.move.edges} ${unit}), then stop because we arrived from a left child. ${WHY_NO_RIGHT}`;
+    }
+
+    // Clear old marks and present Q1
+    st.qIdx = 0;
+    st.wrong = 0;
+    st.justReturned = questions[0].returned;
+    st.cursor = undefined;
+    st.litEdges = [];
+    st.edgesCount = 0;
+    st.phase = "ask";
+    st.taskPrefix = "Your turn:";
+    st.taskText = questions[0].prompt;
+  }
+
+  async function maybeStartWatchExample(stepIdx) {
+    if (stepIdx !== 1 && stepIdx !== 2) return;
+    const st = state[stepIdx];
+    if (st.phase !== "watch-init" || isAnimating) return;
+
+    const ex = (stepIdx === 1) ? STEP2_EXAMPLE : STEP3_EXAMPLE;
+    if (prefersReducedMotion()) {
+      commitWatchExample(stepIdx);
+      render();
+      return;
+    }
+
+    const token = ++animToken;
+    isAnimating = true;
+    st.phase = "watch";
+    st.justReturned = ex.returned;
+    pendingCommit = () => commitWatchExample(stepIdx);
+
+    const path = ex.move.path;
+    for (let i = 0; i < path.length; i++) {
+      st.cursor = path[i];
+      st.litEdges = [];
+      let edgeCountSoFar = 0;
+      for (let j = 1; j <= i; j++) {
+        if (path[j] !== null) {
+          st.litEdges.push(edgeKey(path[j - 1], path[j]));
+          edgeCountSoFar += 1;
+        }
+      }
+      st.edgesCount = edgeCountSoFar;
+      render();
+      if (!(await sleep(750, token))) return;
+    }
+
+    pendingCommit = null;
+    isAnimating = false;
+    commitWatchExample(stepIdx);
+    render();
+  }
+
+  function commitMoveQuestion(stepIdx, questions, fbType, fbTagText, fbBody) {
+    const st = state[stepIdx];
+    const q = questions[st.qIdx];
+    const path = q.move.path;
+    const endTarget = q.move.target;
+
+    st.cursor = endTarget;
+    st.litEdges = [];
+    for (let i = 1; i < path.length; i++) {
+      if (path[i] !== null) st.litEdges.push(edgeKey(path[i - 1], path[i]));
+    }
+    st.edgesCount = q.move.edges;
+    st.fbType = fbType;
+    st.fbTag = fbTagText;
+    st.fbText = fbBody;
+
+    st.qIdx += 1;
+    st.wrong = 0;
+
+    if (st.qIdx >= questions.length) {
+      st.phase = "done";
+      if (stepIdx === 2) {
+        st.showKeys = true;
+        st.fbText += ` Here are the keys. The moves you saw: ${buildRevealMovesList()}. Every move landed on the next larger key, and the rules never looked at a single key.`;
+      }
+      st.taskPrefix = "Step done:";
+      st.taskText = "press Next.";
+      stepDone[stepIdx] = true;
+    } else {
+      // Clear old marks when the next question appears
+      const nextQ = questions[st.qIdx];
+      st.justReturned = nextQ.returned;
+      st.cursor = undefined;
+      st.litEdges = [];
+      st.edgesCount = 0;
+      st.phase = "ask";
+      st.taskPrefix = "Your turn:";
+      st.taskText = nextQ.prompt;
+    }
+  }
+
+  async function runMoveQuestionAnimation(stepIdx, questions, fbType, fbTagText, fbBody) {
+    const st = state[stepIdx];
+    const q = questions[st.qIdx];
+    const path = q.move.path;
+    const dirStr = formatDirections(pathToDirections(path));
+    const token = ++animToken;
+    isAnimating = true;
+    st.phase = "anim";
+    st.fbType = fbType;
+    st.fbTag = fbTagText;
+    st.fbText = fbBody;
+    st.taskPrefix = "Watch:";
+    st.taskText = `cursor follows ${dirStr} (${q.move.edges} ${q.move.edges === 1 ? "edge step" : "edge steps"}).`;
+
+    pendingCommit = () => commitMoveQuestion(stepIdx, questions, fbType, fbTagText, fbBody);
+
+    for (let i = 0; i < path.length; i++) {
+      st.cursor = path[i];
+      st.litEdges = [];
+      let edgeCountSoFar = 0;
+      for (let j = 1; j <= i; j++) {
+        if (path[j] !== null) {
+          st.litEdges.push(edgeKey(path[j - 1], path[j]));
+          edgeCountSoFar += 1;
+        }
+      }
+      st.edgesCount = edgeCountSoFar;
+      render();
+      if (!(await sleep(750, token))) return;
+    }
+
+    pendingCommit = null;
+    isAnimating = false;
+    commitMoveQuestion(stepIdx, questions, fbType, fbTagText, fbBody);
+    render();
+  }
+
+  function handleMoveQuestionAnswer(stepIdx, questions, optIdx) {
+    const st = state[stepIdx];
+    if (st.phase !== "ask" || isAnimating) return;
+
+    const q = questions[st.qIdx];
+    const chosen = q.options[optIdx];
+    const dirStr = formatDirections(pathToDirections(q.move.path));
+    const unit = q.move.edges === 1 ? "edge step" : "edge steps";
+    const why = (stepIdx === 1) ? WHY_RIGHT : WHY_NO_RIGHT;
+    const isStep3End = (stepIdx === 2 && q.move.target === null);
+    const fbBody = isStep3End
+      ? `${dirStr}. That took ${q.move.edges} ${unit}, and hasNext() is now false.`
+      : `${dirStr} (${q.move.edges} ${unit}). ${why}`;
+
+    if (chosen.correct) {
+      runMoveQuestionAnimation(stepIdx, questions, "right", "Right!", fbBody);
+    } else {
+      st.wrong += 1;
+      if (st.wrong === 1) {
+        st.fbType = "try";
+        st.fbTag = "Try again:";
+        st.fbText = q.hint;
+        render();
+      } else {
+        runMoveQuestionAnimation(stepIdx, questions, "how", "Here's how:", fbBody);
+      }
+    }
+  }
+
+  /* ---- STEP 4: The whole walk costs 2 × (n − 1) ---- */
+  function buildStep4Options() {
+    return [
+      { label: String(WALK.treeEdges), value: WALK.treeEdges, correct: false },
+      { label: String(WALK.totalEdges), value: WALK.totalEdges, correct: true },
+      { label: String(WALK.naiveTotal), value: WALK.naiveTotal, correct: false }
+    ];
+  }
+
+  const STEP4_OPTIONS = buildStep4Options();
+
+  function renderStep4() {
+    const st = state[3];
+    renderTaskStrip({
+      questionKey: st.phase === "ask" ? "s4q" : null,
+      rule: "Cost of the walk = all edge steps from the first next() to the end.",
+      fbType: st.fbType,
+      fbTag: st.fbTag,
+      fbText: st.fbText,
+      taskPrefix: st.taskPrefix,
+      taskText: st.taskText,
+      options: st.phase === "ask" ? STEP4_OPTIONS : null,
+      disabled: st.phase !== "ask" || isAnimating,
+      onAnswer: handleStep4Answer
+    });
+
+    const legend = [
+      { kind: "cursor", label: "cursor" },
+      { kind: "returned", label: "returned" },
+      { kind: "walkedEdge", label: "walked edge" },
+      { kind: "oneBadge", label: "walked once (↓ or ↑)" },
+      { kind: "bothBadge", label: "walked both ways" },
+      { kind: "parentLink", label: "parent link" },
+      { kind: "nullPill", label: "null (end)" }
+    ];
+
+    const litSet = st.litEdge ? new Set([st.litEdge]) : new Set();
+    const svg = buildTreeSVG({
+      cursor: st.cursor,
+      returnedSet: new Set(st.returned),
+      litEdges: litSet,
+      tickMap: st.tickMap,
+      showParentLinks: true,
+      showNullPill: true
+    });
+
+    // Returned strip
+    let stripCells = "";
+    for (let i = 0; i < WALK.n; i++) {
+      if (i < st.returned.length) {
+        stripCells += `<span class="strip-cell is-filled">${st.returned[i]}</span>`;
+      } else {
+        stripCells += `<span class="strip-cell" aria-hidden="true"></span>`;
+      }
+    }
+
+    // Bar chart (one bar per move: "start", then "20", ..., "80")
+    const maxEdges = WALK.longestMove.edges;
+    const barsHtml = WALK.moves.map((m, idx) => {
+      const shown = idx < st.completedBars || idx === st.activeBarIdx;
+      const hPx = shown ? Math.round((m.edges / maxEdges) * 62) : 0;
+      const isLong = m.edges === WALK.longestMove.edges;
+      const isActive = idx === st.activeBarIdx;
+      return `<div class="chart-col">
+        <span class="chart-val">${shown ? m.edges : ""}</span>
+        <div class="chart-bar${isLong ? " is-long" : ""}${isActive ? " is-active" : ""}" style="height:${hPx}px"></div>
+      </div>`;
+    }).join("");
+
+    const labelsHtml = WALK.moves.map(m =>
+      `<span class="chart-lbl">${esc(m.label)}</span>`
+    ).join("");
+
+    let html = `<div class="card">
+      <div class="diagram-head">
+        <div class="legend-row">${legend.map(l => `<span class="legend-item">${legendSwatch(l.kind)}${l.label}</span>`).join("")}</div>
+        <span class="badge-counter">Total edge steps: ${st.edgesCount}</span>
+      </div>
+      ${svg}
+      <div class="strip-block">
+        <div class="strip-label">Returned (${st.returned.length} / ${WALK.n})</div>
+        <div class="strip-cells">${stripCells}</div>
+      </div>
+      <div class="chart-wrap">
+        <div class="strip-label">Edge steps per move (orange = ${WALK.longestMove.edges} steps)</div>
+        <div class="chart-bars" role="img" aria-label="Bar chart of edge steps per move">${barsHtml}</div>
+        <div class="chart-labels">${labelsHtml}</div>
+        <p class="chart-caption">S: from the root down to the first key. Other bars: the move after returning that key.</p>
+        <p class="total-line">Total so far: ${st.edgesCount}${st.phase === "done" ? ` = 2 × ${WALK.treeEdges}` : ""}</p>
+      </div>
+    </div>`;
+
+    if (st.phase === "done") {
+      html += `<div class="java-card">
+        <p class="java-card-title">In Java</p>
+        <pre><code>${esc(JAVA_STEP4)}</code></pre>
+      </div>`;
+    }
+
+    diagramArea.innerHTML = html;
+  }
+
+  function buildFullTickMap() {
+    const map = new Map();
+    for (const m of WALK.moves) {
+      for (let i = 1; i < m.path.length; i++) {
+        const a = m.path[i - 1], b = m.path[i];
+        if (b === null) continue;
+        const ek = edgeKey(a, b);
+        const cur = map.get(ek) || { down: false, up: false };
+        if (TREE_DATA[b].parent === a) cur.down = true;
+        else cur.up = true;
+        map.set(ek, cur);
+      }
+    }
+    return map;
+  }
+
+  function finishStep4(guessedVal, fbType, fbTagText) {
+    const st = state[3];
+    st.cursor = null;
+    st.returned = [...WALK.order];
+    st.litEdge = null;
+    st.tickMap = buildFullTickMap();
+    st.edgesCount = WALK.totalEdges;
+    st.activeBarIdx = -1;
+    st.completedBars = WALK.moves.length;
+    st.phase = "done";
+    st.fbType = fbType;
+    st.fbTag = fbTagText;
+    st.fbText =
+      `You guessed ${guessedVal}. Actual: ${WALK.totalEdges}. ` +
+      `Each of the ${WALK.treeEdges} edges is walked once down and once up: 2 × ${WALK.treeEdges} = ${WALK.totalEdges}. ` +
+      `${WALK.n} next() calls cost ${WALK.totalEdges} steps: under 2 steps each on average (= total cost of the whole walk divided by the number of next() calls), so next() is O(1) on average. ` +
+      `One single call can be longer (${WALK.longestMove.from} → ${WALK.longestMove.to} took ${WALK.longestMove.edges}).`;
+    st.taskPrefix = "Step done:";
+    st.taskText = "press Next.";
+    stepDone[3] = true;
+  }
+
+  async function runStep4Animation(guessedVal, fbType, fbTagText) {
+    const st = state[3];
+    const token = ++animToken;
+    isAnimating = true;
+    st.phase = "anim";
+    st.fbType = fbType;
+    st.fbTag = fbTagText;
+    st.fbText = `You guessed ${guessedVal}. Watch every edge step from start to null (end).`;
+    st.taskPrefix = "Watch:";
+    st.taskText = "every edge is walked once down (↓) and once up (↑).";
+
+    pendingCommit = () => finishStep4(guessedVal, fbType, fbTagText);
+
+    // Pre-build cumulative frame snapshots so counters never double-count
+    let runningCount = 0;
+    const runningTicks = new Map();
+    const returnedSoFar = [];
+
+    for (let mIdx = 0; mIdx < WALK.moves.length; mIdx++) {
+      const m = WALK.moves[mIdx];
+      if (m.from !== null) {
+        returnedSoFar.push(m.from);
+      }
+      st.activeBarIdx = mIdx;
+      st.completedBars = mIdx;
+
+      const startIdx = (mIdx === 0) ? 0 : 1;
+      for (let i = startIdx; i < m.path.length; i++) {
+        const node = m.path[i];
+        st.cursor = node;
+        st.returned = [...returnedSoFar];
+
+        if (i > 0) {
+          const prev = m.path[i - 1];
+          if (node !== null) {
+            const ek = edgeKey(prev, node);
+            const curTick = runningTicks.get(ek) || { down: false, up: false };
+            if (TREE_DATA[node].parent === prev) curTick.down = true;
+            else curTick.up = true;
+            runningTicks.set(ek, curTick);
+            runningCount += 1;
+            st.litEdge = ek;
+          } else {
+            st.litEdge = null;
+          }
+        } else {
+          st.litEdge = null;
+        }
+
+        st.tickMap = new Map(
+          Array.from(runningTicks.entries()).map(([k, v]) => [k, { down: v.down, up: v.up }])
+        );
+        st.edgesCount = runningCount;
+        render();
+        if (!(await sleep(360, token))) return;
+      }
+    }
+
+    pendingCommit = null;
+    isAnimating = false;
+    finishStep4(guessedVal, fbType, fbTagText);
+    render();
+  }
+
+  function handleStep4Answer(optIdx) {
+    const st = state[3];
+    if (st.phase !== "ask" || isAnimating) return;
+    const chosen = STEP4_OPTIONS[optIdx];
+    st.guessed = chosen.value;
+
+    if (chosen.correct) {
+      runStep4Animation(chosen.value, "right", "Right!");
+    } else {
+      st.wrong += 1;
+      if (st.wrong === 1) {
+        st.fbType = "try";
+        st.fbTag = "Try again:";
+        st.fbText = chosen.value === WALK.treeEdges
+          ? `There are ${WALK.treeEdges} tree edges, and every edge is crossed both on the way down and on the way back up.`
+          : `You don't start over at the root for every key — the walk crosses each of the ${WALK.treeEdges} edges only twice.`;
+        render();
+      } else {
+        runStep4Animation(chosen.value, "how", "Here's how:");
+      }
+    }
+  }
+
+  /* ---- STEP 5: Recap ---- */
+  function renderStep5() {
+    const st = state[4];
+    const q = STEP5_QS[Math.min(st.qIdx, STEP5_QS.length - 1)];
+
+    renderTaskStrip({
+      questionKey: st.phase === "done" ? null : q.id,
+      rule: "Review the five rules of walking a binary search tree in sorted order.",
+      fbType: st.fbType,
+      fbTag: st.fbTag,
+      fbText: st.fbText,
+      taskPrefix: st.taskPrefix,
+      taskText: st.taskText,
+      options: st.phase === "done" ? null : q.options,
+      disabled: st.phase !== "ask",
+      onAnswer: handleStep5Answer
+    });
+
+    const items = STEP5_QS.map((item, idx) => {
+      if (idx < st.solvedCount) {
+        return `<li class="is-solved">${esc(item.ruleSlot)}</li>`;
+      }
+      return `<li class="is-pending">Rule ${idx + 1} — answer the question above to fill this in.</li>`;
+    }).join("");
+
+    diagramArea.innerHTML = `<div class="rules-card">
+      <h2>Rules (${st.solvedCount} / ${STEP5_QS.length})</h2>
+      <ol class="rules-list">${items}</ol>
+    </div>`;
+  }
+
+  function handleStep5Answer(optIdx) {
+    const st = state[4];
+    if (st.phase !== "ask") return;
+    const q = STEP5_QS[st.qIdx];
+    const chosen = q.options[optIdx];
+    const correctOpt = q.options.find(o => o.correct);
+
+    if (chosen.correct) {
+      st.fbType = "right";
+      st.fbTag = "Right!";
+      st.fbText = q.ruleSlot;
+      advanceStep5();
+    } else {
+      st.wrong += 1;
+      if (st.wrong === 1) {
+        st.fbType = "try";
+        st.fbTag = "Try again:";
+        st.fbText = q.hint.replace(/^Try again:\s*/i, "");
+        render();
+      } else {
+        st.fbType = "how";
+        st.fbTag = "Here's how:";
+        st.fbText = `the rule is: ${correctOpt.label}.`;
+        advanceStep5();
+      }
+    }
+  }
+
+  function advanceStep5() {
+    const st = state[4];
+    st.solvedCount += 1;
+    st.qIdx += 1;
+    st.wrong = 0;
+    if (st.qIdx >= STEP5_QS.length) {
+      st.phase = "done";
+      st.taskPrefix = "Step done.";
+      st.taskText = "";
+      stepDone[4] = true;
+    } else {
+      st.taskPrefix = "Your turn:";
+      st.taskText = STEP5_QS[st.qIdx].prompt;
+    }
+    render();
+  }
+
+  /* ====== NAVIGATION & RESTART ====== */
+  btnBack.addEventListener("click", () => {
+    if (currentStep === 0) return;
+    cancelAndCommitAnimation();
+    currentStep -= 1;
+    render();
+    maybeStartWatchExample(currentStep);
+  });
+
+  btnNext.addEventListener("click", () => {
+    if (currentStep >= 4 || !stepDone[currentStep]) return;
+    cancelAndCommitAnimation();
+    currentStep += 1;
+    render();
+    maybeStartWatchExample(currentStep);
+  });
+
+  btnRestart.addEventListener("click", () => {
+    ++animToken;
+    pendingCommit = null;
+    isAnimating = false;
+    stepDone[currentStep] = false;
+    initStep(currentStep);
+    render();
+    maybeStartWatchExample(currentStep);
+  });
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
