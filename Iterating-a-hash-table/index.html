@@ -1,0 +1,3365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Iterating a hash table — Interactive Walkthrough</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #F6F0E5;
+    --surface: #FFFFFF;
+    --surface-soft: #EFE7D8;
+    --surface-warm: #FAF6EE;
+    --border: #D8CEBE;
+    --border-strong: #B6A995;
+    --ink: #2A2421;
+    --cursor: #9B2648;
+    --cursor-dark: #7A1B37;
+    --cursor-soft: #F9E7EC;
+    --returned: #5E7F23;
+    --returned-ink: #415B13;
+    --returned-soft: #ECF4DD;
+    --skipped: #8C9097;
+    --skipped-ink: #4E5259;
+    --skipped-soft: #EBEDF0;
+    --thread: #2F6FA3;
+    --thread-dark: #21537D;
+    --thread-soft: #E5F0F9;
+    --bug: #B3261E;
+    --bug-soft: #FDECEB;
+    --radius: 10px;
+    --radius-sm: 7px;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.38;
+    overflow-x: hidden;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, [role="button"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--thread);
+    outline-offset: 2px;
+  }
+
+  .app {
+    max-width: 860px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Explicit top-to-bottom order across ALL screen sizes */
+  .topbar       { order: 1; }
+  .task-strip   { order: 2; }
+  .diagram-area { order: 3; }
+  .nav-bar      { order: 4; }
+  .java-card    { order: 5; }
+
+  /* 1. Top bar */
+  .topbar {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    min-height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .step-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .step-badge {
+    flex-shrink: 0;
+    background: var(--cursor-soft);
+    border: 1.5px solid var(--cursor);
+    color: var(--cursor-dark);
+    font-weight: 800;
+    font-size: 12.5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.22;
+    overflow-wrap: anywhere;
+  }
+
+  /* Buttons */
+  .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--surface-soft);
+  }
+
+  .btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--cursor);
+    border-color: var(--cursor);
+    color: #FFFFFF;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--cursor-dark);
+    border-color: var(--cursor-dark);
+  }
+
+  .btn-answer {
+    background: var(--surface);
+    border-color: var(--cursor);
+    color: var(--ink);
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .btn-answer:hover:not(:disabled) {
+    background: var(--cursor-soft);
+  }
+
+  .btn-next-ready {
+    animation: nextPulse 1.6s infinite;
+  }
+
+  @keyframes nextPulse {
+    0% { box-shadow: 0 0 0 0 rgba(155, 38, 72, 0.48); }
+    70% { box-shadow: 0 0 0 7px rgba(155, 38, 72, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(155, 38, 72, 0); }
+  }
+
+  /* 2. Task strip */
+  .task-strip {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .rule-line {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .feedback-line {
+    margin: 0;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1.5px solid var(--border);
+    background: var(--surface-warm);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .feedback-line.is-right {
+    background: var(--returned-soft);
+    border-color: var(--returned);
+  }
+
+  .feedback-line.is-try {
+    background: var(--cursor-soft);
+    border-color: var(--cursor);
+  }
+
+  .feedback-line.is-how {
+    background: var(--thread-soft);
+    border-color: var(--thread);
+  }
+
+  .feedback-line.is-plain {
+    background: var(--surface-warm);
+    border-color: var(--border);
+  }
+
+  .fb-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #FFFFFF;
+    flex-shrink: 0;
+  }
+
+  .fb-tag.is-right { background: var(--returned-ink); }
+  .fb-tag.is-try   { background: var(--cursor); }
+  .fb-tag.is-how   { background: var(--thread); }
+
+  .task-line {
+    margin: 0;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--cursor-soft);
+    border-left: 4px solid var(--cursor);
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .answer-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* 3. Diagram area */
+  .diagram-area {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 7px 9px;
+    min-width: 0;
+  }
+
+  .diagram-card {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .context-line {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 800;
+    border: 1.5px solid transparent;
+  }
+
+  .swatch-cursor {
+    background: var(--cursor);
+    color: #FFFFFF;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+  }
+
+  .swatch-cursor-blue {
+    background: var(--thread);
+    color: #FFFFFF;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+  }
+
+  .swatch-next {
+    background: var(--thread);
+    color: #FFFFFF;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+  }
+
+  .swatch-returned {
+    background: var(--returned-soft);
+    border-color: var(--returned);
+    color: var(--returned-ink);
+  }
+
+  .swatch-skipped {
+    background: var(--skipped-soft);
+    border-color: var(--skipped);
+    border-style: dashed;
+    color: var(--skipped-ink);
+    font-family: var(--font-mono);
+  }
+
+  .swatch-marker {
+    background: repeating-linear-gradient(
+      -45deg,
+      #EBEDF0,
+      #EBEDF0 3px,
+      #C8CCD2 3px,
+      #C8CCD2 5px
+    );
+    border-color: var(--skipped);
+    border-style: dashed;
+    color: var(--ink);
+    font-family: var(--font-mono);
+  }
+
+  .swatch-thread {
+    background: var(--thread-soft);
+    border-color: var(--thread);
+    color: var(--thread-dark);
+  }
+
+  .svg-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  svg.diagram-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+
+  svg.diagram-svg.is-chained {
+    max-width: 310px;
+    margin: 0 auto;
+  }
+
+  svg.diagram-svg.is-chained20 {
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  svg.diagram-svg.is-probing-wide {
+    max-width: 740px;
+    margin: 0 auto;
+  }
+
+  svg.diagram-svg.is-probing-narrow {
+    max-width: 360px;
+    margin: 0 auto;
+  }
+
+  .svg-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  .svg-sans {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  .svg-cursor-group {
+    transition: transform 0.7s ease;
+  }
+
+  /* Strip & counter */
+  .info-strip {
+    background: var(--surface-warm);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .strip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .strip-label {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-right: 2px;
+  }
+
+  .key-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 24px;
+    padding: 2px 8px;
+    max-width: 100%;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 800;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .key-chip.is-returned {
+    background: var(--returned-soft);
+    border-color: var(--returned);
+    color: var(--returned-ink);
+  }
+
+  .key-chip.is-next {
+    background: var(--thread-soft);
+    border-color: var(--thread);
+    color: var(--thread-dark);
+  }
+
+  .key-chip.is-lost {
+    background: var(--bug-soft);
+    border-color: var(--bug);
+    color: var(--bug);
+    text-decoration: line-through;
+  }
+
+  .key-chip.is-empty {
+    border-style: dashed;
+    color: var(--skipped-ink);
+    background: var(--skipped-soft);
+  }
+
+  .counter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .state-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .state-pill {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 800;
+    background: var(--surface-soft);
+    border: 1.5px solid var(--border-strong);
+    border-radius: 6px;
+    padding: 2px 8px;
+    color: var(--ink);
+  }
+
+  .state-pill.is-hasnext {
+    background: var(--thread-soft);
+    border-color: var(--thread);
+    color: var(--thread-dark);
+  }
+
+  /* Broken iterator card (Step 2 Q4) */
+  .broken-card {
+    background: var(--surface);
+    border: 1.5px solid var(--cursor);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .broken-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--cursor-dark);
+  }
+
+  .broken-text {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .broken-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Recap card (Step 5) */
+  .rules-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rules-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .rules-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .blank-pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 6px;
+    font-weight: 800;
+    border: 1.5px dashed var(--border-strong);
+    background: var(--surface-warm);
+    color: var(--ink);
+  }
+
+  .blank-pill.is-active {
+    border-color: var(--cursor);
+    background: var(--cursor-soft);
+    color: var(--cursor-dark);
+  }
+
+  .blank-pill.is-filled {
+    border-style: solid;
+    border-color: var(--returned);
+    background: var(--returned-soft);
+    color: var(--returned-ink);
+  }
+
+  .takeaway-card {
+    background: var(--cursor-soft);
+    border: 1.5px solid var(--cursor);
+    border-radius: var(--radius);
+    padding: 9px 11px;
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+
+  .takeaway-card h2 {
+    margin: 0 0 3px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--cursor-dark);
+  }
+
+  .takeaway-card p {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  /* 4. Nav bar */
+  .nav-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* 5. Static In Java card */
+  .java-card {
+    background: #231F1D;
+    color: #F6F0E5;
+    border: 1.5px solid #3D3530;
+    border-radius: var(--radius);
+    padding: 9px 11px;
+  }
+
+  .java-title {
+    margin: 0 0 5px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #F6F0E5;
+  }
+
+  .java-pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.42;
+    overflow-x: auto;
+    white-space: pre;
+    color: #F6F0E5;
+  }
+
+  .java-note {
+    margin: 6px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #EAE0D2;
+  }
+
+  /* Narrow phones (320px) */
+  @media (max-width: 390px) {
+    .app {
+      padding: 4px 5px;
+      gap: 5px;
+    }
+    .topbar {
+      padding: 3px 6px;
+      gap: 5px;
+      min-height: 46px;
+    }
+    .step-title {
+      font-size: 13.5px;
+    }
+    .btn {
+      padding: 6px 9px;
+      font-size: 12.5px;
+    }
+    .task-strip {
+      padding: 5px 7px;
+      gap: 4px;
+    }
+    .card {
+      padding: 6px 7px;
+    }
+  }
+
+  /* Phone landscape: explicit order topbar -> strip -> diagram -> Back/Next */
+  @media (max-height: 480px) {
+    .app {
+      padding: 4px 6px;
+      gap: 4px;
+    }
+    .topbar       { order: 1; min-height: 44px; padding: 2px 8px; }
+    .task-strip   { order: 2; padding: 5px 8px; gap: 4px; }
+    .diagram-area { order: 3; }
+    .nav-bar      { order: 4; }
+    .java-card    { order: 5; }
+  }
+</style>
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topbar">
+    <div class="step-meta">
+      <span id="stepBadge" class="step-badge">1 / 5</span>
+      <h1 id="stepTitle" class="step-title">Walk the slots, then each chain</h1>
+    </div>
+    <button id="btnRestart" class="btn" type="button">Restart step</button>
+  </header>
+
+  <section id="taskStrip" class="task-strip" aria-live="polite" aria-atomic="false">
+    <p id="ruleLine" class="rule-line"></p>
+    <p id="feedbackLine" class="feedback-line" hidden></p>
+    <p id="taskLine" class="task-line"></p>
+    <div id="answerRow" class="answer-row" hidden></div>
+  </section>
+
+  <main id="diagramArea" class="diagram-area"></main>
+
+  <nav class="nav-bar" aria-label="Step navigation">
+    <button id="btnBack" class="btn" type="button">Back</button>
+    <button id="btnNext" class="btn btn-primary" type="button">Next</button>
+  </nav>
+
+  <section id="javaCard" class="java-card" hidden aria-label="In Java">
+    <p class="java-title">In Java</p>
+    <pre id="javaPre" class="java-pre"></pre>
+    <p id="javaNote" class="java-note" hidden></p>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------------- Verified Data Model & Self-Assertions ---------------- */
+  const INSERTION_ORDER = [47, 12, 85, 32, 70, 99];
+  const REMOVED = Symbol('REMOVED');
+
+  function buildChainedTable(keys, m) {
+    const table = Array.from({ length: m }, () => []);
+    for (const k of keys) {
+      table[k % m].unshift(k);
+    }
+    return table;
+  }
+
+  function iterateDesignB(table) {
+    let slot = 0;
+
+    function seek(from) {
+      const startSlot = slot;
+      const skippedSlots = [];
+      if (from !== null && from.idx + 1 < table[from.slot].length) {
+        return {
+          node: { slot: from.slot, idx: from.idx + 1, key: table[from.slot][from.idx + 1] },
+          startSlot,
+          skippedSlots,
+          sameChain: true
+        };
+      }
+      while (slot < table.length) {
+        const s = slot++;
+        const chain = table[s];
+        if (chain.length > 0) {
+          return {
+            node: { slot: s, idx: 0, key: chain[0] },
+            startSlot,
+            skippedSlots,
+            sameChain: false
+          };
+        }
+        skippedSlots.push(s);
+      }
+      return { node: null, startSlot, skippedSlots, sameChain: false };
+    }
+
+    const init = seek(null);
+    let nextNode = init.node;
+
+    return {
+      hasNext: () => nextNode !== null,
+      next: () => {
+        if (nextNode === null) throw new Error('NoSuchElementException');
+        const x = nextNode;
+        nextNode = seek(x).node;
+        return x.key;
+      },
+      peekState: () => ({
+        slot,
+        nextNode: nextNode ? { ...nextNode } : null,
+        initSkipped: init.skippedSlots.slice()
+      }),
+      stepDetailed: () => {
+        if (nextNode === null) throw new Error('NoSuchElementException');
+        const prev = nextNode;
+        const res = seek(prev);
+        nextNode = res.node;
+        return {
+          key: prev.key,
+          returnedNode: { ...prev },
+          nextNode: nextNode ? { ...nextNode } : null,
+          slotAfter: slot,
+          seekInfo: {
+            startSlot: res.startSlot,
+            skippedSlots: res.skippedSlots,
+            sameChain: res.sameChain
+          }
+        };
+      }
+    };
+  }
+
+  function buildProbingTable() {
+    const m = 10;
+    const table = Array(m).fill(null);
+    for (const k of INSERTION_ORDER) {
+      let idx = k % m;
+      while (table[idx] !== null) {
+        idx = (idx + 1) % m;
+      }
+      table[idx] = k;
+    }
+    const idx12 = table.indexOf(12);
+    table[idx12] = REMOVED;
+    return table;
+  }
+
+  function rehashChained(oldTable, newM) {
+    const newTable = Array.from({ length: newM }, () => []);
+    for (let s = 0; s < oldTable.length; s++) {
+      for (const k of oldTable[s]) {
+        newTable[k % newM].unshift(k);
+      }
+    }
+    return newTable;
+  }
+
+  function collectAll(itr) {
+    const out = [];
+    while (itr.hasNext()) out.push(itr.next());
+    return out;
+  }
+
+  function buildChainedWalkSteps(table) {
+    const itr = iterateDesignB(table);
+    const steps = [];
+    let pendingSkipped = itr.peekState().initSkipped;
+    while (itr.hasNext()) {
+      const det = itr.stepDetailed();
+      const sameChainFromPrev = steps.length > 0 && steps[steps.length - 1].slot === det.returnedNode.slot;
+      steps.push({
+        key: det.key,
+        slot: det.returnedNode.slot,
+        idx: det.returnedNode.idx,
+        skippedSlots: pendingSkipped,
+        sameChainFromPrev,
+        slotsChecked: pendingSkipped.length + (sameChainFromPrev ? 0 : 1)
+      });
+      pendingSkipped = det.seekInfo.skippedSlots;
+    }
+    return steps;
+  }
+
+  function buildProbingWalkSteps(table) {
+    const steps = [];
+    let pendingSkipped = [];
+    for (let s = 0; s < table.length; s++) {
+      const v = table[s];
+      if (v === null || v === REMOVED) {
+        pendingSkipped.push({ slot: s, isMarker: v === REMOVED });
+      } else {
+        steps.push({
+          key: v,
+          slot: s,
+          skippedSlots: pendingSkipped,
+          slotsChecked: pendingSkipped.length + 1
+        });
+        pendingSkipped = [];
+      }
+    }
+    return steps;
+  }
+
+  function buildRehashMoves(oldTable, newM) {
+    const itr = iterateDesignB(oldTable);
+    const moves = [];
+    while (itr.hasNext()) {
+      const det = itr.stepDetailed();
+      moves.push({
+        key: det.key,
+        oldSlot: det.returnedNode.slot,
+        newSlot: det.key % newM
+      });
+    }
+    return moves;
+  }
+
+  function assertEq(a, b, label) {
+    const sa = JSON.stringify(a);
+    const sb = JSON.stringify(b);
+    if (sa !== sb) {
+      throw new Error(`Assertion failed (${label}): ${sa} !== ${sb}`);
+    }
+  }
+
+  const TABLE_CHAIN_10 = buildChainedTable(INSERTION_ORDER, 10);
+  const TABLE_PROBING_10 = buildProbingTable();
+  const TABLE_CHAIN_20 = rehashChained(TABLE_CHAIN_10, 20);
+
+  const WALK_CHAIN_10 = buildChainedWalkSteps(TABLE_CHAIN_10);
+  const WALK_PROBING_10 = buildProbingWalkSteps(TABLE_PROBING_10);
+  const REHASH_MOVES_20 = buildRehashMoves(TABLE_CHAIN_10, 20);
+  const WALK_CHAIN_20 = buildChainedWalkSteps(TABLE_CHAIN_20);
+
+  const WALK_ORDER_10 = collectAll(iterateDesignB(TABLE_CHAIN_10));
+  const WALK_ORDER_20 = collectAll(iterateDesignB(TABLE_CHAIN_20));
+  const SORTED_ORDER = INSERTION_ORDER.slice().sort((a, b) => a - b);
+  const CHAIN_10_TOTAL_CHECKS = WALK_CHAIN_10.reduce((sum, s) => sum + s.slotsChecked, 0);
+  const PROBING_10_TOTAL_CHECKS = WALK_PROBING_10.reduce((sum, s) => sum + s.slotsChecked, 0);
+
+  // Runtime self-assertions against verified data model
+  assertEq(TABLE_CHAIN_10, [[70], [], [32, 12], [], [], [85], [], [47], [], [99]], 'chained m=10');
+  assertEq(WALK_ORDER_10, [70, 32, 12, 85, 47, 99], 'Design B m=10 order');
+  assertEq(WALK_CHAIN_10.map((s) => s.key), [70, 32, 12, 85, 47, 99], 'derived chained walk keys');
+  assertEq(WALK_CHAIN_10.map((s) => s.slotsChecked), [1, 2, 0, 3, 2, 2], 'chained per-call slot checks');
+  assertEq(CHAIN_10_TOTAL_CHECKS, 10, 'chained total slot checks');
+  assertEq(
+    TABLE_PROBING_10.map((v) => (v === REMOVED ? 'removed' : v)),
+    [70, null, 'removed', 32, null, 85, null, 47, null, 99],
+    'probing m=10'
+  );
+  assertEq(
+    TABLE_PROBING_10.filter((v) => v !== null && v !== REMOVED),
+    [70, 32, 85, 47, 99],
+    'probing order'
+  );
+  assertEq(WALK_PROBING_10.map((s) => s.key), [70, 32, 85, 47, 99], 'derived probing walk keys');
+  assertEq(WALK_PROBING_10.map((s) => s.slotsChecked), [1, 3, 2, 2, 2], 'probing per-call slot checks');
+  assertEq(PROBING_10_TOTAL_CHECKS, 10, 'probing total slot checks');
+  assertEq(TABLE_CHAIN_20[5], [85], 'rehash slot 5');
+  assertEq(TABLE_CHAIN_20[7], [47], 'rehash slot 7');
+  assertEq(TABLE_CHAIN_20[10], [70], 'rehash slot 10');
+  assertEq(TABLE_CHAIN_20[12], [12, 32], 'rehash slot 12');
+  assertEq(TABLE_CHAIN_20[19], [99], 'rehash slot 19');
+  assertEq(WALK_ORDER_20, [85, 47, 70, 12, 32, 99], 'rehash m=20 order');
+  assertEq(REHASH_MOVES_20.map((m) => m.key), [70, 32, 12, 85, 47, 99], 'rehash move sequence');
+
+  /* ---------------- Static In-Java Snippets ---------------- */
+  const JAVA_STEP1 = [
+    'for (int slot = 0; slot < table.length; slot++) {',
+    '    Node<E> p = table[slot];',
+    '    while (p != null) {',
+    '        visit(p.element);',
+    '        p = p.next;',
+    '    }',
+    '}'
+  ].join('\n');
+
+  const JAVA_STEP2 = [
+    'private int slot = 0;     // next slot to scan',
+    'private Node<E> next;     // node waiting to be returned, or null',
+    'private Node<E> seek(Node<E> from) {',
+    '    if (from != null && from.next != null) return from.next;',
+    '    while (slot < table.length) {',
+    '        Node<E> first = table[slot++];',
+    '        if (first != null) return first;',
+    '    }',
+    '    return null;',
+    '}',
+    'public boolean hasNext() { return next != null; }   // only checks',
+    'public E next() { Node<E> x = next; next = seek(x); return x.element; }'
+  ].join('\n');
+
+  /* ---------------- Titles & Persistent DOM ---------------- */
+  const STEP_TITLES = {
+    1: 'Walk the slots, then each chain',
+    2: 'hasNext() looks, next() moves',
+    3: 'Linear probing: skip empty slots and markers',
+    4: 'A rehash changes the order',
+    5: 'Recap'
+  };
+
+  const dom = {
+    app: document.getElementById('app'),
+    stepBadge: document.getElementById('stepBadge'),
+    stepTitle: document.getElementById('stepTitle'),
+    btnRestart: document.getElementById('btnRestart'),
+    ruleLine: document.getElementById('ruleLine'),
+    feedbackLine: document.getElementById('feedbackLine'),
+    taskLine: document.getElementById('taskLine'),
+    answerRow: document.getElementById('answerRow'),
+    diagramArea: document.getElementById('diagramArea'),
+    btnBack: document.getElementById('btnBack'),
+    btnNext: document.getElementById('btnNext'),
+    javaCard: document.getElementById('javaCard'),
+    javaPre: document.getElementById('javaPre'),
+    javaNote: document.getElementById('javaNote')
+  };
+
+  const state = {
+    step: 1,
+    completed: { 1: false, 2: false, 3: false, 4: false, 5: false },
+    animToken: 0,
+    isAnimating: false,
+    timers: [],
+    s1: null,
+    s2: null,
+    s3: null,
+    s4: null,
+    s5: null
+  };
+
+  function getDiagramAvailWidth() {
+    if (dom.diagramArea && dom.diagramArea.clientWidth > 0) {
+      return dom.diagramArea.clientWidth;
+    }
+    if (dom.app && dom.app.clientWidth > 0) {
+      return Math.max(260, dom.app.clientWidth - 16);
+    }
+    return Math.max(260, window.innerWidth - 28);
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function clearTimers() {
+    for (const id of state.timers) clearTimeout(id);
+    state.timers = [];
+  }
+
+  function bumpToken() {
+    state.animToken++;
+    clearTimers();
+    state.isAnimating = false;
+    return state.animToken;
+  }
+
+  function wait(ms, token) {
+    if (prefersReducedMotion() || ms <= 0) {
+      return Promise.resolve(token === state.animToken);
+    }
+    return new Promise((resolve) => {
+      const id = setTimeout(() => {
+        resolve(token === state.animToken);
+      }, ms);
+      state.timers.push(id);
+    });
+  }
+
+  function fb(kind, tag, text) {
+    return { kind, tag, text };
+  }
+
+  function setFeedback(item) {
+    if (!item) {
+      dom.feedbackLine.hidden = true;
+      dom.feedbackLine.className = 'feedback-line';
+      dom.feedbackLine.innerHTML = '';
+      return;
+    }
+    dom.feedbackLine.hidden = false;
+    dom.feedbackLine.className = `feedback-line is-${item.kind}`;
+    dom.feedbackLine.innerHTML = '';
+    if (item.kind !== 'plain' && item.tag) {
+      const tagEl = document.createElement('span');
+      tagEl.className = `fb-tag is-${item.kind}`;
+      tagEl.textContent = item.tag;
+      dom.feedbackLine.appendChild(tagEl);
+    }
+    const textEl = document.createElement('span');
+    textEl.textContent = item.text;
+    dom.feedbackLine.appendChild(textEl);
+  }
+
+  function svgEl(tag, attrs = {}, text = null) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v !== null && v !== undefined) el.setAttribute(k, String(v));
+    }
+    if (text !== null) el.textContent = text;
+    return el;
+  }
+
+  function addSvgDefs(svg) {
+    const defs = svgEl('defs');
+
+    const pat = svgEl('pattern', {
+      id: 'hatchRemoved',
+      width: '8',
+      height: '8',
+      patternTransform: 'rotate(45 0 0)',
+      patternUnits: 'userSpaceOnUse'
+    });
+    pat.appendChild(svgEl('rect', { width: '8', height: '8', fill: '#EBEDF0' }));
+    pat.appendChild(svgEl('line', { x1: '0', y1: '0', x2: '0', y2: '8', stroke: '#8C9097', 'stroke-width': '2.4' }));
+    defs.appendChild(pat);
+
+    const arrowInk = svgEl('marker', {
+      id: 'arrowInk',
+      viewBox: '0 0 10 10',
+      refX: '8',
+      refY: '5',
+      markerWidth: '6',
+      markerHeight: '6',
+      orient: 'auto-start-reverse'
+    });
+    arrowInk.appendChild(svgEl('path', { d: 'M 0 1.5 L 8 5 L 0 8.5 z', fill: '#2A2421' }));
+    defs.appendChild(arrowInk);
+
+    const arrowThread = svgEl('marker', {
+      id: 'arrowThread',
+      viewBox: '0 0 10 10',
+      refX: '8',
+      refY: '5',
+      markerWidth: '6.5',
+      markerHeight: '6.5',
+      orient: 'auto-start-reverse'
+    });
+    arrowThread.appendChild(svgEl('path', { d: 'M 0 1.5 L 8 5 L 0 8.5 z', fill: '#2F6FA3' }));
+    defs.appendChild(arrowThread);
+
+    svg.appendChild(defs);
+  }
+
+  function renderAnswers(options, onSelect, disabled) {
+    dom.answerRow.innerHTML = '';
+    if (!options || options.length === 0) {
+      dom.answerRow.hidden = true;
+      return;
+    }
+    dom.answerRow.hidden = false;
+    for (const opt of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-answer';
+      btn.textContent = opt.label;
+      btn.disabled = !!disabled;
+      btn.addEventListener('click', () => {
+        if (!state.isAnimating) onSelect(opt.value);
+      });
+      dom.answerRow.appendChild(btn);
+    }
+  }
+
+  function renderItNextButton(onClick, disabled) {
+    dom.answerRow.innerHTML = '';
+    dom.answerRow.hidden = false;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-primary';
+    btn.textContent = 'it.next()';
+    btn.disabled = !!disabled;
+    btn.addEventListener('click', () => {
+      if (!state.isAnimating) onClick();
+    });
+    dom.answerRow.appendChild(btn);
+  }
+
+  /* ---------------- Chained m=10 SVG Renderer (Steps 1, 2, 4-before) ---------------- */
+  function buildChained10Layout(table) {
+    const rows = [];
+    let y = 6;
+    for (let s = 0; s < table.length; s++) {
+      const hasNodes = table[s].length > 0;
+      const pitch = hasNodes ? 52 : 23;
+      rows.push({ slot: s, y, pitch, hasNodes });
+      y += pitch;
+    }
+    return { width: 320, height: y + 6, rows };
+  }
+
+  function renderChained10Svg(opts) {
+    const {
+      table,
+      returnedKeys,
+      skippedSlots,
+      activeSlot,
+      cursorPos, // { slot, idx } | null (idx = -1 means slot box)
+      nextPos,   // { slot, idx } | null
+      pulseNextBadge
+    } = opts;
+
+    const layout = buildChained10Layout(table);
+    const svg = svgEl('svg', {
+      class: 'diagram-svg is-chained',
+      viewBox: `0 0 ${layout.width} ${layout.height}`,
+      role: 'img',
+      'aria-label': 'Chained hash table with slots 0 to 9'
+    });
+    addSvgDefs(svg);
+
+    const nodeCenters = new Map();
+
+    for (const r of layout.rows) {
+      const chain = table[r.slot];
+      const isSkipped = skippedSlots && skippedSlots.has(r.slot);
+      const isActiveSlot = activeSlot === r.slot;
+
+      const slotH = r.hasNodes ? 36 : 20;
+      const slotY = r.y + (r.pitch - slotH) / 2;
+
+      svg.appendChild(svgEl('rect', {
+        x: 4, y: slotY, width: 32, height: slotH, rx: 6,
+        fill: isSkipped ? '#EBEDF0' : (isActiveSlot ? '#F9E7EC' : '#EFE7D8'),
+        stroke: isActiveSlot ? '#9B2648' : (isSkipped ? '#8C9097' : '#B6A995'),
+        'stroke-width': isActiveSlot ? 2.4 : 1.5,
+        'stroke-dasharray': isSkipped ? '4 2' : null
+      }));
+
+      svg.appendChild(svgEl('text', {
+        class: 'svg-mono',
+        x: 20, y: slotY + slotH / 2 + 5,
+        'text-anchor': 'middle',
+        fill: isSkipped ? '#4E5259' : '#2A2421',
+        'font-size': '14.5',
+        'font-weight': '800'
+      }, String(r.slot)));
+
+      if (chain.length === 0) {
+        svg.appendChild(svgEl('line', {
+          x1: 38, y1: slotY + slotH / 2, x2: 58, y2: slotY + slotH / 2,
+          stroke: '#8C9097', 'stroke-width': 1.5, 'stroke-dasharray': '3 2'
+        }));
+        svg.appendChild(svgEl('text', {
+          class: 'svg-mono',
+          x: 64, y: slotY + slotH / 2 + 5,
+          fill: '#4E5259', 'font-size': '14.5', 'font-weight': '700'
+        }, isSkipped ? 'skip' : 'null'));
+      } else {
+        let nx = 54;
+        const nodeW = 56;
+        const nodeH = 40;
+        const nodeY = r.y + (r.pitch - nodeH) / 2;
+
+        svg.appendChild(svgEl('line', {
+          x1: 36, y1: r.y + r.pitch / 2, x2: nx - 3, y2: r.y + r.pitch / 2,
+          stroke: '#2A2421', 'stroke-width': 1.8, 'marker-end': 'url(#arrowInk)'
+        }));
+
+        chain.forEach((key, idx) => {
+          const isRet = returnedKeys && returnedKeys.has(key);
+          const isNext = nextPos && nextPos.slot === r.slot && nextPos.idx === idx;
+          const cx = nx + nodeW / 2;
+          const cy = nodeY + nodeH / 2;
+          nodeCenters.set(key, { x: cx, y: cy, nx, nodeY, nodeW, nodeH });
+
+          let fill = '#FFFFFF';
+          let stroke = '#2A2421';
+          let strokeW = 1.8;
+          let textColor = '#2A2421';
+          if (isRet) {
+            fill = '#ECF4DD';
+            stroke = '#5E7F23';
+            strokeW = 2.2;
+            textColor = '#415B13';
+          } else if (isNext) {
+            fill = '#E5F0F9';
+            stroke = '#2F6FA3';
+            strokeW = 2.6;
+            textColor = '#21537D';
+          }
+
+          const g = svgEl('g');
+
+          g.appendChild(svgEl('rect', {
+            x: nx, y: nodeY, width: nodeW, height: nodeH, rx: 8,
+            fill, stroke, 'stroke-width': strokeW
+          }));
+
+          g.appendChild(svgEl('line', {
+            x1: nx + nodeW - 14, y1: nodeY + 4,
+            x2: nx + nodeW - 14, y2: nodeY + nodeH - 4,
+            stroke: isRet ? '#5E7F23' : '#C9BFAE', 'stroke-width': 1.2
+          }));
+          g.appendChild(svgEl('circle', {
+            cx: nx + nodeW - 7, cy: cy, r: 2.5,
+            fill: idx + 1 < chain.length ? '#2A2421' : '#8C9097'
+          }));
+
+          g.appendChild(svgEl('text', {
+            class: 'svg-mono',
+            x: nx + (nodeW - 14) / 2, y: cy + 5.5,
+            'text-anchor': 'middle',
+            fill: textColor,
+            'font-size': '16',
+            'font-weight': '800'
+          }, String(key)));
+
+          if (isRet) {
+            g.appendChild(svgEl('text', {
+              class: 'svg-sans',
+              x: nx + 5, y: nodeY + 14,
+              fill: '#415B13', 'font-size': '14.5', 'font-weight': '800'
+            }, '✓'));
+          }
+
+          if (isNext) {
+            const badgeW = 46;
+            const bx = nx + 5;
+            const by = r.y - 4;
+            if (pulseNextBadge) {
+              g.appendChild(svgEl('rect', {
+                x: bx - 3, y: by - 3, width: badgeW + 6, height: 27, rx: 8,
+                fill: 'none', stroke: '#9B2648', 'stroke-width': 2.8
+              }));
+            }
+            g.appendChild(svgEl('rect', {
+              x: bx, y: by, width: badgeW, height: 21, rx: 6,
+              fill: pulseNextBadge ? '#21537D' : '#2F6FA3',
+              stroke: '#FFFFFF', 'stroke-width': 1.5
+            }));
+            g.appendChild(svgEl('text', {
+              class: 'svg-mono',
+              x: bx + badgeW / 2, y: by + 15,
+              'text-anchor': 'middle', fill: '#FFFFFF',
+              'font-size': '14.5', 'font-weight': '800'
+            }, 'next'));
+          }
+
+          svg.appendChild(g);
+
+          if (idx + 1 < chain.length) {
+            svg.appendChild(svgEl('line', {
+              x1: nx + nodeW, y1: cy, x2: nx + nodeW + 17, y2: cy,
+              stroke: '#2A2421', 'stroke-width': 1.8, 'marker-end': 'url(#arrowInk)'
+            }));
+          } else {
+            svg.appendChild(svgEl('line', {
+              x1: nx + nodeW, y1: cy, x2: nx + nodeW + 14, y2: cy,
+              stroke: '#8C9097', 'stroke-width': 1.4
+            }));
+            svg.appendChild(svgEl('text', {
+              class: 'svg-mono',
+              x: nx + nodeW + 17, y: cy + 5,
+              fill: '#4E5259', 'font-size': '14.5', 'font-weight': '700'
+            }, 'null'));
+          }
+          nx += nodeW + 20;
+        });
+      }
+    }
+
+    if (cursorPos) {
+      const r = layout.rows[cursorPos.slot];
+      let tx = 40;
+      let ty = r.y + r.pitch / 2 - 11;
+      if (cursorPos.idx >= 0 && table[cursorPos.slot][cursorPos.idx] !== undefined) {
+        const key = table[cursorPos.slot][cursorPos.idx];
+        const pt = nodeCenters.get(key);
+        if (pt) {
+          tx = pt.nx + pt.nodeW - 14;
+          ty = pt.nodeY - 6;
+        }
+      }
+      const cg = svgEl('g', {
+        class: 'svg-cursor-group',
+        transform: `translate(${tx}, ${ty})`
+      });
+      cg.appendChild(svgEl('rect', {
+        x: 0, y: 0, width: 30, height: 22, rx: 11,
+        fill: '#9B2648', stroke: '#FFFFFF', 'stroke-width': 1.5
+      }));
+      cg.appendChild(svgEl('text', {
+        class: 'svg-mono',
+        x: 15, y: 15.5, 'text-anchor': 'middle',
+        fill: '#FFFFFF', 'font-size': '14.5', 'font-weight': '800'
+      }, 'it'));
+      svg.appendChild(cg);
+    }
+
+    return svg;
+  }
+
+  function formatReturnedChip(step) {
+    if (step.sameChainFromPrev) {
+      return `${step.key} · same chain`;
+    }
+    return `${step.key} · ${step.slotsChecked} ${step.slotsChecked === 1 ? 'slot' : 'slots'}`;
+  }
+
+  function formatCallsLeft(n) {
+    return n === 1 ? '1 call left' : `${n} calls left`;
+  }
+
+  /* ---------------- Step 1: Walk the slots, then each chain ---------------- */
+  function initStep1() {
+    state.s1 = {
+      walkIdx: 0,
+      phase: 'qFirst', // 'qFirst' | 'qSlot2Front' | 'qSlot2Next' | 'qMostSlots' | 'pressRest' | 'askCost' | 'done'
+      wrongTries: 0,
+      returnedSteps: [],
+      skippedSlots: new Set(),
+      slotsCheckedTotal: 0,
+      activeSlot: null,
+      cursorPos: null,
+      mostSlotsGuess: null,
+      animWatchText: null,
+      feedback: null
+    };
+  }
+
+  function formatSkippedSlots(skippedSlots) {
+    if (skippedSlots.length === 0) return '';
+    return skippedSlots.length === 1
+      ? `slot ${skippedSlots[0]}`
+      : `slots ${skippedSlots.join(' and ')}`;
+  }
+
+  async function animateStep1Move(opts) {
+    const { mode, nextPhase, feedbackKind, feedbackTag, watchText } = opts;
+    const token = state.animToken;
+    const s = state.s1;
+    const target = WALK_CHAIN_10[s.walkIdx];
+    const prevStep = s.walkIdx > 0 ? WALK_CHAIN_10[s.walkIdx - 1] : null;
+    state.isAnimating = true;
+    s.animWatchText = watchText || null;
+    render();
+
+    for (const sk of target.skippedSlots) {
+      s.activeSlot = sk;
+      s.cursorPos = { slot: sk, idx: -1 };
+      s.skippedSlots.add(sk);
+      s.slotsCheckedTotal++;
+      render();
+      if (!(await wait(720, token))) return;
+    }
+
+    s.activeSlot = target.slot;
+    s.cursorPos = { slot: target.slot, idx: target.idx };
+    if (!target.sameChainFromPrev) s.slotsCheckedTotal++;
+    render();
+    if (!(await wait(750, token))) return;
+
+    s.returnedSteps.push(target);
+    s.walkIdx++;
+    s.wrongTries = 0;
+    s.animWatchText = null;
+
+    if (mode === 'qFirst') {
+      s.phase = nextPhase;
+      s.feedback = fb(
+        feedbackKind,
+        feedbackTag,
+        `The iterator starts at slot ${target.slot}, and slot ${target.slot} holds ${target.key}. The cranberry badge "it" is the iterator cursor: it marks where the walk is.`
+      );
+    } else if (mode === 'qSlot2Front') {
+      s.phase = nextPhase;
+      s.feedback = fb(
+        feedbackKind,
+        feedbackTag,
+        `Skipped empty ${formatSkippedSlots(target.skippedSlots)}, and ${target.key} sits at the front of slot ${target.slot}'s chain.`
+      );
+    } else if (mode === 'qSlot2Next') {
+      s.phase = nextPhase;
+      s.feedback = fb(
+        feedbackKind,
+        feedbackTag,
+        `Followed slot ${target.slot}'s chain from ${prevStep.key} to ${target.key}.`
+      );
+    } else {
+      const slotUnit = target.slotsChecked === 1 ? 'slot' : 'slots';
+      const skipPart = target.skippedSlots.length > 0
+        ? `Skipped empty ${formatSkippedSlots(target.skippedSlots)}, then returned ${target.key} from slot ${target.slot} — ${target.slotsChecked} ${slotUnit} checked.`
+        : `Returned ${target.key} from slot ${target.slot} — ${target.slotsChecked} ${slotUnit} checked.`;
+      if (s.walkIdx >= WALK_CHAIN_10.length) {
+        const rem = WALK_CHAIN_10.slice(3);
+        const best = rem.reduce((a, b) => (b.slotsChecked > a.slotsChecked ? b : a), rem[0]);
+        const others = rem.filter((st) => st.key !== best.key);
+        const isRight = s.mostSlotsGuess === best.key;
+        s.phase = 'askCost';
+        s.feedback = fb(
+          isRight ? 'right' : 'how',
+          isRight ? 'Right!' : "Here's how:",
+          `You predicted the call returning ${s.mostSlotsGuess}. Actual: ${best.key} checked ${best.slotsChecked} slots; ${others[0].key} and ${others[1].key} checked ${others[0].slotsChecked} each. Walk order (${WALK_ORDER_10.join(', ')}) is slot order — not insertion order and not sorted.`
+        );
+      } else {
+        s.phase = 'pressRest';
+        s.feedback = fb('plain', null, skipPart);
+      }
+    }
+
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep1First(choice) {
+    const s = state.s1;
+    const target = WALK_CHAIN_10[s.walkIdx];
+    const wText = `Watch: the iterator checks slot ${target.slot} and returns ${target.key}.`;
+    if (choice === target.key) {
+      animateStep1Move({
+        mode: 'qFirst',
+        nextPhase: 'qSlot2Front',
+        feedbackKind: 'right',
+        feedbackTag: 'Right!',
+        watchText: wText
+      });
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep1Move({
+          mode: 'qFirst',
+          nextPhase: 'qSlot2Front',
+          feedbackKind: 'how',
+          feedbackTag: "Here's how:",
+          watchText: wText
+        });
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === INSERTION_ORDER[0]
+            ? `${INSERTION_ORDER[0]} was inserted first, but the iterator does not follow insertion order. Look at the slots.`
+            : `${SORTED_ORDER[0]} is the smallest key, but the iterator does not sort. Look at the slots.`
+        );
+        render();
+      }
+    }
+  }
+
+  function handleStep1Slot2Front(choice) {
+    const s = state.s1;
+    const target = WALK_CHAIN_10[s.walkIdx];
+    const chain = TABLE_CHAIN_10[target.slot];
+    if (choice === target.key) {
+      animateStep1Move({
+        mode: 'qSlot2Front',
+        nextPhase: 'qSlot2Next',
+        feedbackKind: 'right',
+        feedbackTag: 'Right!',
+        watchText: `Watch: skipping empty ${formatSkippedSlots(target.skippedSlots)} and returning ${target.key}.`
+      });
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep1Move({
+          mode: 'qSlot2Front',
+          nextPhase: 'qSlot2Next',
+          feedbackKind: 'how',
+          feedbackTag: "Here's how:",
+          watchText: `Watch: skipping empty ${formatSkippedSlots(target.skippedSlots)} and returning ${target.key}.`
+        });
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === chain[1]
+            ? `New nodes went to the front, so slot ${target.slot}'s chain starts with ${target.key}.`
+            : `Slot ${target.slot} comes before slot 5. Slot ${target.skippedSlots[0]} is empty, so the walk reaches slot ${target.slot} next.`
+        );
+        render();
+      }
+    }
+  }
+
+  function handleStep1Slot2Next(choice) {
+    const s = state.s1;
+    const target = WALK_CHAIN_10[s.walkIdx];
+    const chain = TABLE_CHAIN_10[target.slot];
+    if (choice === target.key) {
+      animateStep1Move({
+        mode: 'qSlot2Next',
+        nextPhase: 'qMostSlots',
+        feedbackKind: 'right',
+        feedbackTag: 'Right!',
+        watchText: `Watch: following slot ${target.slot}'s chain to ${target.key}.`
+      });
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep1Move({
+          mode: 'qSlot2Next',
+          nextPhase: 'qMostSlots',
+          feedbackKind: 'how',
+          feedbackTag: "Here's how:",
+          watchText: `Watch: following slot ${target.slot}'s chain to ${target.key}.`
+        });
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          `We are still inside slot ${target.slot}'s chain: ${chain.join(' → ')}.`
+        );
+        render();
+      }
+    }
+  }
+
+  function handleStep1MostSlots(choice) {
+    const s = state.s1;
+    s.mostSlotsGuess = choice;
+    s.wrongTries = 0;
+    s.phase = 'pressRest';
+    s.feedback = fb(
+      'plain',
+      null,
+      `Your prediction: the call returning ${choice}. Press it.next() to check.`
+    );
+    render();
+  }
+
+  function handleStep1Cost(choice) {
+    const s = state.s1;
+    if (choice === 'O(n+m)') {
+      s.wrongTries = 0;
+      s.phase = 'done';
+      state.completed[1] = true;
+      s.feedback = fb(
+        'right',
+        'Right!',
+        'O(n + m) means the work grows with both the n keys and the m table slots, because the loop checks every slot and every node.'
+      );
+      render();
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        s.wrongTries = 0;
+        s.phase = 'done';
+        state.completed[1] = true;
+        s.feedback = fb(
+          'how',
+          "Here's how:",
+          `It is O(n + m): the loop checks all m = ${CHAIN_10_TOTAL_CHECKS} slots (even empty ones) and returns all n = ${WALK_CHAIN_10.length} keys.`
+        );
+        render();
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === 'O(n)'
+            ? 'The iterator also checked the empty slots (1, 3, 4, 6, 8), so it did more than n steps.'
+            : 'Inside slot 2 it also walked two nodes, so it checks both the m slots and the n keys.'
+        );
+        render();
+      }
+    }
+  }
+
+  function renderStep1() {
+    const s = state.s1;
+    dom.ruleLine.textContent = 'Rule: The iterator walks slots 0 to 9; inside a slot it follows the chain from front to back.';
+
+    let controlKind = 'none';
+    let answerOpts = null;
+    let answerFn = null;
+    let itNextFn = null;
+
+    if (s.animWatchText) {
+      dom.taskLine.textContent = s.animWatchText;
+    } else if (s.phase === 'qFirst') {
+      dom.taskLine.textContent = 'Your turn: which key does the first it.next() return?';
+      controlKind = 'answers';
+      answerOpts = [
+        { label: '47', value: 47 },
+        { label: '12', value: 12 },
+        { label: '70', value: 70 }
+      ];
+      answerFn = handleStep1First;
+    } else if (s.phase === 'qSlot2Front') {
+      dom.taskLine.textContent = 'Your turn: which key does the next it.next() return?';
+      controlKind = 'answers';
+      answerOpts = [
+        { label: '12', value: 12 },
+        { label: '32', value: 32 },
+        { label: '85', value: 85 }
+      ];
+      answerFn = handleStep1Slot2Front;
+    } else if (s.phase === 'qSlot2Next') {
+      const prev = WALK_CHAIN_10[s.walkIdx - 1];
+      dom.taskLine.textContent = `Your turn: which key does it.next() return after ${prev.key}?`;
+      controlKind = 'answers';
+      answerOpts = [
+        { label: '85', value: 85 },
+        { label: '12', value: 12 },
+        { label: '47', value: 47 }
+      ];
+      answerFn = handleStep1Slot2Next;
+    } else if (s.phase === 'qMostSlots') {
+      const rem = WALK_CHAIN_10.slice(s.walkIdx);
+      dom.taskLine.textContent = 'Your turn: three calls are left. Which call will check the most slots?';
+      controlKind = 'answers';
+      answerOpts = rem.map((st) => ({ label: `the call returning ${st.key}`, value: st.key }));
+      answerFn = handleStep1MostSlots;
+    } else if (s.phase === 'pressRest') {
+      const left = WALK_CHAIN_10.length - s.walkIdx;
+      dom.taskLine.textContent = `Your turn: press it.next() (${formatCallsLeft(left)}).`;
+      controlKind = 'itNext';
+      itNextFn = () => animateStep1Move({ mode: 'pressRest' });
+    } else if (s.phase === 'askCost') {
+      dom.taskLine.textContent = `Your turn: this walk checked m = ${CHAIN_10_TOTAL_CHECKS} slots and returned n = ${WALK_CHAIN_10.length} keys. How much work is a full walk?`;
+      controlKind = 'answers';
+      answerOpts = [
+        { label: 'O(n)', value: 'O(n)' },
+        { label: 'O(m)', value: 'O(m)' },
+        { label: 'O(n + m)', value: 'O(n+m)' }
+      ];
+      answerFn = handleStep1Cost;
+    } else {
+      dom.taskLine.textContent = 'Step done: press Next.';
+    }
+
+    setFeedback(s.feedback);
+    if (controlKind === 'itNext') {
+      renderItNextButton(itNextFn, state.isAnimating);
+    } else if (controlKind === 'answers' && !state.isAnimating) {
+      renderAnswers(answerOpts, answerFn, false);
+    } else {
+      renderAnswers(null, null, false);
+    }
+
+    const card = document.createElement('section');
+    card.className = 'card diagram-card';
+    card.setAttribute('aria-label', 'Chained hash table diagram');
+
+    const ctx = document.createElement('p');
+    ctx.className = 'context-line';
+    ctx.textContent = `Insertion order: ${INSERTION_ORDER.join(', ')}`;
+
+    const legend = document.createElement('div');
+    legend.className = 'legend-row';
+    legend.innerHTML = `
+      <span class="legend-item"><span class="swatch swatch-cursor">it</span> iterator cursor</span>
+      <span class="legend-item"><span class="swatch swatch-returned">✓</span> returned</span>
+      <span class="legend-item"><span class="swatch swatch-skipped">skip</span> empty slot</span>
+    `;
+
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'svg-wrap';
+    svgWrap.appendChild(renderChained10Svg({
+      table: TABLE_CHAIN_10,
+      returnedKeys: new Set(s.returnedSteps.map((st) => st.key)),
+      skippedSlots: s.skippedSlots,
+      activeSlot: s.activeSlot,
+      cursorPos: s.cursorPos
+    }));
+
+    const strip = document.createElement('div');
+    strip.className = 'info-strip';
+    const row = document.createElement('div');
+    row.className = 'strip-row';
+    const lbl = document.createElement('span');
+    lbl.className = 'strip-label';
+    lbl.textContent = 'Returned:';
+    row.appendChild(lbl);
+    if (s.returnedSteps.length === 0) {
+      const emp = document.createElement('span');
+      emp.className = 'key-chip is-empty';
+      emp.textContent = 'none yet';
+      row.appendChild(emp);
+    } else {
+      for (const st of s.returnedSteps) {
+        const chip = document.createElement('span');
+        chip.className = 'key-chip is-returned';
+        chip.textContent = formatReturnedChip(st);
+        row.appendChild(chip);
+      }
+    }
+    const counter = document.createElement('div');
+    counter.className = 'counter-bar';
+    const hasMore = s.walkIdx < WALK_CHAIN_10.length;
+    counter.innerHTML = `<span>${s.slotsCheckedTotal} slots checked · ${s.returnedSteps.length} keys returned</span><span>${hasMore ? 'hasNext() → true' : 'hasNext() → false'}</span>`;
+    strip.append(row, counter);
+
+    card.append(ctx, legend, svgWrap, strip);
+    dom.diagramArea.innerHTML = '';
+    dom.diagramArea.appendChild(card);
+
+    if (s.phase === 'done') {
+      dom.javaCard.hidden = false;
+      dom.javaPre.textContent = JAVA_STEP1;
+      dom.javaNote.hidden = true;
+    } else {
+      dom.javaCard.hidden = true;
+    }
+  }
+
+  /* ---------------- Step 2: hasNext() looks, next() moves ---------------- */
+  function initStep2() {
+    const itr = iterateDesignB(TABLE_CHAIN_10);
+    const first = itr.stepDetailed(); // Advances past 70 so 70 is carried over as returned
+    const snap = itr.peekState();
+    state.s2 = {
+      itr,
+      returned: [first.key],
+      skippedSlots: new Set(first.seekInfo.skippedSlots),
+      slotVal: snap.slot,
+      nextPos: snap.nextNode, // { slot, idx, key }
+      pulseNext: false,
+      hasNextShown: false,
+      animWatchText: null,
+      phase: 'watchHasNext', // 'watchHasNext' | 'q1' | 'q2' | 'q3' | 'q4' | 'done'
+      wrongTries: 0,
+      brokenKeys: [32, 12, 85, 47, 99],
+      brokenCursorIdx: 0,
+      brokenLost: new Set(),
+      brokenResult: null,
+      feedback: null
+    };
+  }
+
+  async function startStep2Watch() {
+    const token = state.animToken;
+    const s = state.s2;
+    state.isAnimating = true;
+    s.hasNextShown = true;
+    s.pulseNext = true;
+    render();
+    if (!(await wait(1500, token))) return;
+    s.pulseNext = false;
+    s.phase = 'q1';
+    s.feedback = fb(
+      'plain',
+      null,
+      `hasNext() → true. Nothing moved — next is the node the iterator keeps ready to return, and it stays on ${s.nextPos.key}.`
+    );
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep2Q1(choice) {
+    const s = state.s2;
+    const expected = s.nextPos.key;
+    if (choice === expected) {
+      s.wrongTries = 0;
+      s.phase = 'q2';
+      s.feedback = fb(
+        'right',
+        'Right!',
+        `hasNext() only checks next != null, so calling it 5 more times leaves next waiting on ${expected}.`
+      );
+      render();
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        s.wrongTries = 0;
+        s.phase = 'q2';
+        s.feedback = fb(
+          'how',
+          "Here's how:",
+          `Calling hasNext() twice never moves the iterator. next stays on ${expected}.`
+        );
+        render();
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === null
+            ? 'null would mean the walk is over. hasNext() only checks if a waiting node exists — it never moves next, however often it is called.'
+            : 'hasNext() only checks if a waiting node exists — it never moves next, however often it is called.'
+        );
+        render();
+      }
+    }
+  }
+
+  async function runStep2MoveToNext(targetPhase, isAuto, watchText, customMsg) {
+    const token = state.animToken;
+    const s = state.s2;
+    state.isAnimating = true;
+    s.animWatchText = watchText;
+    const det = s.itr.stepDetailed();
+    s.returned.push(det.key);
+    render();
+
+    for (const sk of det.seekInfo.skippedSlots) {
+      s.skippedSlots.add(sk);
+      s.slotVal = sk + 1;
+      render();
+      if (!(await wait(720, token))) return;
+    }
+
+    s.nextPos = det.nextNode;
+    s.slotVal = det.slotAfter;
+    render();
+    if (!(await wait(720, token))) return;
+
+    s.wrongTries = 0;
+    s.animWatchText = null;
+    s.phase = targetPhase;
+    s.feedback = fb(isAuto ? 'how' : 'right', isAuto ? "Here's how:" : 'Right!', customMsg(det));
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep2Q2(choice) {
+    const s = state.s2;
+    const curKey = s.nextPos.key;
+    const wText = `Watch: next() returns ${curKey} and moves next along slot ${s.nextPos.slot}'s chain.`;
+    if (choice === 12) {
+      runStep2MoveToNext('q3', false, wText, (det) =>
+        `next() returned ${det.key} and followed the same chain in slot ${det.nextNode.slot} to ${det.nextNode.key}.`
+      );
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        runStep2MoveToNext('q3', true, wText, (det) =>
+          `next() returned ${det.key}. Because ${det.key}'s chain still has ${det.nextNode.key}, next moves along the chain to ${det.nextNode.key}.`
+        );
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          `Check ${curKey}'s chain in slot ${s.nextPos.slot} before jumping to another slot.`
+        );
+        render();
+      }
+    }
+  }
+
+  function handleStep2Q3(choice) {
+    const s = state.s2;
+    const curKey = s.nextPos.key;
+    const wText = `Watch: next() returns ${curKey} and scans from slot ${s.slotVal} for the next non-empty slot.`;
+    if (choice === 85) {
+      runStep2MoveToNext('q4', false, wText, (det) =>
+        `next() returned ${det.key}. The chain ended, so seek() scanned from slot ${det.seekInfo.startSlot}, skipped slots ${det.seekInfo.skippedSlots.join(' and ')}, and parked next on ${det.nextNode.key} (slot = ${det.slotAfter}).`
+      );
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        runStep2MoveToNext('q4', true, wText, (det) =>
+          `next() returned ${det.key}. The chain ended, so seek() scanned from slot ${det.seekInfo.startSlot}, skipped slots ${det.seekInfo.skippedSlots.join(' and ')}, and stopped on ${det.nextNode.key} (slot = ${det.slotAfter}).`
+        );
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          `After ${curKey}'s chain ends, seek() scans from slot = ${s.slotVal} upward for the next non-empty slot.`
+        );
+        render();
+      }
+    }
+  }
+
+  async function animateBrokenCard(isAuto) {
+    const token = state.animToken;
+    const s = state.s2;
+    state.isAnimating = true;
+    s.animWatchText = 'Watch: the broken iterator calls hasNext() twice, then next().';
+    render();
+
+    // 1st hasNext(): moves 32 -> 12 (32 lost)
+    s.brokenLost.add(32);
+    s.brokenCursorIdx = 1;
+    render();
+    if (!(await wait(750, token))) return;
+
+    // 2nd hasNext(): moves 12 -> 85 (12 lost)
+    s.brokenLost.add(12);
+    s.brokenCursorIdx = 2;
+    render();
+    if (!(await wait(750, token))) return;
+
+    // next(): returns 85
+    s.brokenResult = 85;
+    s.wrongTries = 0;
+    s.animWatchText = null;
+    s.phase = 'done';
+    state.completed[2] = true;
+    s.feedback = fb(
+      isAuto ? 'how' : 'right',
+      isAuto ? "Here's how:" : 'Right!',
+      'Two keys were skipped. hasNext() must never move.'
+    );
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep2Q4(choice) {
+    const s = state.s2;
+    if (choice === 85) {
+      animateBrokenCard(false);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateBrokenCard(true);
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === 32
+            ? 'In this broken iterator, each hasNext() call moves next forward one node before next() runs.'
+            : 'hasNext() was called twice before next(), so it moved forward twice from 32.'
+        );
+        render();
+      }
+    }
+  }
+
+  function renderStep2() {
+    const s = state.s2;
+    dom.ruleLine.textContent = 'Rule: hasNext() only checks; next() returns the waiting key and moves on.';
+
+    let answerOpts = null;
+    let answerFn = null;
+    if (s.animWatchText) {
+      dom.taskLine.textContent = s.animWatchText;
+    } else if (s.phase === 'watchHasNext') {
+      dom.taskLine.textContent = 'Watch: hasNext() is called.';
+    } else if (s.phase === 'q1') {
+      dom.taskLine.textContent = 'Your turn: the loop calls hasNext() 5 more times. Where is next waiting now?';
+      answerOpts = [
+        { label: '99', value: 99 },
+        { label: '32', value: 32 },
+        { label: 'null', value: null }
+      ];
+      answerFn = handleStep2Q1;
+    } else if (s.phase === 'q2') {
+      dom.taskLine.textContent = 'Your turn: next() returns 32. Where does next wait now?';
+      answerOpts = [
+        { label: '85', value: 85 },
+        { label: '12', value: 12 },
+        { label: 'null', value: null }
+      ];
+      answerFn = handleStep2Q2;
+    } else if (s.phase === 'q3') {
+      dom.taskLine.textContent = 'Your turn: next() returns 12. Where does next wait now?';
+      answerOpts = [
+        { label: '47', value: 47 },
+        { label: '85', value: 85 },
+        { label: 'null', value: null }
+      ];
+      answerFn = handleStep2Q3;
+    } else if (s.phase === 'q4') {
+      dom.taskLine.textContent = 'Your turn: read the "A broken iterator" card and choose which key comes out.';
+      answerOpts = [
+        { label: '32', value: 32 },
+        { label: '12', value: 12 },
+        { label: '85', value: 85 }
+      ];
+      answerFn = handleStep2Q4;
+    } else {
+      dom.taskLine.textContent = 'Step done: press Next.';
+    }
+
+    setFeedback(s.feedback);
+    renderAnswers(!state.isAnimating ? answerOpts : null, answerFn, false);
+
+    const card = document.createElement('section');
+    card.className = 'card diagram-card';
+    card.setAttribute('aria-label', 'Chained hash table diagram');
+
+    const ctx = document.createElement('p');
+    ctx.className = 'context-line';
+    ctx.textContent = '70 has been returned. next is the node the iterator keeps ready to return.';
+
+    const legend = document.createElement('div');
+    legend.className = 'legend-row';
+    legend.innerHTML = `
+      <span class="legend-item"><span class="swatch swatch-next">next</span> waiting node</span>
+      <span class="legend-item"><span class="swatch swatch-returned">✓</span> returned</span>
+      ${s.skippedSlots.size > 0 ? '<span class="legend-item"><span class="swatch swatch-skipped">skip</span> empty slot</span>' : ''}
+    `;
+
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'svg-wrap';
+    svgWrap.appendChild(renderChained10Svg({
+      table: TABLE_CHAIN_10,
+      returnedKeys: new Set(s.returned),
+      skippedSlots: s.skippedSlots,
+      activeSlot: s.nextPos ? s.nextPos.slot : null,
+      cursorPos: null,
+      nextPos: s.nextPos,
+      pulseNextBadge: s.pulseNext
+    }));
+
+    const strip = document.createElement('div');
+    strip.className = 'info-strip';
+    const pills = document.createElement('div');
+    pills.className = 'state-pills';
+    pills.innerHTML = `
+      <span class="state-pill">slot = ${s.slotVal}</span>
+      <span class="state-pill">next = ${s.nextPos ? s.nextPos.key : 'null'}</span>
+      ${s.hasNextShown ? '<span class="state-pill is-hasnext">hasNext() → true</span>' : ''}
+    `;
+    strip.appendChild(pills);
+
+    card.append(ctx, legend, svgWrap, strip);
+    dom.diagramArea.innerHTML = '';
+
+    if (s.phase === 'q4' || s.phase === 'done') {
+      const broken = document.createElement('section');
+      broken.className = 'broken-card';
+      broken.setAttribute('aria-label', 'A broken iterator');
+
+      const bt = document.createElement('h2');
+      bt.className = 'broken-title';
+      bt.textContent = 'A broken iterator';
+
+      const btxt = document.createElement('p');
+      btxt.className = 'broken-text';
+      btxt.textContent = 'This broken hasNext() moves next forward each time it is called. next waits on 32. The loop calls hasNext() twice, then next(). Which key comes out?';
+
+      const brow = document.createElement('div');
+      brow.className = 'broken-row';
+      s.brokenKeys.forEach((k, idx) => {
+        const chip = document.createElement('span');
+        if (s.brokenLost.has(k)) {
+          chip.className = 'key-chip is-lost';
+          chip.textContent = `${k} lost`;
+        } else if (s.brokenResult === k) {
+          chip.className = 'key-chip is-returned';
+          chip.textContent = `${k} returned`;
+        } else if (idx === s.brokenCursorIdx) {
+          chip.className = 'key-chip is-next';
+          chip.textContent = `next → ${k}`;
+        } else {
+          chip.className = 'key-chip';
+          chip.textContent = String(k);
+        }
+        brow.appendChild(chip);
+      });
+
+      broken.append(bt, btxt, brow);
+      dom.diagramArea.append(broken, card);
+    } else {
+      dom.diagramArea.appendChild(card);
+    }
+
+    if (s.phase === 'done') {
+      dom.javaCard.hidden = false;
+      dom.javaPre.textContent = JAVA_STEP2;
+      dom.javaNote.hidden = false;
+      dom.javaNote.textContent = 'next() throws NoSuchElementException when next is null.';
+    } else {
+      dom.javaCard.hidden = true;
+    }
+  }
+
+  /* ---------------- Step 3: Linear probing: skip empty slots and markers ---------------- */
+  function initStep3() {
+    state.s3 = {
+      table: buildProbingTable(),
+      walkSteps: WALK_PROBING_10,
+      walkIdx: 0,
+      phase: 'pressFirst', // 'pressFirst' | 'qAfter70' | 'qAfter32' | 'askRemove' | 'qMoreKeys' | 'pressRest' | 'qNewWalk' | 'done'
+      wrongTries: 0,
+      returnedSteps: [],
+      skippedSlots: new Set(),
+      slotsCheckedTotal: 0,
+      activeSlot: 0,
+      cursorSlot: 0,
+      moreKeysGuess: null,
+      animWatchText: null,
+      feedback: null
+    };
+  }
+
+  function renderProbingSvg(opts) {
+    const { table, returnedKeys, skippedSlots, activeSlot, cursorSlot, highlightSlot } = opts;
+    const narrow = getDiagramAvailWidth() < 620;
+    const cols = narrow ? 5 : 10;
+    const cellW = narrow ? 56 : 58;
+    const cellH = narrow ? 70 : 68;
+    const gapX = 4;
+    const gapY = 26;
+    const padX = 4;
+    const padY = 26;
+    const width = padX * 2 + cols * cellW + (cols - 1) * gapX;
+    const rowsCount = narrow ? 2 : 1;
+    const height = padY + rowsCount * cellH + (rowsCount - 1) * gapY + 14;
+
+    const svg = svgEl('svg', {
+      class: `diagram-svg ${narrow ? 'is-probing-narrow' : 'is-probing-wide'}`,
+      viewBox: `0 0 ${width} ${height}`,
+      role: 'img',
+      'aria-label': 'Linear probing hash table with 10 slots'
+    });
+    addSvgDefs(svg);
+
+    let cursorCoords = null;
+    for (let i = 0; i < table.length; i++) {
+      const col = narrow ? i % 5 : i;
+      const row = narrow ? Math.floor(i / 5) : 0;
+      const x = padX + col * (cellW + gapX);
+      const y = padY + row * (cellH + gapY);
+      const val = table[i];
+      const isRemoved = val === REMOVED;
+      const isEmpty = val === null;
+      const isRet = !isRemoved && !isEmpty && returnedKeys.has(val);
+      const isSkipped = skippedSlots.has(i);
+      const isHi = highlightSlot === i;
+
+      if (cursorSlot === i) {
+        cursorCoords = { x: x + cellW / 2 - 15, y: y - 22 };
+      }
+
+      let fill = '#FFFFFF';
+      let stroke = '#2A2421';
+      let strokeW = 1.8;
+      if (isHi) {
+        fill = '#F9E7EC';
+        stroke = '#9B2648';
+        strokeW = 2.8;
+      } else if (isRemoved) {
+        fill = 'url(#hatchRemoved)';
+        stroke = isSkipped ? '#4E5259' : '#8C9097';
+        strokeW = 1.8;
+      } else if (isEmpty) {
+        fill = '#EBEDF0';
+        stroke = '#8C9097';
+        strokeW = 1.5;
+      } else if (isRet) {
+        fill = '#ECF4DD';
+        stroke = '#5E7F23';
+        strokeW = 2.2;
+      } else if (activeSlot === i) {
+        fill = '#F9E7EC';
+        stroke = '#9B2648';
+        strokeW = 2.4;
+      }
+
+      const g = svgEl('g');
+
+      g.appendChild(svgEl('rect', {
+        x, y, width: cellW, height: cellH, rx: 8,
+        fill, stroke, 'stroke-width': strokeW,
+        'stroke-dasharray': isEmpty || isRemoved ? '4 2' : null
+      }));
+
+      g.appendChild(svgEl('text', {
+        class: 'svg-mono',
+        x: x + 7, y: y + 16,
+        fill: '#2A2421', 'font-size': '14', 'font-weight': '800'
+      }, String(i)));
+
+      if (isRemoved) {
+        g.appendChild(svgEl('rect', {
+          x: x + 3, y: y + 23, width: cellW - 6, height: 36, rx: 5,
+          fill: '#FFFFFF', stroke: '#8C9097', 'stroke-width': 1
+        }));
+        g.appendChild(svgEl('text', {
+          class: 'svg-mono',
+          x: x + cellW / 2, y: y + 38, 'text-anchor': 'middle',
+          fill: '#2A2421', 'font-size': '15', 'font-weight': '800'
+        }, '×'));
+        g.appendChild(svgEl('text', {
+          class: 'svg-sans',
+          x: x + cellW / 2, y: y + 54, 'text-anchor': 'middle',
+          fill: '#4E5259', 'font-size': '13.5', 'font-weight': '800'
+        }, isSkipped ? 'skip' : 'marker'));
+      } else if (isEmpty) {
+        g.appendChild(svgEl('text', {
+          class: 'svg-mono',
+          x: x + cellW / 2, y: y + 46, 'text-anchor': 'middle',
+          fill: '#4E5259', 'font-size': '15', 'font-weight': '800'
+        }, isSkipped ? 'skip' : '—'));
+      } else {
+        g.appendChild(svgEl('text', {
+          class: 'svg-mono',
+          x: x + cellW / 2, y: y + 46, 'text-anchor': 'middle',
+          fill: isRet ? '#415B13' : '#2A2421', 'font-size': '17', 'font-weight': '800'
+        }, String(val)));
+        if (isRet) {
+          g.appendChild(svgEl('text', {
+            class: 'svg-sans',
+            x: x + cellW - 10, y: y + 16, 'text-anchor': 'middle',
+            fill: '#415B13', 'font-size': '14', 'font-weight': '800'
+          }, '✓'));
+        }
+      }
+
+      svg.appendChild(g);
+    }
+
+    if (cursorCoords) {
+      const cg = svgEl('g', {
+        class: 'svg-cursor-group',
+        transform: `translate(${cursorCoords.x}, ${cursorCoords.y})`
+      });
+      cg.appendChild(svgEl('rect', {
+        x: 0, y: 0, width: 30, height: 21, rx: 10,
+        fill: '#9B2648', stroke: '#FFFFFF', 'stroke-width': 1.4
+      }));
+      cg.appendChild(svgEl('text', {
+        class: 'svg-mono',
+        x: 15, y: 15, 'text-anchor': 'middle',
+        fill: '#FFFFFF', 'font-size': '14', 'font-weight': '800'
+      }, 'it'));
+      svg.appendChild(cg);
+    }
+
+    return svg;
+  }
+
+  function formatProbingSkips(skippedSlots) {
+    return skippedSlots
+      .map((x) => (x.isMarker ? `marker in slot ${x.slot}` : `empty slot ${x.slot}`))
+      .join(' and ');
+  }
+
+  async function animateStep3Move(opts) {
+    const { mode, nextPhase, feedbackKind, feedbackTag, watchText } = opts;
+    const token = state.animToken;
+    const s = state.s3;
+    const target = s.walkSteps[s.walkIdx];
+    state.isAnimating = true;
+    s.animWatchText = watchText || null;
+    render();
+
+    for (const sk of target.skippedSlots) {
+      s.activeSlot = sk.slot;
+      s.cursorSlot = sk.slot;
+      s.skippedSlots.add(sk.slot);
+      s.slotsCheckedTotal++;
+      render();
+      if (!(await wait(720, token))) return;
+    }
+
+    s.activeSlot = target.slot;
+    s.cursorSlot = target.slot;
+    s.slotsCheckedTotal++;
+    render();
+    if (!(await wait(750, token))) return;
+
+    s.returnedSteps.push(target);
+    s.walkIdx++;
+    s.wrongTries = 0;
+    s.animWatchText = null;
+
+    const slotUnit = target.slotsChecked === 1 ? 'slot' : 'slots';
+    const skipPart = target.skippedSlots.length > 0
+      ? `Skipped ${formatProbingSkips(target.skippedSlots)}, then returned ${target.key} from slot ${target.slot} — ${target.slotsChecked} ${slotUnit} checked.`
+      : `Returned ${target.key} from slot ${target.slot} — ${target.slotsChecked} ${slotUnit} checked.`;
+
+    if (mode === 'question') {
+      s.phase = nextPhase;
+      s.feedback = fb(feedbackKind, feedbackTag, skipPart);
+    } else if (s.walkIdx >= s.walkSteps.length) {
+      const rem = s.walkSteps.slice(3);
+      const remKeys = rem.map((x) => x.key);
+      const isRight = s.moreKeysGuess === rem.length;
+      s.phase = 'qNewWalk';
+      s.feedback = fb(
+        isRight ? 'right' : 'how',
+        isRight ? 'Right!' : "Here's how:",
+        `You predicted ${s.moreKeysGuess} more ${s.moreKeysGuess === 1 ? 'key' : 'keys'}. Actual: ${remKeys.join(' and ')} — ${rem.length} keys. hasNext() → false.`
+      );
+    } else {
+      s.phase = nextPhase;
+      s.feedback = fb('plain', null, skipPart);
+    }
+
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep3After70(choice) {
+    const s = state.s3;
+    const target = s.walkSteps[s.walkIdx];
+    if (choice === `slot${target.slot}`) {
+      animateStep3Move({
+        mode: 'question',
+        nextPhase: 'qAfter32',
+        feedbackKind: 'right',
+        feedbackTag: 'Right!',
+        watchText: `Watch: skipping ${formatProbingSkips(target.skippedSlots)} to return ${target.key}.`
+      });
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep3Move({
+          mode: 'question',
+          nextPhase: 'qAfter32',
+          feedbackKind: 'how',
+          feedbackTag: "Here's how:",
+          watchText: `Watch: skipping ${formatProbingSkips(target.skippedSlots)} to return ${target.key}.`
+        });
+      } else {
+        const sk0 = target.skippedSlots[0];
+        const sk1 = target.skippedSlots[1];
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === `slot${sk0.slot}`
+            ? `Slot ${sk0.slot} is empty — the iterator skips empty slots.`
+            : `Slot ${sk1.slot} holds a removed marker — the iterator skips markers just like empty slots.`
+        );
+        render();
+      }
+    }
+  }
+
+  function handleStep3After32(choice) {
+    const s = state.s3;
+    const target = s.walkSteps[s.walkIdx];
+    const sk = target.skippedSlots[0];
+    const nextTarget = s.walkSteps[s.walkIdx + 1];
+    if (choice === `slot${target.slot}`) {
+      animateStep3Move({
+        mode: 'question',
+        nextPhase: 'askRemove',
+        feedbackKind: 'right',
+        feedbackTag: 'Right!',
+        watchText: `Watch: skipping ${formatProbingSkips(target.skippedSlots)} to return ${target.key}.`
+      });
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep3Move({
+          mode: 'question',
+          nextPhase: 'askRemove',
+          feedbackKind: 'how',
+          feedbackTag: "Here's how:",
+          watchText: `Watch: skipping ${formatProbingSkips(target.skippedSlots)} to return ${target.key}.`
+        });
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === `slot${sk.slot}`
+            ? `Slot ${sk.slot} is empty — the iterator skips empty slots.`
+            : `Slot ${target.slot} comes before slot ${nextTarget.slot}, and slot ${target.slot} holds ${target.key}.`
+        );
+        render();
+      }
+    }
+  }
+
+  async function animateStep3Remove(isAuto) {
+    const token = state.animToken;
+    const s = state.s3;
+    state.isAnimating = true;
+    s.animWatchText = 'Watch: placing a removed marker in slot 5.';
+    s.feedback = fb(
+      isAuto ? 'how' : 'right',
+      isAuto ? "Here's how:" : 'Right!',
+      "remove() always leaves a marker. The table can't cheaply check whether another key's probe path passes through this slot, so it never empties it."
+    );
+    render();
+    if (!(await wait(750, token))) return;
+    s.table[5] = REMOVED;
+    s.wrongTries = 0;
+    s.animWatchText = null;
+    s.phase = 'qMoreKeys';
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep3Remove(choice) {
+    const s = state.s3;
+    if (choice === 'marker') {
+      animateStep3Remove(false);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep3Remove(true);
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === 'empty'
+            ? 'An empty slot tells every later search to stop there.'
+            : 'remove() does not move other keys.'
+        );
+        render();
+      }
+    }
+  }
+
+  function handleStep3MoreKeys(choice) {
+    const s = state.s3;
+    s.moreKeysGuess = choice;
+    s.wrongTries = 0;
+    s.phase = 'pressRest';
+    s.feedback = fb(
+      'plain',
+      null,
+      `Your prediction: ${choice} more ${choice === 1 ? 'key' : 'keys'}. Press it.next() to check.`
+    );
+    render();
+  }
+
+  function handleStep3NewWalk(choice) {
+    const s = state.s3;
+    const liveSteps = buildProbingWalkSteps(s.table);
+    const markerSlots = [];
+    for (let sl = 0; sl < s.table.length; sl++) {
+      if (s.table[sl] === REMOVED) markerSlots.push(sl);
+    }
+    const keysList = `${liveSteps.slice(0, -1).map((x) => x.key).join(', ')} and ${liveSteps[liveSteps.length - 1].key}`;
+    const doneMsg = `${keysList}. The markers in slots ${markerSlots.join(' and ')} are skipped.`;
+
+    if (choice === liveSteps.length) {
+      s.wrongTries = 0;
+      s.phase = 'done';
+      state.completed[3] = true;
+      s.feedback = fb('right', 'Right!', doneMsg);
+      render();
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        s.wrongTries = 0;
+        s.phase = 'done';
+        state.completed[3] = true;
+        s.feedback = fb('how', "Here's how:", doneMsg);
+        render();
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice > liveSteps.length
+            ? 'Slot 5 now holds a removed marker, not 85.'
+            : "Count only the slots that still hold a key — markers and empty slots don't count."
+        );
+        render();
+      }
+    }
+  }
+
+  function renderStep3() {
+    const s = state.s3;
+    dom.ruleLine.textContent = 'Rule: The iterator walks slots 0 to 9 and skips empty slots and removed markers.';
+
+    let controlKind = 'none';
+    let answerOpts = null;
+    let answerFn = null;
+    let itNextFn = null;
+
+    if (s.animWatchText) {
+      dom.taskLine.textContent = s.animWatchText;
+    } else if (s.phase === 'pressFirst') {
+      dom.taskLine.textContent = 'Your turn: press it.next().';
+      controlKind = 'itNext';
+      itNextFn = () => animateStep3Move({ mode: 'press', nextPhase: 'qAfter70' });
+    } else if (s.phase === 'qAfter70') {
+      const prev = s.walkSteps[s.walkIdx - 1];
+      const target = s.walkSteps[s.walkIdx];
+      const sk0 = target.skippedSlots[0];
+      const sk1 = target.skippedSlots[1];
+      dom.taskLine.textContent = `Your turn: after ${prev.key}, where does the next it.next() stop?`;
+      controlKind = 'answers';
+      answerOpts = [
+        { label: `empty slot ${sk0.slot}`, value: `slot${sk0.slot}` },
+        { label: `marker in slot ${sk1.slot}`, value: `slot${sk1.slot}` },
+        { label: `${target.key} in slot ${target.slot}`, value: `slot${target.slot}` }
+      ];
+      answerFn = handleStep3After70;
+    } else if (s.phase === 'qAfter32') {
+      const target = s.walkSteps[s.walkIdx];
+      const sk = target.skippedSlots[0];
+      const nextTarget = s.walkSteps[s.walkIdx + 1];
+      dom.taskLine.textContent = 'Your turn: where does the next it.next() stop?';
+      controlKind = 'answers';
+      answerOpts = [
+        { label: `empty slot ${sk.slot}`, value: `slot${sk.slot}` },
+        { label: `${target.key} in slot ${target.slot}`, value: `slot${target.slot}` },
+        { label: `${nextTarget.key} in slot ${nextTarget.slot}`, value: `slot${nextTarget.slot}` }
+      ];
+      answerFn = handleStep3After32;
+    } else if (s.phase === 'askRemove') {
+      dom.taskLine.textContent = 'Your turn: the loop now calls it.remove(). What goes into slot 5?';
+      controlKind = 'answers';
+      answerOpts = [
+        { label: 'an empty slot', value: 'empty' },
+        { label: 'a removed marker', value: 'marker' },
+        { label: '47 moves into slot 5', value: 'move47' }
+      ];
+      answerFn = handleStep3Remove;
+    } else if (s.phase === 'qMoreKeys') {
+      dom.taskLine.textContent = 'Your turn: how many more keys will this walk return?';
+      controlKind = 'answers';
+      answerOpts = [
+        { label: '1', value: 1 },
+        { label: '2', value: 2 },
+        { label: '3', value: 3 }
+      ];
+      answerFn = handleStep3MoreKeys;
+    } else if (s.phase === 'pressRest') {
+      // No "calls left" count here: it would reveal the answer to the "how many more keys?" prediction.
+      dom.taskLine.textContent = 'Your turn: press it.next() until hasNext() is false.';
+      controlKind = 'itNext';
+      itNextFn = () => animateStep3Move({ mode: 'press', nextPhase: 'pressRest' });
+    } else if (s.phase === 'qNewWalk') {
+      dom.taskLine.textContent = 'Your turn: a new iterator walks this table from slot 0. How many keys does it return?';
+      controlKind = 'answers';
+      answerOpts = [
+        { label: '3', value: 3 },
+        { label: '4', value: 4 },
+        { label: '5', value: 5 }
+      ];
+      answerFn = handleStep3NewWalk;
+    } else {
+      dom.taskLine.textContent = 'Step done: press Next.';
+    }
+
+    setFeedback(s.feedback);
+    if (controlKind === 'itNext') {
+      renderItNextButton(itNextFn, state.isAnimating);
+    } else if (controlKind === 'answers' && !state.isAnimating) {
+      renderAnswers(answerOpts, answerFn, false);
+    } else {
+      renderAnswers(null, null, false);
+    }
+
+    const card = document.createElement('section');
+    card.className = 'card diagram-card';
+    card.setAttribute('aria-label', 'Linear probing hash table diagram');
+
+    const ctx = document.createElement('p');
+    ctx.className = 'context-line';
+    ctx.textContent = 'A different table: linear probing, m = 10. 12 was removed earlier. A removed marker is left where a key was deleted, so searches keep going past it.';
+
+    const legend = document.createElement('div');
+    legend.className = 'legend-row';
+    legend.innerHTML = `
+      <span class="legend-item"><span class="swatch swatch-cursor">it</span> iterator cursor</span>
+      <span class="legend-item"><span class="swatch swatch-returned">✓</span> returned</span>
+      <span class="legend-item"><span class="swatch swatch-skipped">—</span> empty slot</span>
+      <span class="legend-item"><span class="swatch swatch-marker">×</span> removed marker</span>
+    `;
+
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'svg-wrap';
+    svgWrap.appendChild(renderProbingSvg({
+      table: s.table,
+      returnedKeys: new Set(s.returnedSteps.map((st) => st.key)),
+      skippedSlots: s.skippedSlots,
+      activeSlot: s.activeSlot,
+      cursorSlot: s.cursorSlot,
+      highlightSlot: s.phase === 'askRemove' ? 5 : null
+    }));
+
+    const strip = document.createElement('div');
+    strip.className = 'info-strip';
+    const row = document.createElement('div');
+    row.className = 'strip-row';
+    const lbl = document.createElement('span');
+    lbl.className = 'strip-label';
+    lbl.textContent = 'Returned:';
+    row.appendChild(lbl);
+    if (s.returnedSteps.length === 0) {
+      const emp = document.createElement('span');
+      emp.className = 'key-chip is-empty';
+      emp.textContent = 'none yet';
+      row.appendChild(emp);
+    } else {
+      for (const st of s.returnedSteps) {
+        const chip = document.createElement('span');
+        chip.className = 'key-chip is-returned';
+        chip.textContent = formatReturnedChip(st);
+        row.appendChild(chip);
+      }
+    }
+    const counter = document.createElement('div');
+    counter.className = 'counter-bar';
+    const hasMore = s.walkIdx < s.walkSteps.length;
+    counter.innerHTML = `<span>${s.slotsCheckedTotal} slots checked · ${s.returnedSteps.length} keys returned</span><span>${hasMore ? 'hasNext() → true' : 'hasNext() → false'}</span>`;
+    strip.append(row, counter);
+
+    card.append(ctx, legend, svgWrap, strip);
+    dom.diagramArea.innerHTML = '';
+    dom.diagramArea.appendChild(card);
+    dom.javaCard.hidden = true;
+  }
+
+  /* ---------------- Step 4: A rehash changes the order ---------------- */
+  function initStep4() {
+    state.s4 = {
+      m: 10,
+      table20: Array.from({ length: 20 }, () => []),
+      phase: 'q1', // 'q1' | 'rehashAnim' | 'q2' | 'walkAndThread' | 'done'
+      wrongTries: 0,
+      activeKey: null,
+      afterReturned: [],
+      lhsReturned: [],
+      showThread: false,
+      cursorPos: null,
+      feedback: null
+    };
+  }
+
+  function renderChained20Svg(opts) {
+    const { table, returnedKeys, activeKey, cursorPos, showThread, threadKeys } = opts;
+    const rowHeights = [];
+    const rowYs = [];
+    let y = 6;
+    for (let r = 0; r < 10; r++) {
+      const hasAny = table[r].length > 0 || table[r + 10].length > 0;
+      const h = hasAny ? 50 : 22;
+      rowYs.push(y);
+      rowHeights.push(h);
+      y += h + 2;
+    }
+    const width = 320;
+    const height = y + 6;
+    const svg = svgEl('svg', {
+      class: 'diagram-svg is-chained20',
+      viewBox: `0 0 ${width} ${height}`,
+      role: 'img',
+      'aria-label': 'Rehashed chained table with slots 0 to 19 in two columns'
+    });
+    addSvgDefs(svg);
+
+    const nodeCenters = new Map();
+
+    for (let s = 0; s < 20; s++) {
+      const col = s < 10 ? 0 : 1;
+      const r = s % 10;
+      const baseX = col === 0 ? 2 : 134;
+      const ry = rowYs[r];
+      const rh = rowHeights[r];
+      const chain = table[s];
+      const slotW = col === 0 ? 26 : 28;
+      const slotH = chain.length > 0 ? 36 : 19;
+      const slotY = ry + (rh - slotH) / 2;
+
+      svg.appendChild(svgEl('rect', {
+        x: baseX, y: slotY, width: slotW, height: slotH, rx: 5,
+        fill: chain.length > 0 ? '#EFE7D8' : '#EBEDF0',
+        stroke: chain.length > 0 ? '#B6A995' : '#8C9097',
+        'stroke-width': 1.3
+      }));
+      svg.appendChild(svgEl('text', {
+        class: 'svg-mono',
+        x: baseX + slotW / 2, y: slotY + slotH / 2 + 5, 'text-anchor': 'middle',
+        fill: '#2A2421', 'font-size': '14', 'font-weight': '800'
+      }, String(s)));
+
+      if (chain.length === 0) {
+        svg.appendChild(svgEl('text', {
+          class: 'svg-mono',
+          x: baseX + slotW + 6, y: slotY + slotH / 2 + 5,
+          fill: '#4E5259', 'font-size': '14', 'font-weight': '700'
+        }, '—'));
+      } else {
+        let nx = baseX + slotW + 8;
+        const nodeW = 54;
+        const nodeH = 40;
+        const nodeY = ry + (rh - nodeH) / 2;
+
+        svg.appendChild(svgEl('line', {
+          x1: baseX + slotW, y1: ry + rh / 2, x2: nx - 2, y2: ry + rh / 2,
+          stroke: '#2A2421', 'stroke-width': 1.5, 'marker-end': 'url(#arrowInk)'
+        }));
+
+        chain.forEach((key, idx) => {
+          const isRet = returnedKeys && returnedKeys.has(key);
+          const isActive = activeKey === key;
+          const cx = nx + nodeW / 2;
+          const cy = nodeY + nodeH / 2;
+          nodeCenters.set(key, { x: cx, y: cy, nx, nodeY, nodeW, nodeH });
+
+          svg.appendChild(svgEl('rect', {
+            x: nx, y: nodeY, width: nodeW, height: nodeH, rx: 7,
+            fill: isActive ? '#F9E7EC' : (isRet ? '#ECF4DD' : '#FFFFFF'),
+            stroke: isActive ? '#9B2648' : (isRet ? '#5E7F23' : '#2A2421'),
+            'stroke-width': isActive ? 2.6 : 1.8
+          }));
+
+          svg.appendChild(svgEl('text', {
+            class: 'svg-mono',
+            x: isRet ? cx + 3 : cx, y: cy + 5.5, 'text-anchor': 'middle',
+            fill: isRet ? '#415B13' : '#2A2421',
+            'font-size': '15.5', 'font-weight': '800'
+          }, String(key)));
+
+          if (isRet) {
+            svg.appendChild(svgEl('text', {
+              class: 'svg-sans',
+              x: nx + 4, y: nodeY + 13,
+              fill: '#415B13', 'font-size': '14', 'font-weight': '800'
+            }, '✓'));
+          }
+
+          if (idx + 1 < chain.length) {
+            svg.appendChild(svgEl('line', {
+              x1: nx + nodeW, y1: cy, x2: nx + nodeW + 10, y2: cy,
+              stroke: '#2A2421', 'stroke-width': 1.5, 'marker-end': 'url(#arrowInk)'
+            }));
+          }
+          nx += nodeW + 10;
+        });
+      }
+    }
+
+    if (showThread && threadKeys) {
+      const tg = svgEl('g');
+      for (let i = 0; i < threadKeys.length - 1; i++) {
+        const a = nodeCenters.get(threadKeys[i]);
+        const b = nodeCenters.get(threadKeys[i + 1]);
+        if (!a || !b) continue;
+        let pathD;
+        if (i === 0) {
+          // 47 -> 12 across middle gutter
+          pathD = `M ${a.nx + a.nodeW} ${a.y - 6} Q ${(a.nx + a.nodeW + b.nx) / 2} ${(a.y + b.y) / 2} ${b.nx - 1} ${b.nodeY + b.nodeH - 8}`;
+        } else if (i === 1) {
+          // 12 -> 85 across middle gutter
+          pathD = `M ${a.nx} ${a.nodeY + a.nodeH - 8} Q ${(a.nx + b.nx + b.nodeW) / 2} ${(a.y + b.y) / 2 + 10} ${b.nx + b.nodeW + 1} ${b.y - 6}`;
+        } else if (i === 2) {
+          // 85 -> 32 under 12 via empty row 3
+          pathD = `M ${a.nx + a.nodeW} ${a.y + 4} Q ${b.x - 8} ${b.nodeY + b.nodeH + 22} ${b.x} ${b.nodeY + b.nodeH + 2}`;
+        } else if (i === 3) {
+          // 32 -> 70 up via empty row 1
+          pathD = `M ${a.x} ${a.nodeY} Q ${a.x} ${b.y + 4} ${b.nx + b.nodeW + 2} ${b.y + 4}`;
+        } else {
+          // 70 -> 99 down right corridor outside 32
+          const rx = 304;
+          const sy = a.nodeY + a.nodeH - 8;
+          pathD = `M ${a.nx + a.nodeW} ${sy} L ${rx - 8} ${sy} Q ${rx} ${sy} ${rx} ${sy + 8} L ${rx} ${b.y - 8} Q ${rx} ${b.y} ${rx - 8} ${b.y} L ${b.nx + b.nodeW + 2} ${b.y}`;
+        }
+        tg.appendChild(svgEl('path', {
+          d: pathD,
+          fill: 'none', stroke: '#2F6FA3', 'stroke-width': 2.2,
+          'marker-end': 'url(#arrowThread)'
+        }));
+      }
+
+      threadKeys.forEach((k, i) => {
+        const pt = nodeCenters.get(k);
+        if (!pt) return;
+        tg.appendChild(svgEl('circle', { cx: pt.nx + pt.nodeW - 2, cy: pt.nodeY + 4, r: 9, fill: '#2F6FA3' }));
+        tg.appendChild(svgEl('text', {
+          class: 'svg-sans',
+          x: pt.nx + pt.nodeW - 2, y: pt.nodeY + 9, 'text-anchor': 'middle',
+          fill: '#FFFFFF', 'font-size': '14', 'font-weight': '800'
+        }, String(i + 1)));
+      });
+      svg.appendChild(tg);
+    }
+
+    if (cursorPos && table[cursorPos.slot][cursorPos.idx] !== undefined) {
+      const key = table[cursorPos.slot][cursorPos.idx];
+      const pt = nodeCenters.get(key);
+      if (pt) {
+        const cyBadge = showThread ? pt.nodeY + pt.nodeH - 12 : pt.nodeY - 6;
+        const cg = svgEl('g', {
+          class: 'svg-cursor-group',
+          transform: `translate(${pt.nx + pt.nodeW - 18}, ${cyBadge})`
+        });
+        cg.appendChild(svgEl('rect', {
+          x: 0, y: 0, width: 30, height: 21, rx: 10,
+          fill: showThread ? '#2F6FA3' : '#9B2648', stroke: '#FFFFFF', 'stroke-width': 1.4
+        }));
+        cg.appendChild(svgEl('text', {
+          class: 'svg-mono',
+          x: 15, y: 15, 'text-anchor': 'middle',
+          fill: '#FFFFFF', 'font-size': '14', 'font-weight': '800'
+        }, 'it'));
+        svg.appendChild(cg);
+      }
+    }
+
+    return svg;
+  }
+
+  async function animateStep4Rehash(isAuto) {
+    const token = state.animToken;
+    const s = state.s4;
+    state.isAnimating = true;
+    s.m = 20;
+    s.phase = 'rehashAnim';
+    s.table20 = Array.from({ length: 20 }, () => []);
+    s.feedback = fb(
+      isAuto ? 'how' : 'right',
+      isAuto ? "Here's how:" : 'Right!',
+      `85 mod 20 = 5, which is the smallest slot. Moving old slots 0 to 9 into k mod 20…`
+    );
+    render();
+
+    for (const mv of REHASH_MOVES_20) {
+      s.table20[mv.newSlot].unshift(mv.key);
+      s.activeKey = mv.key;
+      render();
+      if (!(await wait(700, token))) return;
+    }
+
+    s.activeKey = null;
+    s.wrongTries = 0;
+    s.phase = 'q2';
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep4Q1(choice) {
+    const s = state.s4;
+    const firstKey = WALK_ORDER_20[0];
+    if (choice === firstKey) {
+      animateStep4Rehash(false);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep4Rehash(true);
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          `${choice} mod 20 = ${choice % 20}. Work out k mod 20 for each of the other keys too: the smallest slot comes first.`
+        );
+        render();
+      }
+    }
+  }
+
+  async function animateStep4WalkAndThread(isAuto) {
+    const token = state.animToken;
+    const s = state.s4;
+    state.isAnimating = true;
+    s.phase = 'walkAndThread';
+    s.feedback = fb(
+      isAuto ? 'how' : 'right',
+      isAuto ? "Here's how:" : 'Right!',
+      'The rehash moved 32 first, then 12 to the front of slot 12, so the chain flipped to 12 → 32.'
+    );
+    render();
+
+    for (const item of WALK_CHAIN_20) {
+      s.cursorPos = { slot: item.slot, idx: item.idx };
+      render();
+      if (!(await wait(720, token))) return;
+      s.afterReturned.push(item.key);
+      render();
+    }
+
+    s.cursorPos = null;
+    s.showThread = true;
+    render();
+    if (!(await wait(700, token))) return;
+
+    for (const k of INSERTION_ORDER) {
+      let pos = null;
+      for (let sl = 0; sl < s.table20.length; sl++) {
+        const idx = s.table20[sl].indexOf(k);
+        if (idx !== -1) { pos = { slot: sl, idx }; break; }
+      }
+      s.cursorPos = pos;
+      render();
+      if (!(await wait(700, token))) return;
+      s.lhsReturned.push(k);
+      render();
+    }
+
+    const tagKind = isAuto ? 'how' : 'right';
+    const tagLabel = isAuto ? "Here's how:" : 'Right!';
+    s.phase = 'done';
+    state.completed[4] = true;
+    s.feedback = fb(
+      tagKind,
+      tagLabel,
+      `Slot 12 flipped to 12 → 32, so the new walk order is ${WALK_ORDER_20.join(', ')}. LinkedHashSet keeps the same order before and after the rehash (${INSERTION_ORDER.join(', ')}), and only n = ${INSERTION_ORDER.length} steps.`
+    );
+    state.isAnimating = false;
+    render();
+  }
+
+  function handleStep4Q2(choice) {
+    const s = state.s4;
+    const idx70 = WALK_ORDER_20.indexOf(70);
+    const expected = WALK_ORDER_20[idx70 + 1];
+    if (choice === expected) {
+      animateStep4WalkAndThread(false);
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        animateStep4WalkAndThread(true);
+      } else {
+        s.feedback = fb(
+          'try',
+          'Try again:',
+          choice === 32
+            ? 'Look at slot 12: 32 moved first, then 12 was placed at the front of slot 12.'
+            : 'Check slot 12 before moving on to slot 19.'
+        );
+        render();
+      }
+    }
+  }
+
+  function renderStep4() {
+    const s = state.s4;
+    dom.ruleLine.textContent = 'Rule: After a rehash, each key moves to slot k mod 20, and the walk follows the new slots.';
+
+    let answerOpts = null;
+    let answerFn = null;
+    if (s.phase === 'q1') {
+      dom.taskLine.textContent = 'Your turn: the table grows to m = 20. Which key does the iterator return first now?';
+      answerOpts = [
+        { label: '70', value: 70 },
+        { label: '47', value: 47 },
+        { label: '85', value: 85 },
+        { label: '12', value: 12 }
+      ];
+      answerFn = handleStep4Q1;
+    } else if (s.phase === 'rehashAnim') {
+      dom.taskLine.textContent = 'Watch: moving old slots 0 to 9 into k mod 20.';
+    } else if (s.phase === 'q2') {
+      dom.taskLine.textContent = 'Your turn: which key comes right after 70 in the new walk?';
+      answerOpts = [
+        { label: '32', value: 32 },
+        { label: '99', value: 99 },
+        { label: '12', value: 12 }
+      ];
+      answerFn = handleStep4Q2;
+    } else if (s.phase === 'walkAndThread') {
+      dom.taskLine.textContent = s.showThread
+        ? 'Watch: LinkedHashSet also links each key to the next one inserted. Its iterator follows those links.'
+        : 'Watch: walking the rehashed table slots 0 to 19.';
+    } else {
+      dom.taskLine.textContent = 'Step done: press Next.';
+    }
+
+    setFeedback(s.feedback);
+    renderAnswers(!state.isAnimating ? answerOpts : null, answerFn, false);
+
+    const card = document.createElement('section');
+    card.className = 'card diagram-card';
+    card.setAttribute('aria-label', 'Rehashed hash table diagram');
+
+    const ctx = document.createElement('p');
+    ctx.className = 'context-line';
+    ctx.textContent = s.m === 10
+      ? `Back to the chained table from Step 1. Walk order: ${WALK_ORDER_10.join(', ')}.`
+      : 'The table grew to m = 20. Each key moved to slot k mod 20.';
+
+    const legend = document.createElement('div');
+    legend.className = 'legend-row';
+    if (s.m === 10) {
+      legend.innerHTML = `<span class="legend-item"><span class="swatch swatch-returned">✓</span> walked (m = 10)</span>`;
+    } else if (!s.showThread) {
+      legend.innerHTML = `
+        <span class="legend-item"><span class="swatch swatch-cursor">it</span> iterator cursor</span>
+        <span class="legend-item"><span class="swatch swatch-returned">✓</span> returned</span>
+      `;
+    } else {
+      legend.innerHTML = `
+        <span class="legend-item"><span class="swatch swatch-cursor-blue">it</span> iterator following insertion links</span>
+        <span class="legend-item"><span class="swatch swatch-thread">1→6</span> insertion links</span>
+      `;
+    }
+
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'svg-wrap';
+    if (s.m === 10) {
+      svgWrap.appendChild(renderChained10Svg({
+        table: TABLE_CHAIN_10,
+        returnedKeys: new Set(WALK_ORDER_10),
+        skippedSlots: new Set(),
+        activeSlot: null,
+        cursorPos: null
+      }));
+    } else {
+      svgWrap.appendChild(renderChained20Svg({
+        table: s.table20,
+        returnedKeys: new Set(s.showThread ? s.lhsReturned : s.afterReturned),
+        activeKey: s.activeKey,
+        cursorPos: s.cursorPos,
+        showThread: s.showThread,
+        threadKeys: INSERTION_ORDER
+      }));
+    }
+
+    const strip = document.createElement('div');
+    strip.className = 'info-strip';
+    const beforeRow = document.createElement('div');
+    beforeRow.className = 'strip-row';
+    beforeRow.innerHTML = `<span class="strip-label">Before (m = 10):</span>` +
+      WALK_ORDER_10.map((k) => `<span class="key-chip">${k}</span>`).join('');
+    strip.appendChild(beforeRow);
+
+    if (s.m === 20) {
+      const afterRow = document.createElement('div');
+      afterRow.className = 'strip-row';
+      afterRow.innerHTML = `<span class="strip-label">After (m = 20):</span>` +
+        WALK_ORDER_20.map((_, i) => {
+          const val = s.afterReturned[i];
+          return val !== undefined
+            ? `<span class="key-chip is-returned">${val}</span>`
+            : `<span class="key-chip is-empty">?</span>`;
+        }).join('');
+      strip.appendChild(afterRow);
+    }
+
+    if (s.showThread) {
+      const lhsRow = document.createElement('div');
+      lhsRow.className = 'strip-row';
+      lhsRow.innerHTML = `<span class="strip-label">LinkedHashSet:</span>` +
+        INSERTION_ORDER.map((k, i) => {
+          const val = s.lhsReturned[i];
+          return val !== undefined
+            ? `<span class="key-chip is-next">${val}</span>`
+            : `<span class="key-chip is-empty">?</span>`;
+        }).join('');
+      strip.appendChild(lhsRow);
+    }
+
+    card.append(ctx, legend, svgWrap, strip);
+    dom.diagramArea.innerHTML = '';
+    dom.diagramArea.appendChild(card);
+    dom.javaCard.hidden = true;
+  }
+
+  /* ---------------- Step 5: Recap ---------------- */
+  const RECAP_QUESTIONS = [
+    {
+      prefix: 'A full walk with n keys and m slots costs ',
+      options: [
+        { label: 'O(n)', value: 'O(n)', hint: 'The iterator still checks all m slots, including empty ones.' },
+        { label: 'O(m)', value: 'O(m)', hint: 'Inside a slot it also visits every chained node, so the n keys matter too.' },
+        { label: 'O(n + m)', value: 'O(n + m)', correct: true }
+      ],
+      rightText: 'It scans all m slots and visits all n keys: O(n + m).'
+    },
+    {
+      prefix: 'Calling hasNext() twice in a row ',
+      options: [
+        { label: 'never moves the iterator', value: 'never moves the iterator', correct: true },
+        { label: 'moves it once', value: 'moves it once', hint: 'hasNext() only checks if a waiting node exists — next() is what moves.' },
+        { label: 'moves it twice', value: 'moves it twice', hint: 'Moving inside hasNext() would skip waiting keys.' }
+      ],
+      rightText: 'hasNext() only checks next != null, so calling it twice leaves the iterator in place.'
+    },
+    {
+      prefix: 'With linear probing, the iterator skips ',
+      options: [
+        { label: 'only empty slots', value: 'only empty slots', hint: 'A deleted slot still holds a removed marker, not a key to return.' },
+        { label: 'empty slots and removed markers', value: 'empty slots and removed markers', correct: true },
+        { label: 'nothing', value: 'nothing', hint: 'Empty slots and removed markers do not contain live keys.' }
+      ],
+      rightText: 'Only live keys are returned; empty slots and removed markers are skipped.'
+    },
+    {
+      prefix: 'After a rehash, the walk order ',
+      options: [
+        { label: 'stays the same', value: 'stays the same', hint: 'Keys move to k mod newM, so their slot order changes.' },
+        { label: 'can change', value: 'can change', correct: true },
+        { label: 'becomes sorted', value: 'becomes sorted', hint: 'Slot k mod newM is still not sorted order.' }
+      ],
+      rightText: 'HashSet walk order can change after a rehash; LinkedHashSet adds links to keep insertion order.'
+    }
+  ];
+
+  function initStep5() {
+    state.s5 = {
+      qIdx: 0,
+      filled: [null, null, null, null],
+      wrongTries: 0,
+      done: false,
+      feedback: null
+    };
+  }
+
+  function handleStep5Answer(choice) {
+    const s = state.s5;
+    const q = RECAP_QUESTIONS[s.qIdx];
+    const opt = q.options.find((o) => o.value === choice);
+    if (opt && opt.correct) {
+      s.filled[s.qIdx] = opt.label;
+      s.wrongTries = 0;
+      s.feedback = fb('right', 'Right!', q.rightText);
+      s.qIdx++;
+      if (s.qIdx >= RECAP_QUESTIONS.length) {
+        s.done = true;
+        state.completed[5] = true;
+      }
+      render();
+    } else {
+      s.wrongTries++;
+      if (s.wrongTries >= 2) {
+        const correctOpt = q.options.find((o) => o.correct);
+        s.filled[s.qIdx] = correctOpt.label;
+        s.wrongTries = 0;
+        s.feedback = fb('how', "Here's how:", q.rightText);
+        s.qIdx++;
+        if (s.qIdx >= RECAP_QUESTIONS.length) {
+          s.done = true;
+          state.completed[5] = true;
+        }
+        render();
+      } else {
+        s.feedback = fb('try', 'Try again:', opt ? opt.hint : 'Check the rules from the earlier steps.');
+        render();
+      }
+    }
+  }
+
+  function renderStep5() {
+    const s = state.s5;
+    dom.ruleLine.hidden = true;
+    dom.ruleLine.textContent = '';
+
+    if (!s.done) {
+      dom.taskLine.textContent = `Your turn: fill blank ${s.qIdx + 1} of ${RECAP_QUESTIONS.length}.`;
+      const opts = RECAP_QUESTIONS[s.qIdx].options.map((o) => ({ label: o.label, value: o.value }));
+      renderAnswers(opts, handleStep5Answer, false);
+    } else {
+      dom.taskLine.textContent = 'Step done: all rules filled.';
+      renderAnswers(null, null, false);
+    }
+    setFeedback(s.feedback);
+
+    const card = document.createElement('section');
+    card.className = 'rules-card';
+    card.setAttribute('aria-label', 'Rules');
+    const title = document.createElement('h2');
+    title.className = 'rules-title';
+    title.textContent = 'Rules';
+    const ol = document.createElement('ol');
+    ol.className = 'rules-list';
+
+    RECAP_QUESTIONS.forEach((q, idx) => {
+      const li = document.createElement('li');
+      li.append(document.createTextNode(q.prefix));
+      const pill = document.createElement('span');
+      if (s.filled[idx] !== null) {
+        pill.className = 'blank-pill is-filled';
+        pill.textContent = s.filled[idx];
+      } else if (idx === s.qIdx && !s.done) {
+        pill.className = 'blank-pill is-active';
+        pill.textContent = '… ? …';
+      } else {
+        pill.className = 'blank-pill';
+        pill.textContent = '……';
+      }
+      li.appendChild(pill);
+      li.append(document.createTextNode('.'));
+      ol.appendChild(li);
+    });
+
+    card.append(title, ol);
+    dom.diagramArea.innerHTML = '';
+    dom.diagramArea.appendChild(card);
+
+    if (s.done) {
+      const take = document.createElement('section');
+      take.className = 'takeaway-card';
+      take.setAttribute('aria-label', 'Take-away');
+      take.innerHTML = `
+        <h2>Take-away</h2>
+        <p>A hash table iterator walks the slots and skips empty ones (and markers): O(n + m). Its order is arbitrary and can change after a rehash; LinkedHashSet adds links to keep insertion order.</p>
+      `;
+      dom.diagramArea.appendChild(take);
+    }
+
+    dom.javaCard.hidden = true;
+  }
+
+  /* ---------------- Master Render & Navigation ---------------- */
+  function renderNavAndHeader() {
+    dom.stepBadge.textContent = `${state.step} / 5`;
+    dom.stepTitle.textContent = STEP_TITLES[state.step];
+    dom.ruleLine.hidden = state.step === 5;
+    dom.btnBack.disabled = state.step === 1;
+    if (state.step === 5) {
+      dom.btnNext.hidden = true;
+      dom.btnNext.disabled = true;
+      dom.btnNext.className = 'btn btn-primary';
+    } else {
+      dom.btnNext.hidden = false;
+      const done = state.completed[state.step];
+      dom.btnNext.disabled = !done || state.isAnimating;
+      dom.btnNext.className = `btn btn-primary${done && !state.isAnimating ? ' btn-next-ready' : ''}`;
+    }
+  }
+
+  function render() {
+    renderNavAndHeader();
+    if (state.step === 1) renderStep1();
+    else if (state.step === 2) renderStep2();
+    else if (state.step === 3) renderStep3();
+    else if (state.step === 4) renderStep4();
+    else if (state.step === 5) renderStep5();
+  }
+
+  function startStepAnimations() {
+    if (state.step === 2 && state.s2 && state.s2.phase === 'watchHasNext') {
+      startStep2Watch();
+    }
+  }
+
+  function initStepByNumber(n) {
+    state.completed[n] = false;
+    if (n === 1) initStep1();
+    else if (n === 2) initStep2();
+    else if (n === 3) initStep3();
+    else if (n === 4) initStep4();
+    else if (n === 5) initStep5();
+  }
+
+  function resetCurrentStep() {
+    bumpToken();
+    initStepByNumber(state.step);
+    render();
+    startStepAnimations();
+  }
+
+  function goToStep(n) {
+    const prevStep = state.step;
+    const interrupted = state.isAnimating;
+    bumpToken();
+    if (interrupted) initStepByNumber(prevStep);
+    state.step = n;
+    if (n === 1 && !state.s1) initStep1();
+    if (n === 2 && !state.s2) initStep2();
+    if (n === 3 && !state.s3) initStep3();
+    if (n === 4 && !state.s4) initStep4();
+    if (n === 5 && !state.s5) initStep5();
+    render();
+    startStepAnimations();
+  }
+
+  dom.btnRestart.addEventListener('click', resetCurrentStep);
+  dom.btnBack.addEventListener('click', () => {
+    if (state.step > 1) goToStep(state.step - 1);
+  });
+  dom.btnNext.addEventListener('click', () => {
+    if (state.step < 5 && state.completed[state.step]) goToStep(state.step + 1);
+  });
+
+  // Persistent ResizeObserver + window resize fallback using same width function
+  let lastProbingNarrow = getDiagramAvailWidth() < 620;
+  function handleWidthChange() {
+    const nowNarrow = getDiagramAvailWidth() < 620;
+    if (nowNarrow !== lastProbingNarrow) {
+      lastProbingNarrow = nowNarrow;
+      if (state.step === 3) render();
+    }
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(handleWidthChange);
+    ro.observe(dom.app);
+  }
+  window.addEventListener('resize', handleWidthChange);
+
+  // Boot at Step 1
+  initStep1();
+  initStep2();
+  initStep3();
+  initStep4();
+  initStep5();
+  render();
+  startStepAnimations();
+})();
+</script>
+</body>
+</html>
