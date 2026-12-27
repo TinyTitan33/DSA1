@@ -24,6 +24,19 @@ The pages are made for students who are new to the topic. Each widget shows one 
 | [Inside sets and hash tables](https://tinytitan33.github.io/DSA1/#hashing) | Hash functions, chaining, linear probing, and rehashing |
 | [Inside trees and heaps](https://tinytitan33.github.io/DSA1/#heaps) | Trees in arrays, heaps, and heapsort |
 
+## How the widgets work
+
+- **One task at a time.** Every widget gives the student one clear thing to do, and the instructions stay in the same place.
+- **Guess first.** Many widgets ask students to predict what happens before they see the answer.
+- **Made for beginners.** The words are simple, so students can focus on the idea and not on the tool.
+- **Works on any screen.** The widgets fit phones, tablets, and computers, and they work with a mouse or by touch.
+
+## Open the widgets
+
+The easiest way is the [live site](https://tinytitan33.github.io/DSA1/). You can pick a topic there or search all the widgets.
+
+You can also open one widget directly. Add its folder name to the address, for example <https://tinytitan33.github.io/DSA1/Bag/>.
+
 ## Use a widget in Moodle
 
 Every widget has its own address, which is the live site address and the folder name. Put it in an `<iframe>`:
@@ -32,7 +45,7 @@ Every widget has its own address, which is the live site address and the folder 
 <iframe src="https://tinytitan33.github.io/DSA1/Merge-sort/" width="100%" height="800" title="Merge sort"></iframe>
 ```
 
-## Run it on your computer
+## Run them on your computer
 
 There is nothing to install. Download the repository and open `index.html` in a browser.
 
@@ -40,11 +53,4 @@ There is nothing to install. Download the repository and open `index.html` in a 
 git clone https://github.com/TinyTitan33/DSA1.git
 ```
 
-Each widget is one HTML file with its own CSS and JavaScript. A few of them load Tailwind CSS or Google Fonts from the internet.
-
-## Add a widget
-
-1. Make a new folder with a short name. Use hyphens and no spaces.
-2. Put the whole widget in one `index.html` file in that folder.
-3. Save a 640 x 400 picture of it in `assets/shots` as a `.webp` file.
-4. Add one line to `assets/widgets.js`. The widget then shows up on the front page.
+Most widgets also work without the internet. A few of them load Tailwind CSS or Google Fonts, so they look best online.
