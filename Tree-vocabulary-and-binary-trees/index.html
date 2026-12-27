@@ -805,6 +805,17 @@
       pointer-events: none;
     }
 
+    @media (max-width: 520px) {
+      .node-label {
+        font-size: 22px;
+      }
+
+      .node-badge-text,
+      .edge-label-text {
+        font-size: 15px;
+      }
+    }
+
     .tree-node.is-selected .node-badge-text,
     .tree-node.is-highlight .node-badge-text {
       fill: var(--surface);
@@ -1895,8 +1906,9 @@
           const isObj = entry && typeof entry === "object";
           const text = String(isObj ? entry.text : entry);
           const kind = isObj && entry.kind ? entry.kind : "";
-          const w = Math.max(18, Math.round(text.length * 6.4 + 10));
-          const h = 18;
+          const isPhone = window.matchMedia("(max-width: 520px)").matches;
+          const w = Math.max(18, Math.round(text.length * (isPhone ? 9 : 6.4) + 10));
+          const h = isPhone ? 22 : 18;
           let cx;
           let cy;
           if (list.length === 1 && w <= 22) {
