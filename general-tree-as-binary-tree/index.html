@@ -845,6 +845,8 @@ button.dead-end-reset:hover:not(:disabled) {
     { from: "H", to: "I", type: "sibling" }
   ];
 
+  var phoneQuery = window.matchMedia("(max-width: 520px)");
+
   var POS_ORG = {
     A: { x: 340, y: 58 },
     B: { x: 160, y: 178 },
@@ -1213,7 +1215,8 @@ button.dead-end-reset:hover:not(:disabled) {
   }
 
   function placePreviewLabel(seg, pos, labelW, targetNode, currNode, placedRects) {
-    var labelH = 16;
+    var S = walkLabelScale();
+    var labelH = 16 * S;
     var nx = -seg.uy;
     var ny = seg.ux;
     var offsets = [
@@ -1231,14 +1234,22 @@ button.dead-end-reset:hover:not(:disabled) {
       { ox: nx * 40 - seg.ux * 22, oy: ny * 40 - seg.uy * 22 },
       { ox: -nx * 40 - seg.ux * 22, oy: -ny * 40 - seg.uy * 22 }
     ];
+    if (S > 1) {
+      // Bigger labels on phones need more places to try
+      offsets.push({ ox: -72, oy: 0 }, { ox: 72, oy: 0 });
+      [56, 72, 90, 110].forEach(function (d) {
+        offsets.push({ ox: nx * d, oy: ny * d }, { ox: -nx * d, oy: -ny * d });
+      });
+    }
     var tp = pos[targetNode];
-    var targetRect = { x: tp.x - 28, y: tp.y - 49, w: 56, h: 20 };
+    var tl = targetLabelPos(tp, targetNode === currNode, S);
+    var targetRect = { x: tl.x - 28 * S, y: tl.y - 2, w: 56 * S, h: 20 * S };
     var cp = pos[currNode];
-    var currRect = { x: cp.x - 30, y: cp.y + 24, w: 60, h: 19 };
+    var currRect = { x: cp.x - 30 * S, y: cp.y + 24, w: 60 * S, h: 19 * S };
 
     for (var i = 0; i < offsets.length; i++) {
-      var cx = Math.max(labelW / 2 + 6, Math.min(680 - labelW / 2 - 6, seg.mx + offsets[i].ox));
-      var cy = Math.max(labelH / 2 + 6, Math.min(390 - labelH / 2 - 6, seg.my + offsets[i].oy));
+      var cx = Math.max((S > 1 ? 42 : 0) + labelW / 2 + 6, Math.min((S > 1 ? 644 : 680) - labelW / 2 - 6, seg.mx + offsets[i].ox));
+      var cy = Math.max(labelH / 2 + 6, Math.min((S > 1 ? 418 : 390) - labelH / 2 - 6, seg.my + offsets[i].oy));
       var rect = { x: cx - labelW / 2, y: cy - labelH / 2, w: labelW, h: labelH };
       if (rectsOverlap(rect, targetRect) || rectsOverlap(rect, currRect)) continue;
 
@@ -1275,7 +1286,20 @@ button.dead-end-reset:hover:not(:disabled) {
     drawWalkSvg();
   }
 
+  // On phones the picture is small, so crop the empty sides and draw bigger labels
+  function walkLabelScale() {
+    return phoneQuery.matches ? 1.65 : 1;
+  }
+
+  // The "target" label sits above its node. On phones it goes below, where there is more room.
+  function targetLabelPos(pt, isCurr, S) {
+    if (S === 1) return { x: pt.x, y: pt.y - 47 };
+    return { x: Math.min(pt.x, 640 - 28 * S), y: isCurr ? pt.y - 31 - 16 * S : pt.y + 32 };
+  }
+
   function drawWalkSvg() {
+    var S = walkLabelScale();
+    walkSvg.setAttribute("viewBox", S > 1 ? "42 0 602 418" : "0 0 680 390");
     walkSvg.innerHTML = "";
     addArrowDefs(walkSvg, "walk");
     var pos = getInterpolatedWalkPositions();
@@ -1314,10 +1338,10 @@ button.dead-end-reset:hover:not(:disabled) {
       var currNode = walkState.curr;
       var previews = [];
       if (TREE[currNode].firstChild) {
-        previews.push({ kind: "firstChild", to: TREE[currNode].firstChild, label: "firstChild", width: 76 });
+        previews.push({ kind: "firstChild", to: TREE[currNode].firstChild, label: "firstChild", width: 76 * S });
       }
       if (TREE[currNode].nextSibling) {
-        previews.push({ kind: "nextSibling", to: TREE[currNode].nextSibling, label: "nextSibling", width: 84 });
+        previews.push({ kind: "nextSibling", to: TREE[currNode].nextSibling, label: "nextSibling", width: 84 * S });
       }
       var placedRects = [];
       for (var p = 0; p < previews.length; p++) {
@@ -1334,17 +1358,17 @@ button.dead-end-reset:hover:not(:disabled) {
         var lp = placePreviewLabel(pseg, pos, pv.width, targetNode, currNode, placedRects);
         placedRects.push(lp.rect);
         previewGroup.appendChild(svgEl("rect", {
-          x: lp.x - pv.width / 2, y: lp.y - 8,
-          width: pv.width, height: 16,
+          x: lp.x - pv.width / 2, y: lp.y - 8 * S,
+          width: pv.width, height: 16 * S,
           fill: COLORS.panel,
           stroke: isActivePreview ? COLORS.ink : COLORS.muted,
           "stroke-width": "2"
         }));
         previewGroup.appendChild(svgEl("text", {
-          x: lp.x, y: lp.y + 3.5,
+          x: lp.x, y: lp.y + 3.5 * S,
           "text-anchor": "middle",
           "font-family": "ui-monospace, Consolas, monospace",
-          "font-size": "11",
+          "font-size": String(11 * S),
           "font-weight": "700",
           fill: isActivePreview ? COLORS.ink : COLORS.muted
         }, pv.label));
@@ -1384,19 +1408,20 @@ button.dead-end-reset:hover:not(:disabled) {
       var g = svgEl("g");
 
       if (isTarget) {
+        var tl = targetLabelPos(pt, isCurr, S);
         g.appendChild(svgEl("circle", {
           cx: pt.x, cy: pt.y, r: 29,
           fill: "none", stroke: COLORS.ink, "stroke-width": "2.2", "stroke-dasharray": "6,4"
         }));
         g.appendChild(svgEl("rect", {
-          x: pt.x - 28, y: pt.y - 47, width: 56, height: 16,
+          x: tl.x - 28 * S, y: tl.y, width: 56 * S, height: 16 * S,
           fill: COLORS.panel, stroke: COLORS.ink, "stroke-width": "2"
         }));
         g.appendChild(svgEl("text", {
-          x: pt.x, y: pt.y - 35,
+          x: tl.x, y: tl.y + 12 * S,
           "text-anchor": "middle",
           "font-family": "ui-monospace, Consolas, monospace",
-          "font-size": "11",
+          "font-size": String(11 * S),
           "font-weight": "700",
           fill: COLORS.ink
         }, "target"));
@@ -1420,14 +1445,14 @@ button.dead-end-reset:hover:not(:disabled) {
 
       if (isCurr) {
         g.appendChild(svgEl("rect", {
-          x: pt.x - 30, y: pt.y + 26, width: 60, height: 16,
+          x: pt.x - 30 * S, y: pt.y + 26, width: 60 * S, height: 16 * S,
           fill: COLORS.ink
         }));
         g.appendChild(svgEl("text", {
-          x: pt.x, y: pt.y + 38,
+          x: pt.x, y: pt.y + 26 + 12 * S,
           "text-anchor": "middle",
           "font-family": "ui-monospace, Consolas, monospace",
-          "font-size": "11",
+          "font-size": String(11 * S),
           "font-weight": "700",
           fill: COLORS.page
         }, "current"));
@@ -2088,7 +2113,6 @@ button.dead-end-reset:hover:not(:disabled) {
     }
   }
 
-  var phoneQuery = window.matchMedia("(max-width: 520px)");
 
   function applyPreorderResponsiveLayout() {
     var isPhone = phoneQuery.matches;
@@ -2427,8 +2451,10 @@ button.dead-end-reset:hover:not(:disabled) {
   btnTryAgain.addEventListener("click", function () { resetPreorder(true); });
   if (phoneQuery.addEventListener) {
     phoneQuery.addEventListener("change", applyPreorderResponsiveLayout);
+    phoneQuery.addEventListener("change", drawWalkSvg);
   } else if (phoneQuery.addListener) {
     phoneQuery.addListener(applyPreorderResponsiveLayout);
+    phoneQuery.addListener(drawWalkSvg);
   }
 
   initPreorderDom();
