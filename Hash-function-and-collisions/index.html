@@ -1401,7 +1401,7 @@
       fill: PALETTE.action, stroke: PALETTE.ink, "stroke-width": 2
     }));
     svg.appendChild(svgEl("text", {
-      x: 62, y: 34, fill: PALETTE.bg, "font-size": "14", "font-weight": "700", "text-anchor": "middle"
+      x: 62, y: 35, fill: PALETTE.bg, "font-size": "17", "font-weight": "700", "text-anchor": "middle"
     }, "Ada"));
 
     svg.appendChild(svgEl("line", {
@@ -1413,7 +1413,7 @@
       fill: PALETTE.ink
     }));
     svg.appendChild(svgEl("text", {
-      x: 154, y: 20, fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+      x: 163, y: 19, fill: PALETTE.ink, "font-size": "16", "font-weight": "700", "text-anchor": "middle"
     }, 'h("Ada") = 3'));
 
     // Row of 10 slots (0..9)
@@ -1428,8 +1428,8 @@
         "stroke-width": isTarget ? 2.8 : 1.6
       }));
       svg.appendChild(svgEl("text", {
-        x: sx + 22, y: sy + 18,
-        fill: PALETTE.ink, "font-size": "12", "font-weight": "700", "text-anchor": "middle"
+        x: sx + 22, y: sy + 19,
+        fill: PALETTE.ink, "font-size": "17", "font-weight": "700", "text-anchor": "middle"
       }, String(i)));
       if (isTarget) {
         svg.appendChild(svgEl("rect", {
@@ -1437,8 +1437,8 @@
           fill: PALETTE.secondary, stroke: PALETTE.ink, "stroke-width": 1.2
         }));
         svg.appendChild(svgEl("text", {
-          x: sx + 22, y: sy + 40,
-          fill: PALETTE.ink, "font-size": "11", "font-weight": "700", "text-anchor": "middle"
+          x: sx + 22, y: sy + 41.5,
+          fill: PALETTE.ink, "font-size": "16", "font-weight": "700", "text-anchor": "middle"
         }, "Ada"));
       }
     }
