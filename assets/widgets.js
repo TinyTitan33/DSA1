@@ -99,12 +99,12 @@ const TOPICS = [
 
 // Shown at the top of the page. Each one also needs a 1440 x 900 picture named <shot>-large.webp
 const FEATURED = [
-  "Balance-and-AVL",
-  "sandwich-maker",
-  "Merge-sort",
-  "race-the-lists",
-  "Linear-probing",
   "time-complexity",
-  "The-heap",
-  "marble-game",
+  "traffic-light",
+  "what-is-ADT",
+  "stack-lifo",
+  "From-lists-to-graphs",
+  "Set-operations-(TraSet)",
+  "Three-simple-sorts",
+  "sandwich-maker",
 ];
