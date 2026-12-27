@@ -2,7 +2,7 @@
 
 Small interactive pages for Data Structures and Algorithms 1.
 
-### [Open the live site](https://tinytitan33.github.io/DSA1/)
+### [See them in action](https://tinytitan33.github.io/DSA1/)
 
 [![The front page of the live site, with a colourful picture for each topic](assets/preview.png)](https://tinytitan33.github.io/DSA1/)
 
