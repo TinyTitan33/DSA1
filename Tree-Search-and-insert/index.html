@@ -412,6 +412,7 @@
     }
 
     .order-card {
+      min-width: 0;
       background: var(--paper);
       border: 1px solid var(--rule);
       border-radius: var(--radius-sm);
@@ -575,6 +576,12 @@
       fill: var(--ochre-tint);
       stroke: var(--ochre);
       stroke-width: 2.5;
+    }
+
+    @media (max-width: 520px) {
+      .order-card .tree-node-text {
+        font-size: 20px;
+      }
     }
 
     .tree-node.is-current .tree-node-text {
@@ -884,7 +891,7 @@
     @media (max-width: 780px) {
       .search-grid,
       .order-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .action-group {
@@ -1348,7 +1355,7 @@
         const options = opts || {};
         const layout = computeLayout(root, options);
         svg.setAttribute('viewBox', layout.viewBox);
-        svg.style.minWidth = root ? Math.round(layout.viewW * 0.8) + 'px' : '0px';
+        svg.style.minWidth = root && !(svg.id.indexOf('order-') === 0 && window.innerWidth <= 780) ? Math.round(layout.viewW * 0.8) + 'px' : '0px';
         svg.innerHTML = '';
 
         if (!root) {
