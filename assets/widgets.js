@@ -104,7 +104,7 @@ const FEATURED = [
   "what-is-ADT",
   "stack-lifo",
   "From-lists-to-graphs",
+  "sandwich-maker",
   "Set-operations-(TraSet)",
   "Three-simple-sorts",
-  "sandwich-maker",
 ];
