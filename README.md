@@ -1,6 +1,6 @@
 # DSA I widgets
 
-Small interactive pages for the **Data Structures and Algorithms I** course at the University of Eastern Finland (UEF).
+Small interactive pages for Data Structures and Algorithms 1.
 
 ### [Open the live site](https://tinytitan33.github.io/DSA1/)
 
