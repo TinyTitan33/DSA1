@@ -54,9 +54,9 @@
         #rotateHint {
             display: none;
             position: fixed;
-            left: 50%; top: 8px;
-            transform: translateX(-50%);
-            max-width: 90%;
+            left: 5%; right: 5%; top: 8px;
+            width: fit-content;
+            margin: 0 auto;
             background: rgba(20,20,25,0.88);
             color: #fff;
             padding: 8px 12px;
@@ -821,7 +821,8 @@ function positionInput() {
     hiddenInput.style.height = Math.max(b.h * k, 20) + 'px';
 }
 function resizeCanvas() {
-    const vw = window.innerWidth, vh = window.innerHeight;
+    // clientWidth stays the real screen width even if something is briefly too wide (innerWidth grows on phones)
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     // The on-screen keyboard can shrink the window height; don't re-layout the game for that
     if (document.activeElement === hiddenInput && vw === lastLayoutW) { positionInput(); return; }
     lastLayoutW = vw;
